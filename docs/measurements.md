@@ -38,17 +38,39 @@ What the numbers say:
 
 ## Startup
 
-`bench/startup.sh <bin> 10`: from fork to the first MapNotify ("mapped"), and to the last drawing on the launcher's
-windows before 200 ms without any, seen through XDamage ("drawn"). Median of 10.
+`bench/startup.sh <bin> 15`: from fork to the first MapNotify ("mapped"), and to the last drawing on the launcher's
+windows before 200 ms without any, seen through XDamage ("drawn"). Median of 15, with warm caches
+(`~/.cache/lanza/apps` and `~/.cache/lanza/glyphs` written by an earlier run).
 
 | launcher | mapped ms | drawn ms | RSS KB | CPU ms | threads |
 |---|---|---|---|---|---|
-| lanza cpu | 1.3 | 5.9 | 6732 | < 10 | 1 |
-| lanza shm | 1.2 | 6.4 | 6812 | < 10 | 1 |
-| lanza xrender | 1.2 | 5.7 | 6736 | < 10 | 1 |
-| rofi -show drun | 50.3 | 94.2 | 36324 | 130 | 24 |
+| lanza cpu | 1.0 | 2.9 | 3088 | < 10 | 1 |
+| lanza shm | 1.0 | 3.4 | 3140 | < 10 | 1 |
+| lanza xrender | 1.0 | 3.0 | 3180 | < 10 | 1 |
+| rofi -show drun | 50.4 | 94.6 | 36400 | 130 | 24 |
 
 CPU time comes from `/proc/PID/stat` in clock ticks (10 ms): lanza's startup is below one tick.
+
+### What each change bought
+
+Each row was measured against the binary of the row above it, in alternating rounds of 15 (lanza cpu, drawn ms):
+
+| change | drawn ms | RSS KB | how it was found |
+|---|---|---|---|
+| base (task 7) | 5.7-5.9 | 6732 | |
+| map the font file instead of reading it | 4.9 | 4672 | timing each startup phase: `fs::read` of the 2.5 MB font took 2.1 of 4.5 ms |
+| link glibc statically | 4.4-4.6 | 3400 | no dynamic loader before `main` |
+| rasterize common glyphs while the list loads | 4.1-4.3 | 3450 | the main thread waited 0.8 ms for the scan thread |
+| cache the parsed `.desktop` files | 2.8-2.9 | 3400 | the scan (82 files, 245 KB) took 1.1-1.6 ms |
+| cache the rasterized glyphs | 2.5-2.7 | 3160 | a cold frame painted in 0.85 ms, a warm one in 0.14 ms |
+
+`round_rect` working out a corner row's middle coverage once took a full warm frame from 224 to 140 µs; it does not
+show in the drawn time, which is still bound by the first frame on a cold process (about 0.7 ms painting in the
+real run against 0.14 ms in a loop).
+
+Outside lanza: picom with `vsync = true` adds up to one refresh (16.7 ms at 60 Hz) before anything is on the glass,
+and picom's fade, when on, about 0.36 s. lanza cannot change either; turn fading off for it with a picom rule on
+`class_g = 'lanza'`.
 
 ## Correctness of the backends
 
