@@ -1,0 +1,216 @@
+//! Apps from `.desktop` files (Desktop Entry spec 1.5): where they live, which to show, their name in the user's language.
+
+use crate::{cmds, item::{Action, Item}};
+use std::{collections::HashSet, env, fs, path::{Path, PathBuf}};
+
+#[derive(Default, Debug, PartialEq)]
+pub struct App {
+    pub name: String,
+    pub generic: String,
+    pub keywords: String,
+    pub exec: String,
+    pub try_exec: String,
+    pub terminal: bool,
+    pub dir: Option<String>,
+}
+
+/// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: lang_COUNTRY@MOD, lang_COUNTRY, lang@MOD, lang).
+pub fn locales(var: &str) -> Vec<String> {
+    let (base, modi) = match var.split_once('@') {
+        Some((b, m)) => (b, Some(m)),
+        None => (var, None),
+    };
+    let base = base.split('.').next().unwrap_or("");
+    let (lang, country) = match base.split_once('_') {
+        Some((l, c)) => (l, Some(c)),
+        None => (base, None),
+    };
+    if lang.is_empty() || lang == "C" || lang == "POSIX" {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if let (Some(c), Some(m)) = (country, modi) {
+        out.push(format!("{lang}_{c}@{m}"));
+    }
+    if let Some(c) = country {
+        out.push(format!("{lang}_{c}"));
+    }
+    if let Some(m) = modi {
+        out.push(format!("{lang}@{m}"));
+    }
+    out.push(lang.to_owned());
+    out
+}
+
+fn unescape(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut it = v.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('\\') => out.push('\\'),
+            // Not a string escape: left for the Exec quoting rules (`\"` inside quotes).
+            Some(n) => out.extend(['\\', n]),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// The `[Desktop Entry]` group of one file, or `None` when it is not an app to show.
+pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
+    let mut a = App::default();
+    let (mut name, mut generic, mut keywords) = ((usize::MAX, ""), (usize::MAX, ""), (usize::MAX, ""));
+    let (mut in_group, mut is_app, mut hidden) = (false, false, false);
+    let (mut only, mut not) = (None, None);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            if in_group {
+                break;
+            }
+            in_group = line == "[Desktop Entry]";
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=').filter(|_| in_group && !line.starts_with('#')) else { continue };
+        let (k, v) = (k.trim_end(), v.trim_start());
+        let (key, loc) = match k.split_once('[') {
+            Some((k, l)) => (k, Some(l.trim_end_matches(']'))),
+            None => (k, None),
+        };
+        let rank = match loc {
+            None => locs.len(),
+            Some(l) => match locs.iter().position(|x| x == l) {
+                Some(i) => i,
+                None => continue,
+            },
+        };
+        match key {
+            "Name" => better(&mut name, rank, v),
+            "GenericName" => better(&mut generic, rank, v),
+            "Keywords" => better(&mut keywords, rank, v),
+            _ if loc.is_some() => {}
+            "Type" => is_app = v == "Application",
+            "Exec" => a.exec = unescape(v),
+            "TryExec" => a.try_exec = unescape(v),
+            "Path" if !v.is_empty() => a.dir = Some(unescape(v)),
+            "Terminal" => a.terminal = v == "true",
+            "NoDisplay" | "Hidden" => hidden |= v == "true",
+            "OnlyShowIn" => only = Some(v),
+            "NotShowIn" => not = Some(v),
+            _ => {}
+        }
+    }
+    let shown_in = |list: &str| list.split(';').any(|d| !d.is_empty() && desktops.iter().any(|x| x == d));
+    if !is_app || hidden || a.exec.is_empty() || name.1.is_empty() || only.is_some_and(|l| !shown_in(l)) || not.is_some_and(shown_in) {
+        return None;
+    }
+    (a.name, a.generic) = (unescape(name.1), unescape(generic.1));
+    a.keywords = unescape(keywords.1).replace(';', " ");
+    Some(a)
+}
+
+/// Keeps `v` when its locale ranks better than the value already in `slot`.
+fn better<'a>(slot: &mut (usize, &'a str), rank: usize, v: &'a str) {
+    if rank < slot.0 {
+        *slot = (rank, v);
+    }
+}
+
+/// `$XDG_DATA_HOME/applications` first, then each of `$XDG_DATA_DIRS`: the first file with an id wins.
+fn dirs() -> Vec<PathBuf> {
+    let var = |k| env::var(k).ok().filter(|v: &String| !v.is_empty());
+    let home = var("XDG_DATA_HOME")
+        .or_else(|| var("HOME").map(|h| format!("{h}/.local/share")))
+        .into_iter();
+    let sys = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let sys: Vec<String> = sys.split(':').filter(|d| !d.is_empty()).map(str::to_owned).collect();
+    home.chain(sys).map(|d| PathBuf::from(d).join("applications")).collect()
+}
+
+/// Every app to show, sorted by name.
+pub fn scan() -> Vec<Item> {
+    let loc = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()));
+    let locs = locales(&loc.unwrap_or_default());
+    let desktops: Vec<String> = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
+    let (mut seen, mut out) = (HashSet::new(), Vec::new());
+    for d in dirs() {
+        walk(&d, &d, &locs, &desktops, &mut seen, &mut out);
+    }
+    out.sort_by(|a: &Item, b| a.fname.cmp(&b.fname));
+    out
+}
+
+fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], seen: &mut HashSet<String>, out: &mut Vec<Item>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            walk(base, &p, locs, desk, seen, out);
+            continue;
+        }
+        if p.extension().is_none_or(|x| x != "desktop") {
+            continue;
+        }
+        // The desktop id: the path under applications/, with `/` as `-`. A hidden entry still claims its id.
+        let id = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('/', "-");
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let Some(a) = fs::read_to_string(&p).ok().and_then(|t| parse(&t, locs, desk)) else { continue };
+        if !a.try_exec.is_empty() && !cmds::exists(&a.try_exec) {
+            continue;
+        }
+        let file = p.to_string_lossy().into_owned();
+        let action = Action::App { exec: a.exec, terminal: a.terminal, dir: a.dir, file };
+        out.push(Item::new(a.name, a.generic, &a.keywords, format!("app:{id}"), action));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BRAVE: &str = "[Desktop Entry]\nType=Application\nName=Brave Web Browser\nName[es]=Navegador Brave\n\
+        GenericName=Web Browser\nGenericName[es]=Navegador web\nKeywords=internet;www;\nExec=brave %U\n\
+        [Desktop Action new]\nName=Nueva ventana\nExec=brave --new-window\n";
+
+    #[test]
+    fn locales_from_lang() {
+        assert_eq!(locales("es_PE.UTF-8"), ["es_PE", "es"]);
+        assert_eq!(locales("sr_RS@latin"), ["sr_RS@latin", "sr_RS", "sr@latin", "sr"]);
+        assert!(locales("C.UTF-8").is_empty());
+    }
+
+    #[test]
+    fn picks_best_locale_and_ignores_later_groups() {
+        let a = parse(BRAVE, &locales("es_PE.UTF-8"), &[]).unwrap();
+        assert_eq!((a.name.as_str(), a.generic.as_str()), ("Navegador Brave", "Navegador web"));
+        assert_eq!((a.exec.as_str(), a.keywords.as_str()), ("brave %U", "internet www "));
+        assert_eq!(parse(BRAVE, &[], &[]).unwrap().name, "Brave Web Browser");
+    }
+
+    #[test]
+    fn hides_what_the_spec_hides() {
+        let with = |extra: &str| parse(&format!("[Desktop Entry]\nType=Application\nName=X\nExec=x\n{extra}"), &[], &["i3".into()]);
+        assert!(with("").is_some());
+        assert!(with("NoDisplay=true").is_none());
+        assert!(with("Hidden=true").is_none());
+        assert!(with("OnlyShowIn=GNOME;KDE;").is_none());
+        assert!(with("OnlyShowIn=i3;").is_some());
+        assert!(with("NotShowIn=i3;").is_none());
+        assert!(parse("[Desktop Entry]\nType=Link\nName=X\nExec=x\n", &[], &[]).is_none());
+    }
+
+    #[test]
+    fn unescapes_strings_but_keeps_exec_quoting() {
+        assert_eq!(unescape(r#"a\sb\\c \"q\""#), r#"a b\c \"q\""#);
+    }
+}

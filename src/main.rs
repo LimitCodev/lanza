@@ -1,0 +1,166 @@
+//! lanza: opens over the monitor under the pointer, takes a few keys, starts what was picked and exits. Nothing stays
+//! running between uses.
+
+mod canvas;
+mod cmds;
+mod desktop;
+mod exec;
+mod fold;
+mod font;
+mod history;
+mod item;
+mod keys;
+mod rank;
+mod state;
+mod theme;
+mod view;
+mod wm;
+mod xwin;
+
+use item::{Action, Item};
+use state::{Mode, Out, State};
+use std::{error::Error, io::{self, BufRead, Write}, os::unix::process::CommandExt, process::{Command, Stdio}, thread};
+use x11rb::{connection::Connection, protocol::Event};
+
+const HELP: &str = "lanza: lanzador de apps para X11
+
+uso: lanza [apps|comandos|ventanas]
+     lanza dmenu [-p texto] < lineas    imprime la linea elegida
+
+teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
+        Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra";
+
+fn main() {
+    match run() {
+        Ok(code) => std::process::exit(code),
+        Err(e) => {
+            eprintln!("lanza: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn run() -> Result<i32, Box<dyn Error>> {
+    let (mut mode, mut prompt) = (Mode::Apps, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "apps" | "drun" => mode = Mode::Apps,
+            "comandos" | "run" => mode = Mode::Cmds,
+            "ventanas" | "window" => mode = Mode::Wins,
+            "dmenu" | "-dmenu" => mode = Mode::Dmenu,
+            "-p" => prompt = args.next(),
+            "-h" | "--help" => {
+                println!("{HELP}");
+                return Ok(0);
+            }
+            "-V" | "--version" => {
+                println!("lanza {}", env!("CARGO_PKG_VERSION"));
+                return Ok(0);
+            }
+            // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
+            _ if mode == Mode::Dmenu => {}
+            _ => return Err(format!("argumento desconocido: {a} (ver lanza --help)").into()),
+        }
+    }
+
+    // The list is read on a second thread while the window opens; it ends before the first frame.
+    let loader = thread::spawn(move || load(mode));
+    let x = xwin::open(view::W as u16, view::H as u16)?;
+    let mut fonts = font::Fonts::load(theme::FONT)?;
+    let items = match mode {
+        Mode::Wins => wm::list(&x.conn, x.root)?,
+        _ => loader.join().map_err(|_| "el hilo que lee la lista falló")?,
+    };
+    let mut st = State::new(mode, items, prompt);
+    let mut cv = canvas::Canvas::new(view::W, view::H);
+
+    loop {
+        let out = match x.conn.wait_for_event()? {
+            Event::Expose(e) if e.count == 0 => Out::Redraw,
+            Event::KeyPress(k) => match keys::key(x.keymap.sym(k.detail, k.state.into()), k.state.into()) {
+                Some(key) => st.key(key),
+                None => Out::Same,
+            },
+            Event::ButtonPress(b) => click(&mut st, b.detail, b.root_x - x.x, b.root_y - x.y),
+            _ => Out::Same,
+        };
+        match out {
+            Out::Same => {}
+            Out::Redraw => draw(&x, &mut cv, &mut fonts, &st)?,
+            Out::Switch(m) => {
+                if st.lists[m as usize].is_none() {
+                    st.lists[m as usize] = Some(if m == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(m) });
+                }
+                st.set_mode(m);
+                draw(&x, &mut cv, &mut fonts, &st)?;
+            }
+            Out::Quit => return Ok(if st.mode == Mode::Dmenu { 1 } else { 0 }),
+            Out::Raw(text) => return raw(st.mode, &text).map(|_| 0),
+            Out::Pick { idx, term } => return pick(&x, &st.list()[idx], term).map(|_| 0),
+        }
+    }
+}
+
+fn draw(x: &xwin::Xwin, cv: &mut canvas::Canvas, f: &mut font::Fonts, st: &State) -> Result<(), Box<dyn Error>> {
+    view::paint(cv, f, st);
+    x.put(cv)
+}
+
+fn click(st: &mut State, button: u8, x: i16, y: i16) -> Out {
+    match (button, view::hit(x.into(), y.into(), st)) {
+        (4, _) => st.key(state::Key::Up),
+        (5, _) => st.key(state::Key::Down),
+        (_, view::Hit::Outside) => Out::Quit,
+        (1, view::Hit::Row(i)) => Out::Pick { idx: st.shown[i] as usize, term: false },
+        (1, view::Hit::Tab(m)) if m != st.mode => Out::Switch(m),
+        _ => Out::Same,
+    }
+}
+
+fn load(mode: Mode) -> Vec<Item> {
+    let mut items = match mode {
+        Mode::Apps => desktop::scan(),
+        Mode::Cmds => cmds::scan().into_iter().map(|c| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd)).collect(),
+        Mode::Dmenu => io::stdin().lock().lines().map_while(Result::ok).map(|l| Item::new(l, String::new(), "", String::new(), Action::Line)).collect(),
+        Mode::Wins => Vec::new(),
+    };
+    if matches!(mode, Mode::Apps | Mode::Cmds) {
+        let h = history::load();
+        items.iter_mut().for_each(|it| it.uses = h.get(&it.key).copied().unwrap_or(0));
+    }
+    items
+}
+
+fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
+    let (argv, in_term, dir) = match &it.action {
+        Action::Win(w) => return wm::activate(&x.conn, x.root, *w),
+        Action::Line => return Ok(writeln!(io::stdout(), "{}", it.name)?),
+        Action::Cmd => (vec![it.name.clone()], term, None),
+        Action::App { exec, terminal, dir, file } => (exec::argv(exec, &it.name, file), *terminal || term, dir.as_deref()),
+    };
+    let argv = if in_term { [theme::TERMINAL.into(), "-e".into()].into_iter().chain(argv).collect() } else { argv };
+    spawn(&argv, dir)?;
+    // History is written after the app is on its way, so it never delays it; losing one count is harmless.
+    let _ = history::bump(&it.key);
+    Ok(())
+}
+
+fn raw(mode: Mode, text: &str) -> Result<(), Box<dyn Error>> {
+    if mode == Mode::Dmenu {
+        return Ok(writeln!(io::stdout(), "{text}")?);
+    }
+    spawn(&["sh".into(), "-c".into(), text.into()], None)
+}
+
+/// Starts the program in its own process group with no stdio, so it outlives lanza and never writes into it.
+fn spawn(argv: &[String], dir: Option<&str>) -> Result<(), Box<dyn Error>> {
+    let (prog, args) = argv.split_first().ok_or("Exec vacío")?;
+    let mut c = Command::new(prog);
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    if let Some(d) = dir {
+        c.current_dir(d);
+    }
+    c.spawn().map_err(|e| format!("{prog}: {e}"))?;
+    Ok(())
+}

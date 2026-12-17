@@ -1,0 +1,104 @@
+//! The X11 side: the connection, a borderless window centered on the monitor under the pointer, the keyboard and
+//! pointer grab, and putting a frame on screen.
+
+use crate::{canvas::Canvas, keys::Keymap, theme::BG};
+use std::{error::Error, thread, time::Duration};
+use x11rb::{
+    connection::{Connection, RequestConnection as _},
+    protocol::{randr::ConnectionExt as _, xproto::*},
+    rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
+};
+
+pub struct Xwin {
+    pub conn: RustConnection,
+    pub root: Window,
+    pub win: Window,
+    gc: Gcontext,
+    depth: u8,
+    pub x: i16,
+    pub y: i16,
+    w: u16,
+    h: u16,
+    pub keymap: Keymap,
+}
+
+type Res<T> = Result<T, Box<dyn Error>>;
+
+pub fn open(w: u16, h: u16) -> Res<Xwin> {
+    let (conn, n) = RustConnection::connect(None)?;
+    let setup = conn.setup();
+    let screen = &setup.roots[n];
+    let (root, (min, max)) = (screen.root, (setup.min_keycode, setup.max_keycode));
+    // Everything asked at once; the replies are read after: a few round trips in all.
+    conn.prefetch_maximum_request_bytes();
+    let pointer = conn.query_pointer(root)?;
+    let monitors = conn.randr_get_monitors(root, true)?;
+    let kb = conn.get_keyboard_mapping(min, max - min + 1)?;
+    let argb = screen.allowed_depths.iter().filter(|d| d.depth == 32).flat_map(|d| &d.visuals).find(|v| v.class == VisualClass::TRUE_COLOR);
+    let (sw, sh) = (screen.width_in_pixels, screen.height_in_pixels);
+    let (root_depth, root_visual) = (screen.root_depth, screen.root_visual);
+    let argb = argb.map(|v| v.visual_id);
+
+    let p = pointer.reply()?;
+    let inside = |m: &x11rb::protocol::randr::MonitorInfo| {
+        (m.x..m.x.saturating_add(m.width as i16)).contains(&p.root_x) && (m.y..m.y.saturating_add(m.height as i16)).contains(&p.root_y)
+    };
+    let mon = monitors.reply().ok().and_then(|r| r.monitors.iter().find(|m| inside(m)).map(|m| (m.x, m.y, m.width, m.height)));
+    let (mx, my, mw, mh) = mon.unwrap_or((0, 0, sw, sh));
+    let x = mx + (mw.saturating_sub(w) / 2) as i16;
+    let y = my + (mh.saturating_sub(h) / 2) as i16;
+
+    // A 32-bit visual lets a compositor show the round corners as clear; without one the corners show black.
+    let win = conn.generate_id()?;
+    let aux = CreateWindowAux::new().override_redirect(1).event_mask(EventMask::EXPOSURE).border_pixel(0);
+    let (depth, visual, aux) = match argb {
+        Some(v) => {
+            let cmap = conn.generate_id()?;
+            conn.create_colormap(ColormapAlloc::NONE, cmap, root, v)?;
+            (32, v, aux.colormap(cmap).background_pixel(0))
+        }
+        None => (root_depth, root_visual, aux.background_pixel(BG)),
+    };
+    conn.create_window(depth, win, root, x, y, w, h, 0, WindowClass::INPUT_OUTPUT, visual, &aux)?;
+    conn.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lanza\0Lanza\0")?;
+    conn.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, b"lanza")?;
+    let gc = conn.generate_id()?;
+    conn.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
+    conn.map_window(win)?;
+    let kb = kb.reply()?;
+    let keymap = Keymap { min, per: kb.keysyms_per_keycode as usize, syms: kb.keysyms };
+    grab(&conn, root)?;
+    Ok(Xwin { conn, root, win, gc, depth, x, y, w, h, keymap })
+}
+
+/// The keyboard is grabbed on the root, which is always viewable, so it does not wait for the map. The key that
+/// started lanza may still hold i3's grab for a moment: try for up to 200 ms, as rofi does, then give up.
+fn grab(c: &RustConnection, root: Window) -> Res<()> {
+    let ptr = c.grab_pointer(false, root, EventMask::BUTTON_PRESS, GrabMode::ASYNC, GrabMode::ASYNC, x11rb::NONE, x11rb::NONE, x11rb::CURRENT_TIME)?;
+    for _ in 0..200 {
+        let r = c.grab_keyboard(false, root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?.reply()?;
+        if r.status == GrabStatus::SUCCESS {
+            // The pointer grab only lets a click outside close lanza: not getting it is fine.
+            let _ = ptr.reply();
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    Err("no se pudo tomar el teclado (otro programa lo tiene)".into())
+}
+
+impl Xwin {
+    pub fn put(&self, cv: &Canvas) -> Res<()> {
+        // shortcut: the frame (about 1 MB) goes through the socket each keystroke, ~0.3 ms locally; MIT-SHM would skip the copy.
+        // shortcut: pixels are sent in the host's byte order; a server of the other order (none on x86/ARM) shows wrong colors.
+        let stride = self.w as usize * 4;
+        let rows = ((self.conn.maximum_request_bytes() - 64) / stride).clamp(1, self.h as usize);
+        for (i, part) in cv.bytes().chunks(rows * stride).enumerate() {
+            let (y, h) = ((i * rows) as i16, (part.len() / stride) as u16);
+            self.conn.put_image(ImageFormat::Z_PIXMAP, self.win, self.gc, self.w, h, 0, y, 0, self.depth, part)?;
+        }
+        self.conn.flush()?;
+        Ok(())
+    }
+}

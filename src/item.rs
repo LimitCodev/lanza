@@ -1,0 +1,35 @@
+//! One line the launcher can show: its text, the same text folded for matching, how often it was picked, what picking it does.
+
+use crate::fold::fold;
+
+pub enum Action {
+    /// A `.desktop` app: its raw `Exec`, run through `exec::argv` only when picked.
+    App { exec: String, terminal: bool, dir: Option<String>, file: String },
+    /// A program found in `PATH`; the item's name is the program.
+    Cmd,
+    /// An X window, raised through the window manager.
+    Win(u32),
+    /// A dmenu line: picking prints it.
+    Line,
+}
+
+pub struct Item {
+    pub name: String,
+    /// Shown dimmed after the name: generic name, window class.
+    pub sub: String,
+    pub fname: String,
+    pub fsub: String,
+    /// Folded keywords: matched, never shown.
+    pub fkeys: String,
+    /// Key in the history file; empty for items without history.
+    pub key: String,
+    pub uses: u32,
+    pub action: Action,
+}
+
+impl Item {
+    pub fn new(name: String, sub: String, keys: &str, key: String, action: Action) -> Self {
+        let f = |s: &str| fold(s).into_iter().collect::<String>();
+        Item { fname: f(&name), fsub: f(&sub), fkeys: f(keys), name, sub, key, uses: 0, action }
+    }
+}
