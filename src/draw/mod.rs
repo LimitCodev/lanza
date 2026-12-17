@@ -80,7 +80,7 @@ pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Back
             Some(s) => return Box::new(s),
             None => eprintln!("lanza: el servidor X no da MIT-SHM; uso cpu"),
         },
-        Some("xrender") => match xrender::Render::new(x) {
+        Some("xrender") => match xrender::Render::new(x, l) {
             Ok(r) => return Box::new(r),
             Err(e) => eprintln!("lanza: XRender no disponible ({e}); uso cpu"),
         },

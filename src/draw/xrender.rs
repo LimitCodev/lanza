@@ -1,7 +1,7 @@
 //! The X server paints the frame with the RENDER extension: glyphs are uploaded once and drawn by id, rectangles are
 //! filled through masks kept on the server, so a keystroke sends a few hundred bytes instead of pixels.
 
-use super::{Backend, Danio};
+use super::{Backend, Danio, Parte};
 use crate::{
     canvas::{Canvas, Glifo, Pincel},
     font::Fonts,
@@ -22,6 +22,9 @@ use x11rb::{
 pub struct Render<'a> {
     x: &'a Xwin,
     danio: Danio,
+    /// Whole frames (the first, Expose) are painted here and sent as pixels: they come once, and would otherwise
+    /// upload a mask the size of the window.
+    cv: Canvas,
     /// The window as a RENDER picture.
     win: Picture,
     a8: u32,
@@ -43,7 +46,7 @@ fn color(rgb: u32, alpha: u16) -> Color {
 
 impl<'a> Render<'a> {
     /// Fails when the server has no RENDER or no picture format for the window.
-    pub fn new(x: &'a Xwin) -> Res<Render<'a>> {
+    pub fn new(x: &'a Xwin, l: &Layout) -> Res<Render<'a>> {
         x.conn.render_query_version(0, 11)?.reply()?;
         let f = x.conn.render_query_pict_formats()?.reply()?;
         let a8 = f.formats.iter().find(|p| p.type_ == PictType::DIRECT && p.depth == 8 && p.direct.alpha_mask == 0xff);
@@ -55,7 +58,7 @@ impl<'a> Render<'a> {
         let glifos = x.conn.generate_id()?;
         x.conn.render_create_glyph_set(glifos, a8)?;
         let (colores, mascaras) = (HashMap::new(), HashMap::new());
-        Ok(Render { x, danio: Danio::default(), win, a8, glifos, subidos: Vec::new(), colores, mascaras, cola: Vec::new(), error: None })
+        Ok(Render { x, danio: Danio::default(), cv: Canvas::new(l.w, l.h), win, a8, glifos, subidos: Vec::new(), colores, mascaras, cola: Vec::new(), error: None })
     }
 
     fn solido(&mut self, rgb: u32) -> Res<Picture> {
@@ -186,6 +189,12 @@ impl<'a> Backend<'a> for Render<'a> {
     fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()> {
         let t = Instant::now();
         let partes = self.danio.partes(st, l, todo);
+        if partes == [Parte::Todo] {
+            view::pintar(&mut self.cv, f, st, l, Parte::Todo);
+            x.put(&self.cv, 0, l.h)?;
+            super::traza(t.elapsed(), std::time::Duration::ZERO);
+            return Ok(());
+        }
         partes.iter().for_each(|&p| view::pintar(self, f, st, l, p));
         self.intentar(Self::vaciar);
         if let Some(e) = self.error.take() {
