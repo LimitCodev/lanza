@@ -30,7 +30,10 @@ pub enum Key {
     NextMode,
     PrevMode,
     /// ctrl: in a terminal; shift: the query as typed.
-    Enter { ctrl: bool, shift: bool },
+    Enter {
+        ctrl: bool,
+        shift: bool,
+    },
     Quit,
 }
 
@@ -60,7 +63,17 @@ pub struct State {
 
 impl State {
     pub fn new(mode: Mode, items: Vec<Item>, prompt: Option<String>) -> Self {
-        let mut s = State { mode, query: String::new(), prompt, lists: Default::default(), shown: Vec::new(), sel: 0, top: 0, toks: Vec::new(), filas: ROWS };
+        let mut s = State {
+            mode,
+            query: String::new(),
+            prompt,
+            lists: Default::default(),
+            shown: Vec::new(),
+            sel: 0,
+            top: 0,
+            toks: Vec::new(),
+            filas: ROWS,
+        };
         s.lists[mode as usize] = Some(items);
         s.refilter();
         s
@@ -157,7 +170,8 @@ mod tests {
     use crate::item::Action;
 
     fn st(mode: Mode, n: usize) -> State {
-        let items = (0..n).map(|i| Item::new(format!("item{i:02}"), String::new(), "", String::new(), Action::Line)).collect();
+        let items =
+            (0..n).map(|i| Item::new(format!("item{i:02}"), String::new(), "", String::new(), Action::Line)).collect();
         State::new(mode, items, None)
     }
 

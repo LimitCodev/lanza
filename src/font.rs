@@ -1,8 +1,12 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
 use crate::canvas::{Glifo, Pincel};
-use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
-use std::{collections::HashMap, io, path::{Path, PathBuf}};
+use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
+use std::{
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+};
 
 /// Fonts tried in order when none is given: the Nerd Font has the icons; the rest are common monospace fonts, at
 /// their paths on Arch, Debian/Ubuntu and Fedora. Read directly, so no fontconfig lookup at start.
@@ -51,7 +55,8 @@ impl Fonts {
         let path = file.display();
         // shortcut: reads the whole file (2.5 MB, about 0.3 ms from the page cache); mmap it if fonts grow.
         let data = std::fs::read(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
-        let face = FontVec::try_from_vec(data).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
+        let face = FontVec::try_from_vec(data)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
         Ok(Fonts { face, em_to_scale, cache: HashMap::new() })
     }
@@ -103,7 +108,18 @@ impl Fonts {
     /// Draws `text` from `x` on `base`, never past `max_x`: a line too long ends in `…`. Chars whose `lit` flag is set
     /// are drawn in `lit_rgb`. Returns where the pen stopped.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, cv: &mut impl Pincel, x: i32, base: i32, em: f32, text: &str, rgb: u32, lit: &[bool], lit_rgb: u32, max_x: i32) -> i32 {
+    pub fn draw(
+        &mut self,
+        cv: &mut impl Pincel,
+        x: i32,
+        base: i32,
+        em: f32,
+        text: &str,
+        rgb: u32,
+        lit: &[bool],
+        lit_rgb: u32,
+        max_x: i32,
+    ) -> i32 {
         let fits = x + self.width(em, text) <= max_x;
         let room = if fits { max_x } else { max_x - self.width(em, "…") };
         let mut pen = x as f32;

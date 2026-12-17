@@ -1,9 +1,19 @@
 //! lanza: opens over the monitor under the pointer, takes a few keys, starts what was picked and exits. Nothing stays
 //! running between uses.
 
-use lanza::{cmds, draw, desktop, exec, font, history, item::{Action, Item}, keys, layout, state, theme, view, wm, xwin};
+use lanza::{
+    cmds, desktop, draw, exec, font, history,
+    item::{Action, Item},
+    keys, layout, state, theme, view, wm, xwin,
+};
 use state::{Mode, Out, State};
-use std::{error::Error, io::{self, BufRead, Write}, os::unix::process::CommandExt, process::{Command, Stdio}, thread};
+use std::{
+    error::Error,
+    io::{self, BufRead, Write},
+    os::unix::process::CommandExt,
+    process::{Command, Stdio},
+    thread,
+};
 use x11rb::{connection::Connection, protocol::Event};
 
 const HELP: &str = "lanza: lanzador de apps para X11
@@ -120,8 +130,16 @@ fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out 
 fn load(mode: Mode) -> Vec<Item> {
     let mut items = match mode {
         Mode::Apps => desktop::scan(),
-        Mode::Cmds => cmds::scan().into_iter().map(|c| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd)).collect(),
-        Mode::Dmenu => io::stdin().lock().lines().map_while(Result::ok).map(|l| Item::new(l, String::new(), "", String::new(), Action::Line)).collect(),
+        Mode::Cmds => cmds::scan()
+            .into_iter()
+            .map(|c| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd))
+            .collect(),
+        Mode::Dmenu => io::stdin()
+            .lock()
+            .lines()
+            .map_while(Result::ok)
+            .map(|l| Item::new(l, String::new(), "", String::new(), Action::Line))
+            .collect(),
         Mode::Wins => Vec::new(),
     };
     if matches!(mode, Mode::Apps | Mode::Cmds) {
@@ -138,7 +156,9 @@ fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
         Action::Win(w) => return wm::activate(&x.conn, x.root, *w),
         Action::Line => return Ok(writeln!(io::stdout(), "{}", it.name)?),
         Action::Cmd => (vec![it.name.clone()], term, None),
-        Action::App { exec, terminal, dir, file } => (exec::argv(exec, &it.name, file), *terminal || term, dir.as_deref()),
+        Action::App { exec, terminal, dir, file } => {
+            (exec::argv(exec, &it.name, file), *terminal || term, dir.as_deref())
+        }
     };
     let argv = if in_term { [theme::TERMINAL.into(), "-e".into()].into_iter().chain(argv).collect() } else { argv };
     spawn(&argv, dir)?;

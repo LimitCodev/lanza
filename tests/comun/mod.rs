@@ -1,7 +1,14 @@
 //! A fixed scene for frame tests: twelve apps, the query "na", the second match selected, drawn with the `DejaVu` Sans
 //! Mono kept in `tests/fonts` so every machine draws the same pixels.
 
-use lanza::{canvas::Canvas, font::Fonts, item::{Action, Item}, layout::Layout, state::{Key, Mode, State}, view};
+use lanza::{
+    canvas::Canvas,
+    font::Fonts,
+    item::{Action, Item},
+    layout::Layout,
+    state::{Key, Mode, State},
+    view,
+};
 use std::path::Path;
 
 pub const APPS: [(&str, &str); 12] = [
@@ -24,7 +31,8 @@ pub fn fonts() -> Fonts {
 }
 
 pub fn state(query: &str) -> State {
-    let items = APPS.iter().map(|(n, s)| Item::new(n.to_string(), s.to_string(), "", String::new(), Action::Line)).collect();
+    let items =
+        APPS.iter().map(|(n, s)| Item::new(n.to_string(), s.to_string(), "", String::new(), Action::Line)).collect();
     let mut st = State::new(Mode::Apps, items, None);
     for c in query.chars() {
         st.key(Key::Char(c));

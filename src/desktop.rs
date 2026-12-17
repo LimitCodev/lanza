@@ -1,7 +1,14 @@
 //! Apps from `.desktop` files (Desktop Entry spec 1.5): where they live, which to show, their name in the user's language.
 
-use crate::{cmds, item::{Action, Item}};
-use std::{collections::HashSet, env, fs, path::{Path, PathBuf}};
+use crate::{
+    cmds,
+    item::{Action, Item},
+};
+use std::{
+    collections::HashSet,
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Default, Debug, PartialEq)]
 pub struct App {
@@ -108,7 +115,13 @@ pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
         }
     }
     let shown_in = |list: &str| list.split(';').any(|d| !d.is_empty() && desktops.iter().any(|x| x == d));
-    if !is_app || hidden || a.exec.is_empty() || name.1.is_empty() || only.is_some_and(|l| !shown_in(l)) || not.is_some_and(shown_in) {
+    if !is_app
+        || hidden
+        || a.exec.is_empty()
+        || name.1.is_empty()
+        || only.is_some_and(|l| !shown_in(l))
+        || not.is_some_and(shown_in)
+    {
         return None;
     }
     (a.name, a.generic) = (unescape(name.1), unescape(generic.1));
@@ -126,9 +139,7 @@ fn better<'a>(slot: &mut (usize, &'a str), rank: usize, v: &'a str) {
 /// `$XDG_DATA_HOME/applications` first, then each of `$XDG_DATA_DIRS`: the first file with an id wins.
 fn dirs() -> Vec<PathBuf> {
     let var = |k| env::var(k).ok().filter(|v: &String| !v.is_empty());
-    let home = var("XDG_DATA_HOME")
-        .or_else(|| var("HOME").map(|h| format!("{h}/.local/share")))
-        .into_iter();
+    let home = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| format!("{h}/.local/share"))).into_iter();
     let sys = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let sys: Vec<String> = sys.split(':').filter(|d| !d.is_empty()).map(str::to_owned).collect();
     home.chain(sys).map(|d| PathBuf::from(d).join("applications")).collect()
@@ -138,7 +149,8 @@ fn dirs() -> Vec<PathBuf> {
 pub fn scan() -> Vec<Item> {
     let loc = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()));
     let locs = locales(&loc.unwrap_or_default());
-    let desktops: Vec<String> = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
+    let desktops: Vec<String> =
+        env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
     let (mut seen, mut out) = (HashSet::new(), Vec::new());
     for d in dirs() {
         walk(&d, &d, &locs, &desktops, &mut seen, &mut out);
@@ -198,7 +210,9 @@ mod tests {
 
     #[test]
     fn hides_what_the_spec_hides() {
-        let with = |extra: &str| parse(&format!("[Desktop Entry]\nType=Application\nName=X\nExec=x\n{extra}"), &[], &["i3".into()]);
+        let with = |extra: &str| {
+            parse(&format!("[Desktop Entry]\nType=Application\nName=X\nExec=x\n{extra}"), &[], &["i3".into()])
+        };
         assert!(with("").is_some());
         assert!(with("NoDisplay=true").is_none());
         assert!(with("Hidden=true").is_none());

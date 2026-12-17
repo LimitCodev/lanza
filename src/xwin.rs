@@ -52,20 +52,38 @@ pub fn connect() -> Res<Pantalla> {
     let monitors = conn.randr_get_monitors(root, true)?;
     let kb = conn.get_keyboard_mapping(min, max - min + 1)?;
     let rm = conn.get_property(false, root, AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING, 0, 1 << 16)?;
-    let argb = screen.allowed_depths.iter().filter(|d| d.depth == 32).flat_map(|d| &d.visuals).find(|v| v.class == VisualClass::TRUE_COLOR);
+    let argb = screen
+        .allowed_depths
+        .iter()
+        .filter(|d| d.depth == 32)
+        .flat_map(|d| &d.visuals)
+        .find(|v| v.class == VisualClass::TRUE_COLOR);
     let (sw, sh) = (screen.width_in_pixels, screen.height_in_pixels);
     let (depth, visual) = argb.map_or((screen.root_depth, screen.root_visual), |v| (32, v.visual_id));
 
     let p = pointer.reply()?;
     let inside = |m: &x11rb::protocol::randr::MonitorInfo| {
-        (m.x..m.x.saturating_add(m.width as i16)).contains(&p.root_x) && (m.y..m.y.saturating_add(m.height as i16)).contains(&p.root_y)
+        (m.x..m.x.saturating_add(m.width as i16)).contains(&p.root_x)
+            && (m.y..m.y.saturating_add(m.height as i16)).contains(&p.root_y)
     };
-    let mon = monitors.reply().ok().and_then(|r| r.monitors.iter().find(|m| inside(m)).map(|m| (m.x, m.y, m.width, m.height)));
+    let mon = monitors
+        .reply()
+        .ok()
+        .and_then(|r| r.monitors.iter().find(|m| inside(m)).map(|m| (m.x, m.y, m.width, m.height)));
     let kb = kb.reply()?;
     let keymap = Keymap { min, per: kb.keysyms_per_keycode as usize, syms: kb.keysyms };
     // Resources are a nicety: a failed read means 96 dpi, never a failed start.
     let recursos = rm.reply().map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default();
-    Ok(Pantalla { conn, root, monitor: mon.unwrap_or((0, 0, sw, sh)), recursos, keymap, depth, visual, argb: depth == 32 })
+    Ok(Pantalla {
+        conn,
+        root,
+        monitor: mon.unwrap_or((0, 0, sw, sh)),
+        recursos,
+        keymap,
+        depth,
+        visual,
+        argb: depth == 32,
+    })
 }
 
 /// Opens the window, `w` × `h`, centered on the monitor, and grabs the keyboard.
@@ -96,7 +114,16 @@ pub fn create(p: Pantalla, w: u16, h: u16) -> Res<Xwin> {
 /// The keyboard is grabbed on the root, which is always viewable, so it does not wait for the map. The key that
 /// started lanza may still hold i3's grab for a moment: try for up to 200 ms, as rofi does, then give up.
 fn grab(c: &RustConnection, root: Window) -> Res<()> {
-    let ptr = c.grab_pointer(false, root, EventMask::BUTTON_PRESS, GrabMode::ASYNC, GrabMode::ASYNC, x11rb::NONE, x11rb::NONE, x11rb::CURRENT_TIME)?;
+    let ptr = c.grab_pointer(
+        false,
+        root,
+        EventMask::BUTTON_PRESS,
+        GrabMode::ASYNC,
+        GrabMode::ASYNC,
+        x11rb::NONE,
+        x11rb::NONE,
+        x11rb::CURRENT_TIME,
+    )?;
     for _ in 0..200 {
         let r = c.grab_keyboard(false, root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?.reply()?;
         if r.status == GrabStatus::SUCCESS {

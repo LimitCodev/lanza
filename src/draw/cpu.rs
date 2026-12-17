@@ -2,7 +2,14 @@
 //! `PutImage` through the X socket.
 
 use super::{Backend, Danio};
-use crate::{canvas::Canvas, font::Fonts, layout::Layout, state::State, view, xwin::{Res, Xwin}};
+use crate::{
+    canvas::Canvas,
+    font::Fonts,
+    layout::Layout,
+    state::State,
+    view,
+    xwin::{Res, Xwin},
+};
 use std::time::Instant;
 
 pub struct Cpu {

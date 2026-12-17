@@ -2,12 +2,22 @@
 //! instead of pushed through the X socket. The segment is a memfd written with `write_at`: no mmap, no unsafe.
 
 use super::{Backend, Danio};
-use crate::{canvas::Canvas, font::Fonts, layout::Layout, state::State, view, xwin::{Res, Xwin}};
+use crate::{
+    canvas::Canvas,
+    font::Fonts,
+    layout::Layout,
+    state::State,
+    view,
+    xwin::{Res, Xwin},
+};
 use std::{fs::File, os::unix::fs::FileExt, time::Instant};
 use x11rb::{
     connection::Connection,
     cookie::Cookie,
-    protocol::{shm::ConnectionExt as _, xproto::{ConnectionExt as _, GetInputFocusReply, ImageFormat}},
+    protocol::{
+        shm::ConnectionExt as _,
+        xproto::{ConnectionExt as _, GetInputFocusReply, ImageFormat},
+    },
     rust_connection::RustConnection,
 };
 
@@ -49,7 +59,9 @@ impl<'a> Backend<'a> for Shm<'a> {
             let off = y as usize * stride;
             self.file.write_all_at(&self.cv.bytes()[off..off + h as usize * stride], off as u64)?;
             let z = ImageFormat::Z_PIXMAP.into();
-            x.conn.shm_put_image(x.win, x.gc, x.w, x.h, 0, y as u16, x.w, h as u16, 0, y as i16, x.depth, z, false, self.seg, 0)?;
+            x.conn.shm_put_image(
+                x.win, x.gc, x.w, x.h, 0, y as u16, x.w, h as u16, 0, y as i16, x.depth, z, false, self.seg, 0,
+            )?;
             self.leido = Some(x.conn.get_input_focus()?);
             x.conn.flush()?;
         }

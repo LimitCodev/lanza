@@ -24,7 +24,10 @@ fn check(name: &str, escala: f32) {
     let got = format!("{:016x}\n", fnv(&ppm));
     match fs::read_to_string(&file) {
         Ok(want) if std::env::var("LANZA_GOLDEN").as_deref() != Ok("actualizar") => {
-            assert_eq!(got, want, "el cuadro {name} cambió: míralo en target/golden/{name}.ppm y, si está bien, LANZA_GOLDEN=actualizar");
+            assert_eq!(
+                got, want,
+                "el cuadro {name} cambió: míralo en target/golden/{name}.ppm y, si está bien, LANZA_GOLDEN=actualizar"
+            );
         }
         _ => {
             fs::write(&file, got).unwrap();
@@ -57,7 +60,10 @@ fn texto_largo_no_cruza_borde() {
     let (b, _) = comun::frame(1.0, &mut comun::state(&"z".repeat(500)), &mut f);
     // Both match nothing, so the counter reads the same; everything right of where the query must stop is equal.
     let right = |cv: &lanza::canvas::Canvas| -> Vec<u32> {
-        (0..cv.h).flat_map(|y| (l.w - 80..l.w).map(move |x| (x, y))).map(|(x, y)| cv.px[(y * cv.w + x) as usize]).collect()
+        (0..cv.h)
+            .flat_map(|y| (l.w - 80..l.w).map(move |x| (x, y)))
+            .map(|(x, y)| cv.px[(y * cv.w + x) as usize])
+            .collect()
     };
     assert!(right(&a) == right(&b), "la consulta larga pisó el contador o el borde");
 }

@@ -34,7 +34,8 @@ pub fn tier(it: &Item, toks: &[String]) -> Option<u8> {
 
 /// Indexes of the matching items, best first; ties by picks, then by the order given (by name).
 pub fn filter(items: &[Item], toks: &[String]) -> Vec<u32> {
-    let mut hits: Vec<(u8, u32)> = (0..items.len() as u32).filter_map(|i| Some((tier(&items[i as usize], toks)?, i))).collect();
+    let mut hits: Vec<(u8, u32)> =
+        (0..items.len() as u32).filter_map(|i| Some((tier(&items[i as usize], toks)?, i))).collect();
     hits.sort_by_key(|&(t, i)| (t, Reverse(items[i as usize].uses)));
     hits.into_iter().map(|(_, i)| i).collect()
 }

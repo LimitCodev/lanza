@@ -1,6 +1,14 @@
 //! The frame: where the query box, the rows and the mode tabs sit, how each is drawn, and what a click lands on.
 
-use crate::{canvas::{Canvas, Pincel}, draw::Parte, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
+use crate::{
+    canvas::{Canvas, Pincel},
+    draw::Parte,
+    font::Fonts,
+    layout::Layout,
+    rank,
+    state::{Mode, State},
+    theme::*,
+};
 
 const LABELS: [(char, &str); 3] = [('\u{f00a}', "apps"), ('\u{f120}', "comandos"), ('\u{f2d0}', "ventanas")];
 /// The search icon before the query.
@@ -22,7 +30,13 @@ struct G {
 
 fn geo(l: &Layout) -> G {
     let inn = l.borde + l.pad;
-    G { inn, list_y: inn + l.input_h + l.gap, step: l.fila_h + l.fila_gap, tabs_y: l.h - inn - l.tabs_h, inner_w: l.w - 2 * inn }
+    G {
+        inn,
+        list_y: inn + l.input_h + l.gap,
+        step: l.fila_h + l.fila_gap,
+        tabs_y: l.h - inn - l.tabs_h,
+        inner_w: l.w - 2 * inn,
+    }
 }
 
 /// A theme length in pixels at this layout's scale.
@@ -81,7 +95,11 @@ fn input(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     let lupa = if f.has(LUPA) { LUPA.to_string() } else { String::new() };
     let prompt = st.prompt.as_deref().unwrap_or(&lupa);
     let x = inn + l.pad;
-    let x = if prompt.is_empty() { x } else { f.draw(cv, x, base, l.texto_px, prompt, NEON, &[], NEON, count_x) + px(l, 10) };
+    let x = if prompt.is_empty() {
+        x
+    } else {
+        f.draw(cv, x, base, l.texto_px, prompt, NEON, &[], NEON, count_x) + px(l, 10)
+    };
     let end = count_x - px(l, 16);
     let x = if st.query.is_empty() {
         f.draw(cv, x, base, l.texto_px, "buscar…", DIM, &[], DIM, end);

@@ -1,7 +1,10 @@
 //! Drawing a frame on screen. `Danio` works out which parts of the frame changed since the last one, so a keystroke
 //! repaints and sends only those.
 
-use crate::{layout::Layout, state::{Mode, State}};
+use crate::{
+    layout::Layout,
+    state::{Mode, State},
+};
 
 /// A part of the frame that can be painted on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +66,10 @@ pub mod cpu;
 pub mod shm;
 pub mod xrender;
 
-use crate::{font::Fonts, xwin::{Res, Xwin}};
+use crate::{
+    font::Fonts,
+    xwin::{Res, Xwin},
+};
 use std::{sync::LazyLock, time::Duration};
 
 /// One way of putting frames on screen.

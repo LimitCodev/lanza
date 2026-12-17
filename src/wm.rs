@@ -11,11 +11,21 @@ x11rb::atom_manager! {
 /// Every managed window, newest first: its title, and its class dimmed after it.
 pub fn list(c: &RustConnection, root: Window) -> Result<Vec<Item>, Box<dyn Error>> {
     let a = Atoms::new(c)?.reply()?;
-    let wins: Vec<u32> = c.get_property(false, root, a._NET_CLIENT_LIST, AtomEnum::WINDOW, 0, 4096)?.reply()?.value32().into_iter().flatten().collect();
+    let wins: Vec<u32> = c
+        .get_property(false, root, a._NET_CLIENT_LIST, AtomEnum::WINDOW, 0, 4096)?
+        .reply()?
+        .value32()
+        .into_iter()
+        .flatten()
+        .collect();
     // All requests first, then the replies: one round trip for every window.
     let mut asks = Vec::with_capacity(wins.len());
     for &w in wins.iter().rev() {
-        asks.push((w, c.get_property(false, w, a._NET_WM_NAME, a.UTF8_STRING, 0, 256)?, c.get_property(false, w, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)?));
+        asks.push((
+            w,
+            c.get_property(false, w, a._NET_WM_NAME, a.UTF8_STRING, 0, 256)?,
+            c.get_property(false, w, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)?,
+        ));
     }
     let mut out = Vec::with_capacity(asks.len());
     for (w, name, class) in asks {

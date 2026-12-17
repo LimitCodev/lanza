@@ -16,10 +16,7 @@ pub fn load() -> HashMap<String, u32> {
 }
 
 fn parse(text: &str) -> HashMap<String, u32> {
-    text.lines()
-        .filter_map(|l| l.split_once('\t'))
-        .filter_map(|(n, k)| Some((k.to_owned(), n.parse().ok()?)))
-        .collect()
+    text.lines().filter_map(|l| l.split_once('\t')).filter_map(|(n, k)| Some((k.to_owned(), n.parse().ok()?))).collect()
 }
 
 /// Adds one pick of `key`. Written to a temporary file and renamed, so a crash never leaves half a file.

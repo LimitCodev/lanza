@@ -1,6 +1,11 @@
 //! Property tests: the parsers and the ranking hold for any input, not only the hand-picked cases of the unit tests.
 
-use lanza::{desktop, exec::argv, item::{Action, Item}, rank};
+use lanza::{
+    desktop,
+    exec::argv,
+    item::{Action, Item},
+    rank,
+};
 use proptest::prelude::*;
 
 proptest! {

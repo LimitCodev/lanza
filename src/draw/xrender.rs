@@ -58,7 +58,19 @@ impl<'a> Render<'a> {
         let glifos = x.conn.generate_id()?;
         x.conn.render_create_glyph_set(glifos, a8)?;
         let (colores, mascaras) = (HashMap::new(), HashMap::new());
-        Ok(Render { x, danio: Danio::default(), cv: Canvas::new(l.w, l.h), win, a8, glifos, subidos: Vec::new(), colores, mascaras, cola: Vec::new(), error: None })
+        Ok(Render {
+            x,
+            danio: Danio::default(),
+            cv: Canvas::new(l.w, l.h),
+            win,
+            a8,
+            glifos,
+            subidos: Vec::new(),
+            colores,
+            mascaras,
+            cola: Vec::new(),
+            error: None,
+        })
     }
 
     fn solido(&mut self, rgb: u32) -> Res<Picture> {
@@ -107,8 +119,12 @@ impl<'a> Render<'a> {
         let h = g.cov.len() / g.w as usize;
         let stride = (g.w as usize).div_ceil(4) * 4;
         let mut data = vec![0u8; stride * h];
-        g.cov.chunks(g.w as usize).enumerate().for_each(|(y, f)| data[y * stride..y * stride + f.len()].copy_from_slice(f));
-        let info = Glyphinfo { width: g.w as u16, height: h as u16, x: -g.left as i16, y: -g.top as i16, x_off: 0, y_off: 0 };
+        g.cov
+            .chunks(g.w as usize)
+            .enumerate()
+            .for_each(|(y, f)| data[y * stride..y * stride + f.len()].copy_from_slice(f));
+        let info =
+            Glyphinfo { width: g.w as u16, height: h as u16, x: -g.left as i16, y: -g.top as i16, x_off: 0, y_off: 0 };
         self.x.conn.render_add_glyphs(self.glifos, &[g.id], &[info], &data)?;
         self.subidos.resize(self.subidos.len().max(i + 1), false);
         self.subidos[i] = true;
@@ -130,7 +146,16 @@ impl<'a> Render<'a> {
                 pos = (x, y);
             }
             // No mask format: each glyph is blended on its own, as the CPU backends do.
-            self.x.conn.render_composite_glyphs32(PictOp::OVER, src, self.win, x11rb::NONE, self.glifos, 0, 0, &cmds)?;
+            self.x.conn.render_composite_glyphs32(
+                PictOp::OVER,
+                src,
+                self.win,
+                x11rb::NONE,
+                self.glifos,
+                0,
+                0,
+                &cmds,
+            )?;
         }
         Ok(())
     }
@@ -168,7 +193,20 @@ impl Pincel for Render<'_> {
                 return Ok(());
             }
             let (src, m) = (s.solido(rgb)?, s.mascara(w, h, r)?);
-            s.x.conn.render_composite(PictOp::OVER, src, m, s.win, 0, 0, 0, 0, x as i16, y as i16, w as u16, h as u16)?;
+            s.x.conn.render_composite(
+                PictOp::OVER,
+                src,
+                m,
+                s.win,
+                0,
+                0,
+                0,
+                0,
+                x as i16,
+                y as i16,
+                w as u16,
+                h as u16,
+            )?;
             Ok(())
         });
     }
