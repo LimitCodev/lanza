@@ -2,7 +2,14 @@
 
 use crate::{canvas::Canvas, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
 
-const LABELS: [&str; 3] = ["\u{f00a}  apps", "\u{f120}  comandos", "\u{f2d0}  ventanas"];
+const LABELS: [(char, &str); 3] = [('\u{f00a}', "apps"), ('\u{f120}', "comandos"), ('\u{f2d0}', "ventanas")];
+/// The search icon before the query.
+const LUPA: char = '\u{f002}';
+
+/// `text` with its icon in front, or alone when the font has no such icon (only Nerd Fonts do).
+fn label(f: &Fonts, icon: char, text: &str) -> String {
+    if f.has(icon) { format!("{icon}  {text}") } else { text.to_string() }
+}
 
 /// Where things sit, derived once per frame from the layout.
 struct G {
@@ -44,8 +51,10 @@ fn input(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     let count = format!("{} / {}", st.shown.len(), st.list().len());
     let count_x = right - f.width(l.chico_px, &count);
     f.draw(cv, count_x, base, l.chico_px, &count, DIM, &[], DIM, right);
-    let prompt = st.prompt.as_deref().unwrap_or("\u{f002}");
-    let x = f.draw(cv, inn + l.pad, base, l.texto_px, prompt, NEON, &[], NEON, count_x) + px(l, 10);
+    let lupa = if f.has(LUPA) { LUPA.to_string() } else { String::new() };
+    let prompt = st.prompt.as_deref().unwrap_or(&lupa);
+    let x = inn + l.pad;
+    let x = if prompt.is_empty() { x } else { f.draw(cv, x, base, l.texto_px, prompt, NEON, &[], NEON, count_x) + px(l, 10) };
     let end = count_x - px(l, 16);
     let x = if st.query.is_empty() {
         f.draw(cv, x, base, l.texto_px, "buscar…", DIM, &[], DIM, end);
@@ -102,7 +111,8 @@ fn scrollbar(cv: &mut Canvas, st: &State, l: &Layout, g: &G) {
 fn tabs(cv: &mut Canvas, f: &mut Fonts, mode: Mode, l: &Layout, g: &G) {
     let gap = px(l, 6);
     let w = (g.inner_w - 2 * gap) / 3;
-    for (i, (m, label)) in Mode::TABS.iter().zip(LABELS).enumerate() {
+    for (i, (m, (icon, text))) in Mode::TABS.iter().zip(LABELS).enumerate() {
+        let label = &label(f, icon, text);
         let x = g.inn + i as i32 * (w + gap);
         let on = *m == mode;
         cv.round_rect(x, g.tabs_y, w, l.tabs_h, l.radio, if on { ACTIVE } else { PANEL });
@@ -136,4 +146,23 @@ pub fn hit(x: i32, y: i32, st: &State, l: &Layout) -> Hit {
         return Hit::Tab(Mode::TABS[(((x - g.inn) * 3 / g.inner_w) as usize).min(2)]);
     }
     Hit::Nothing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn font(name: &str) -> Option<Fonts> {
+        let p = crate::font::CANDIDATAS.iter().find(|p| p.ends_with(name) && std::path::Path::new(p).is_file())?;
+        Fonts::load(std::path::Path::new(p)).ok()
+    }
+
+    #[test]
+    fn icons_only_when_the_font_has_them() {
+        let Some(f) = font("DejaVuSansMono.ttf") else { return eprintln!("sin DejaVu Sans Mono: test saltado") };
+        assert_eq!(label(&f, '\u{f120}', "comandos"), "comandos");
+        if let Some(n) = font("JetBrainsMonoNerdFont-Regular.ttf") {
+            assert_eq!(label(&n, '\u{f120}', "comandos"), "\u{f120}  comandos");
+        }
+    }
 }

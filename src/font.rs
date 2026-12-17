@@ -2,7 +2,42 @@
 
 use crate::canvas::Canvas;
 use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
-use std::{collections::HashMap, io};
+use std::{collections::HashMap, io, path::{Path, PathBuf}};
+
+/// Fonts tried in order when none is given: the Nerd Font has the icons; the rest are common monospace fonts, at
+/// their paths on Arch, Debian/Ubuntu and Fedora. Read directly, so no fontconfig lookup at start.
+pub const CANDIDATAS: &[&str] = &[
+    "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf",
+    "/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",
+    "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
+    "/usr/share/fonts/jetbrains-mono-fonts/JetBrainsMono-Regular.otf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+    "/usr/share/fonts/noto/NotoSansMono-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+    "/usr/share/fonts/google-noto/NotoSansMono-Regular.ttf",
+    "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf",
+];
+
+/// The font file: `--fuente`, else `LANZA_FUENTE`, else the first of `CANDIDATAS` that exists.
+pub fn buscar(arg: Option<&str>, env: Option<&str>) -> Result<PathBuf, String> {
+    buscar_en(arg, env, CANDIDATAS)
+}
+
+pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> Result<PathBuf, String> {
+    // A font asked for by name must exist: falling back silently would hide the typo.
+    if let Some(p) = arg.or(env) {
+        return if Path::new(p).is_file() { Ok(p.into()) } else { Err(format!("no existe la fuente {p}")) };
+    }
+    candidatas.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| {
+        "no se encontró ninguna fuente monoespaciada (JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono); \
+         indica una con --fuente RUTA o LANZA_FUENTE"
+            .into()
+    })
+}
 
 struct Glyph {
     left: i32,
@@ -20,12 +55,18 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    pub fn load(path: &str) -> io::Result<Self> {
+    pub fn load(file: &Path) -> io::Result<Self> {
+        let path = file.display();
         // shortcut: reads the whole file (2.5 MB, about 0.3 ms from the page cache); mmap it if fonts grow.
-        let data = std::fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
+        let data = std::fs::read(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
         let face = FontVec::try_from_vec(data).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
         Ok(Fonts { face, em_to_scale, cache: HashMap::new() })
+    }
+
+    /// Whether the font draws `c` (glyph 0 is the empty box fonts show for what they lack).
+    pub fn has(&self, c: char) -> bool {
+        self.face.glyph_id(c).0 != 0
     }
 
     fn scale(&self, em: f32) -> PxScale {
@@ -96,5 +137,38 @@ impl Fonts {
         }
         *pen += g.adv;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> String {
+        let p = std::env::temp_dir().join(format!("lanza-test-{}-{name}", std::process::id()));
+        std::fs::write(&p, b"x").unwrap();
+        p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn fuente_inexistente_dice_cual() {
+        let e = buscar_en(Some("/no/x.ttf"), None, &[]).unwrap_err();
+        assert!(e.contains("/no/x.ttf"), "{e}");
+        let e = buscar_en(None, Some("/no/y.ttf"), &[]).unwrap_err();
+        assert!(e.contains("/no/y.ttf"), "{e}");
+    }
+
+    #[test]
+    fn arg_beats_env_beats_candidates() {
+        let (a, e, c) = (tmp("a"), tmp("e"), tmp("c"));
+        assert_eq!(buscar_en(Some(&a), Some(&e), &[&c]).unwrap(), PathBuf::from(&a));
+        assert_eq!(buscar_en(None, Some(&e), &[&c]).unwrap(), PathBuf::from(&e));
+        assert_eq!(buscar_en(None, None, &["/no/z.ttf", &c]).unwrap(), PathBuf::from(&c));
+    }
+
+    #[test]
+    fn nothing_found_names_the_flag() {
+        let e = buscar_en(None, None, &["/no/z.ttf"]).unwrap_err();
+        assert!(e.contains("--fuente"), "{e}");
     }
 }

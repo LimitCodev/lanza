@@ -1,7 +1,5 @@
 //! The look: colors, sizes, font and terminal, as constants. Change a value here and build again (about 2 s).
 
-/// The font file, read directly: no fontconfig lookup at start.
-pub const FONT: &str = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf";
 /// Em sizes in pixels: 11 pt and 9 pt at 96 dpi, as rofi draws them.
 pub const TEXT_PX: f32 = 14.67;
 pub const SMALL_PX: f32 = 12.0;

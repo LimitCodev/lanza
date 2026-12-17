@@ -8,11 +8,13 @@ use x11rb::{connection::Connection, protocol::Event};
 
 const HELP: &str = "lanza: lanzador de apps para X11
 
-uso: lanza [apps|comandos|ventanas]
+uso: lanza [apps|comandos|ventanas] [--fuente RUTA]
      lanza dmenu [-p texto] < lineas    imprime la linea elegida
 
 teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
-        Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra";
+        Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
+
+entorno: LANZA_FUENTE=ruta · LANZA_ESCALA=1.5 (si no, Xft.dpi/96)";
 
 fn main() {
     match run() {
@@ -25,7 +27,7 @@ fn main() {
 }
 
 fn run() -> Result<i32, Box<dyn Error>> {
-    let (mut mode, mut prompt) = (Mode::Apps, None);
+    let (mut mode, mut prompt, mut fuente) = (Mode::Apps, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -34,6 +36,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
             "ventanas" | "window" => mode = Mode::Wins,
             "dmenu" | "-dmenu" => mode = Mode::Dmenu,
             "-p" => prompt = args.next(),
+            "--fuente" => fuente = Some(args.next().ok_or("--fuente necesita una ruta")?),
             "-h" | "--help" => {
                 println!("{HELP}");
                 return Ok(0);
@@ -48,6 +51,8 @@ fn run() -> Result<i32, Box<dyn Error>> {
         }
     }
 
+    // The font is found before the window opens, so a missing one never flashes an empty window.
+    let font = font::buscar(fuente.as_deref(), std::env::var("LANZA_FUENTE").ok().as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
     let pant = xwin::connect()?;
@@ -55,7 +60,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let dpi = layout::dpi_de_recursos(&pant.recursos);
     let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_ESCALA").ok().as_deref()), mw, mh);
     let x = xwin::create(pant, l.w as u16, l.h as u16)?;
-    let mut fonts = font::Fonts::load(theme::FONT)?;
+    let mut fonts = font::Fonts::load(&font)?;
     let items = match mode {
         Mode::Wins => wm::list(&x.conn, x.root)?,
         _ => loader.join().map_err(|_| "el hilo que lee la lista falló")?,
