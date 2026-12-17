@@ -198,7 +198,7 @@ pub fn scan_files(dirs: &[PathBuf]) -> Scan {
 }
 
 fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan) {
-    s.stamps.push((dir.to_string_lossy().into_owned(), crate::appcache::stamp(dir)));
+    s.stamps.push((dir.to_string_lossy().into_owned(), crate::cache::stamp(dir)));
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
@@ -215,7 +215,7 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
             continue;
         }
         let file = p.to_string_lossy().into_owned();
-        s.stamps.push((file.clone(), crate::appcache::stamp(&p)));
+        s.stamps.push((file.clone(), crate::cache::stamp(&p)));
         if let Some(app) = fs::read_to_string(&p).ok().and_then(|t| parse(&t, locs, desk)) {
             s.entries.push(Entry { id, file, app });
         }

@@ -81,13 +81,13 @@ impl Fonts {
         let face = FontRef::try_from_slice(data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
-        let key = format!("{} {}", file.display(), crate::appcache::stamp(file));
+        let key = format!("{} {}", file.display(), crate::cache::stamp(file));
         Ok(Fonts { face, em_to_scale, cache: HashMap::new(), key, loaded: 0 })
     }
 
     /// Fills the glyph cache from the one an earlier run saved for the same font file.
     pub fn load_cache(&mut self) {
-        let Some(b) = crate::glyphcache::path().and_then(|p| std::fs::read(p).ok()) else { return };
+        let Some(b) = crate::cache::path("glyphs").and_then(|p| std::fs::read(p).ok()) else { return };
         for (c, em, mut g) in crate::glyphcache::decode(&b, &self.key).unwrap_or_default() {
             g.id = self.cache.len() as u32;
             self.cache.entry((c, em)).or_insert(g);
@@ -104,7 +104,7 @@ impl Fonts {
         let mut v: Vec<_> =
             self.cache.iter().filter(|((_, em), _)| bits.contains(em)).map(|(&(c, em), g)| (c, em, g)).collect();
         v.sort_by_key(|&(c, em, _)| (em, c));
-        crate::glyphcache::save(&crate::glyphcache::encode(&self.key, &v));
+        crate::cache::save("glyphs", &crate::glyphcache::encode(&self.key, &v));
     }
 
     /// Whether the font draws `c` (glyph 0 is the empty box fonts show for what they lack).

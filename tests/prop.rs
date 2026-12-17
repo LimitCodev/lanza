@@ -36,4 +36,11 @@ proptest! {
         let want: Vec<u32> = (0..items.len() as u32).filter(|&i| rank::tier(&items[i as usize], &toks).is_some()).collect();
         prop_assert_eq!(got, want);
     }
+
+    /// The ASCII shortcut in `Item::new` folds exactly as `fold` does, for ASCII and for anything else.
+    #[test]
+    fn item_folds_like_fold(name in "\\PC{0,20}") {
+        let it = Item::new(name.clone(), String::new(), "", String::new(), Action::Line);
+        prop_assert_eq!(it.fname, lanza::fold::fold(&name).into_iter().collect::<String>());
+    }
 }

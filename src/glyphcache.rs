@@ -4,18 +4,9 @@
 //! marker, so a cut file is never used.
 
 use crate::canvas::Glyph;
-use std::{fs, io::Write, path::PathBuf};
 
 const MAGIC: &[u8] = b"lanza-glyphs 1\n";
 const END: u32 = u32::MAX;
-
-pub fn path() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None => PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
-    };
-    Some(base.join("lanza/glyphs"))
-}
 
 /// The bytes of a cache holding `glyphs`, keyed by `key`. Each glyph: char, em bits, left, top, width, advance bits,
 /// coverage length, coverage; all little-endian u32 or i32.
@@ -58,18 +49,6 @@ pub fn decode(b: &[u8], key: &str) -> Option<Vec<(char, u32, Glyph)>> {
         }
         let g = Glyph { id: 0, left: left as i32, top: top as i32, w: w as i32, adv: f32::from_bits(adv), cov };
         out.push((char::from_u32(c)?, em, g));
-    }
-}
-
-/// Writes the cache; a failure only means the next start rasterizes again.
-pub fn save(bytes: &[u8]) {
-    let Some(p) = path() else { return };
-    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
-    let ok = p.parent().is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && fs::File::create(&tmp).and_then(|mut f| f.write_all(bytes)).is_ok()
-        && fs::rename(&tmp, &p).is_ok();
-    if !ok {
-        let _ = fs::remove_file(&tmp);
     }
 }
 

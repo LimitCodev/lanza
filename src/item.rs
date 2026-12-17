@@ -29,7 +29,8 @@ pub struct Item {
 
 impl Item {
     pub fn new(name: String, sub: String, keys: &str, key: String, action: Action) -> Self {
-        let f = |s: &str| fold(s).into_iter().collect::<String>();
+        // Most names are ASCII (all of PATH): lowercasing is the whole fold for them, without a char at a time.
+        let f = |s: &str| if s.is_ascii() { s.to_ascii_lowercase() } else { fold(s).into_iter().collect() };
         Item { fname: f(&name), fsub: f(&sub), fkeys: f(keys), name, sub, key, uses: 0, action }
     }
 }

@@ -1,6 +1,7 @@
 //! lanza as a library: every module, so the binary and the tests in `tests/` see the same code.
 
 pub mod appcache;
+pub mod cache;
 pub mod canvas;
 pub mod cmds;
 pub mod desktop;

@@ -9,24 +9,17 @@
 //!
 //! It is written to a temporary file and renamed, so two lanzas starting at once never read half a cache.
 
-use crate::desktop::{App, Entry, Scan};
+use crate::{
+    cache,
+    desktop::{App, Entry, Scan},
+};
 use std::{
     fs,
-    io::Write,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
 const MAGIC: &str = "lanza-apps 1";
 const SEP: char = '\x1f';
-
-fn path() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None => PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
-    };
-    Some(base.join("lanza/apps"))
-}
 
 /// Everything besides the files themselves that changes what a scan returns.
 pub fn key(dirs: &[PathBuf]) -> String {
@@ -35,14 +28,9 @@ pub fn key(dirs: &[PathBuf]) -> String {
     clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::msg::locale(), dirs.join(":")))
 }
 
-/// What identifies the state of a file or directory: `-` when it does not exist.
-pub fn stamp(p: &Path) -> String {
-    fs::metadata(p).map_or_else(|_| "-".into(), |m| format!("{}.{}.{}.{}", m.ino(), m.mtime(), m.mtime_nsec(), m.len()))
-}
-
 /// The cached entries, when the cache exists, matches `key` and every stamp still holds.
 pub fn load(key: &str) -> Option<Vec<Entry>> {
-    parse(&fs::read_to_string(path()?).ok()?, key, |p| stamp(Path::new(p)))
+    parse(&fs::read_to_string(cache::path("apps")?).ok()?, key, |p| cache::stamp(Path::new(p)))
 }
 
 fn parse(text: &str, key: &str, stamp: impl Fn(&str) -> String) -> Option<Vec<Entry>> {
@@ -101,15 +89,10 @@ fn clean(s: &str) -> String {
     s.replace(['\n', '\r'], " ")
 }
 
-/// Writes the cache; a failure only means the next start scans again.
+/// Writes the cache; nothing when a value cannot be stored.
 pub fn save(key: &str, s: &Scan) {
-    let (Some(p), Some(text)) = (path(), render(key, s)) else { return };
-    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
-    let ok = p.parent().is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes())).is_ok()
-        && fs::rename(&tmp, &p).is_ok();
-    if !ok {
-        let _ = fs::remove_file(&tmp);
+    if let Some(text) = render(key, s) {
+        cache::save("apps", text.as_bytes());
     }
 }
 
