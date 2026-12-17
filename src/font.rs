@@ -1,6 +1,6 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
-use crate::canvas::{Glifo, Pincel};
+use crate::canvas::{Brush, Glyph};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use std::{
     collections::HashMap,
@@ -10,7 +10,7 @@ use std::{
 
 /// Fonts tried in order when none is given: the Nerd Font has the icons; the rest are common monospace fonts, at
 /// their paths on Arch, Debian/Ubuntu and Fedora. Read directly, so no fontconfig lookup at start.
-pub const CANDIDATAS: &[&str] = &[
+pub const CANDIDATES: &[&str] = &[
     "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf",
     "/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",
     "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
@@ -26,12 +26,12 @@ pub const CANDIDATAS: &[&str] = &[
     "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf",
 ];
 
-/// The font file: `--font`, else `LANZA_FONT`, else the first of `CANDIDATAS` that exists.
-pub fn buscar(arg: Option<&str>, env: Option<&str>) -> Result<PathBuf, String> {
-    buscar_en(arg, env, CANDIDATAS)
+/// The font file: `--font`, else `LANZA_FONT`, else the first of `CANDIDATES` that exists.
+pub fn find(arg: Option<&str>, env: Option<&str>) -> Result<PathBuf, String> {
+    find_in(arg, env, CANDIDATES)
 }
 
-pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> Result<PathBuf, String> {
+pub fn find_in(arg: Option<&str>, env: Option<&str>, candidates: &[&str]) -> Result<PathBuf, String> {
     // A font asked for by name must exist: falling back silently would hide the typo.
     if let Some(p) = arg.or(env) {
         return if Path::new(p).is_file() {
@@ -40,7 +40,7 @@ pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> R
             Err(format!("{}: {p}", crate::msg::get().font_missing))
         };
     }
-    candidatas.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| crate::msg::get().no_font.into())
+    candidates.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| crate::msg::get().no_font.into())
 }
 
 /// The font file mapped read-only and never unmapped: lanza lives for seconds. Reading it instead cost 2.1 ms of the
@@ -67,7 +67,7 @@ pub struct Fonts {
     face: FontRef<'static>,
     /// `ab_glyph`'s px scale is the ascent-to-descent height; this turns an em size into it.
     em_to_scale: f32,
-    cache: HashMap<(char, u32), Glifo>,
+    cache: HashMap<(char, u32), Glyph>,
 }
 
 impl Fonts {
@@ -116,7 +116,7 @@ impl Fonts {
         }
     }
 
-    fn glyph(&mut self, c: char, em: f32) -> &Glifo {
+    fn glyph(&mut self, c: char, em: f32) -> &Glyph {
         let scale = self.scale(em);
         let face = &self.face;
         let id = self.cache.len() as u32;
@@ -125,13 +125,13 @@ impl Fonts {
             let gid = s.glyph_id(c);
             let adv = s.h_advance(gid);
             let Some(o) = face.outline_glyph(gid.with_scale_and_position(scale, point(0.0, 0.0))) else {
-                return Glifo { id, left: 0, top: 0, w: 0, adv, cov: Vec::new() };
+                return Glyph { id, left: 0, top: 0, w: 0, adv, cov: Vec::new() };
             };
             let b = o.px_bounds();
             let (w, h) = (b.width() as i32, b.height() as i32);
             let mut cov = vec![0u8; (w * h) as usize];
             o.draw(|x, y, v| cov[(y as i32 * w + x as i32) as usize] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-            Glifo { id, left: b.min.x as i32, top: b.min.y as i32, w, adv, cov }
+            Glyph { id, left: b.min.x as i32, top: b.min.y as i32, w, adv, cov }
         })
     }
 
@@ -144,7 +144,7 @@ impl Fonts {
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
-        cv: &mut impl Pincel,
+        cv: &mut impl Brush,
         x: i32,
         base: i32,
         em: f32,
@@ -168,12 +168,12 @@ impl Fonts {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn put(&mut self, cv: &mut impl Pincel, pen: &mut f32, base: i32, em: f32, c: char, rgb: u32, max_x: i32) -> bool {
+    fn put(&mut self, cv: &mut impl Brush, pen: &mut f32, base: i32, em: f32, c: char, rgb: u32, max_x: i32) -> bool {
         let g = self.glyph(c, em);
         if *pen + g.adv > max_x as f32 + 0.5 {
             return false;
         }
-        cv.glifo(g, pen.round() as i32, base, rgb);
+        cv.glyph_at(g, pen.round() as i32, base, rgb);
         *pen += g.adv;
         true
     }
@@ -190,24 +190,24 @@ mod tests {
     }
 
     #[test]
-    fn fuente_inexistente_dice_cual() {
-        let e = buscar_en(Some("/no/x.ttf"), None, &[]).unwrap_err();
+    fn missing_font_names_path() {
+        let e = find_in(Some("/no/x.ttf"), None, &[]).unwrap_err();
         assert!(e.contains("/no/x.ttf"), "{e}");
-        let e = buscar_en(None, Some("/no/y.ttf"), &[]).unwrap_err();
+        let e = find_in(None, Some("/no/y.ttf"), &[]).unwrap_err();
         assert!(e.contains("/no/y.ttf"), "{e}");
     }
 
     #[test]
     fn arg_beats_env_beats_candidates() {
         let (a, e, c) = (tmp("a"), tmp("e"), tmp("c"));
-        assert_eq!(buscar_en(Some(&a), Some(&e), &[&c]).unwrap(), PathBuf::from(&a));
-        assert_eq!(buscar_en(None, Some(&e), &[&c]).unwrap(), PathBuf::from(&e));
-        assert_eq!(buscar_en(None, None, &["/no/z.ttf", &c]).unwrap(), PathBuf::from(&c));
+        assert_eq!(find_in(Some(&a), Some(&e), &[&c]).unwrap(), PathBuf::from(&a));
+        assert_eq!(find_in(None, Some(&e), &[&c]).unwrap(), PathBuf::from(&e));
+        assert_eq!(find_in(None, None, &["/no/z.ttf", &c]).unwrap(), PathBuf::from(&c));
     }
 
     #[test]
     fn nothing_found_names_the_flag() {
-        let e = buscar_en(None, None, &["/no/z.ttf"]).unwrap_err();
+        let e = find_in(None, None, &["/no/z.ttf"]).unwrap_err();
         assert!(e.contains("--font"), "{e}");
     }
 }

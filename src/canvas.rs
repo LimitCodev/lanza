@@ -1,17 +1,17 @@
 //! The frame in memory: premultiplied ARGB pixels, filled rectangles with antialiased round corners, and blending.
 
 /// What `view` paints on: the frame in memory (`Canvas`), or a window the X server paints (`draw::xrender`).
-pub trait Pincel {
+pub trait Brush {
     /// Makes every pixel clear.
-    fn limpiar(&mut self);
+    fn clear(&mut self);
     /// A filled rectangle with antialiased corners of radius `r`; opaque `rgb` over what is there.
     fn round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32);
     /// The glyph `g` in opaque `rgb`, its origin at `x` on baseline `base`.
-    fn glifo(&mut self, g: &Glifo, x: i32, base: i32, rgb: u32);
+    fn glyph_at(&mut self, g: &Glyph, x: i32, base: i32, rgb: u32);
 }
 
 /// A glyph's coverage, 0-255 per pixel, rows of `w`; `left` and `top` place it from the pen on the baseline.
-pub struct Glifo {
+pub struct Glyph {
     /// Unique per char and size, for a server that keeps glyphs.
     pub id: u32,
     pub left: i32,
@@ -64,8 +64,8 @@ impl Canvas {
     }
 }
 
-impl Pincel for Canvas {
-    fn limpiar(&mut self) {
+impl Brush for Canvas {
+    fn clear(&mut self) {
         self.px.fill(0);
     }
 
@@ -95,7 +95,7 @@ impl Pincel for Canvas {
         }
     }
 
-    fn glifo(&mut self, g: &Glifo, x: i32, base: i32, rgb: u32) {
+    fn glyph_at(&mut self, g: &Glyph, x: i32, base: i32, rgb: u32) {
         for (i, &a) in g.cov.iter().enumerate() {
             let i = i as i32;
             self.blend(x + g.left + i % g.w, base + g.top + i / g.w, rgb, u32::from(a));
@@ -105,7 +105,7 @@ impl Pincel for Canvas {
 
 #[cfg(test)]
 mod tests {
-    use super::{Canvas, Pincel};
+    use super::{Brush, Canvas};
 
     #[test]
     fn round_corners_are_clear_and_middle_is_solid() {

@@ -1,4 +1,4 @@
-//! Drawing a frame on screen. `Danio` works out which parts of the frame changed since the last one, so a keystroke
+//! Drawing a frame on screen. `Damage` works out which parts of the frame changed since the last one, so a keystroke
 //! repaints and sends only those.
 
 use crate::{
@@ -8,57 +8,57 @@ use crate::{
 
 /// A part of the frame that can be painted on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Parte {
+pub enum Part {
     /// Everything: border, query box, rows, scroll bar and tabs.
-    Todo,
+    All,
     /// The query box: prompt, query, cursor and counter.
-    Entrada,
+    Input,
     /// The visible row at this position from the top.
-    Fila(usize),
+    Row(usize),
     /// The scroll bar's column.
-    Barra,
+    Bar,
 }
 
 /// What a frame showed, to compare the next one with.
 #[derive(PartialEq)]
-struct Visto {
+struct Seen {
     mode: Mode,
     query: String,
     total: usize,
     /// Per visible row: the item shown there, if any, and whether it is selected.
-    filas: Vec<(Option<u32>, bool)>,
+    rows: Vec<(Option<u32>, bool)>,
     /// First visible row and number of matches: where the scroll bar sits.
-    barra: (usize, usize),
+    bar: (usize, usize),
 }
 
 #[derive(Default)]
-pub struct Danio {
-    prev: Option<Visto>,
+pub struct Damage {
+    prev: Option<Seen>,
 }
 
-impl Danio {
-    /// The parts to paint so the screen shows `st`; `todo` asks for the whole frame (first frame, Expose).
-    pub fn partes(&mut self, st: &State, l: &Layout, todo: bool) -> Vec<Parte> {
-        let v = Visto {
+impl Damage {
+    /// The parts to paint so the screen shows `st`; `all` asks for the whole frame (first frame, Expose).
+    pub fn parts(&mut self, st: &State, l: &Layout, all: bool) -> Vec<Part> {
+        let v = Seen {
             mode: st.mode,
             query: st.query.clone(),
             total: st.list().len(),
-            filas: (st.top..st.top + l.filas).map(|i| (st.shown.get(i).copied(), i == st.sel)).collect(),
-            barra: (st.top, st.shown.len()),
+            rows: (st.top..st.top + l.rows).map(|i| (st.shown.get(i).copied(), i == st.sel)).collect(),
+            bar: (st.top, st.shown.len()),
         };
-        let partes = match &self.prev {
-            Some(p) if !todo && p.mode == v.mode && p.filas.len() == v.filas.len() => {
+        let parts = match &self.prev {
+            Some(p) if !all && p.mode == v.mode && p.rows.len() == v.rows.len() => {
                 // A new query changes the counter and may change every row's highlighted letters.
-                let nueva = p.query != v.query || p.total != v.total;
-                let filas = (0..v.filas.len()).filter(|&r| nueva || p.filas[r] != v.filas[r]).map(Parte::Fila);
-                let entrada = nueva.then_some(Parte::Entrada);
-                let barra = (nueva || p.barra != v.barra).then_some(Parte::Barra);
-                entrada.into_iter().chain(filas).chain(barra).collect()
+                let changed = p.query != v.query || p.total != v.total;
+                let rows = (0..v.rows.len()).filter(|&r| changed || p.rows[r] != v.rows[r]).map(Part::Row);
+                let input_part = changed.then_some(Part::Input);
+                let bar = (changed || p.bar != v.bar).then_some(Part::Bar);
+                input_part.into_iter().chain(rows).chain(bar).collect()
             }
-            _ => vec![Parte::Todo],
+            _ => vec![Part::All],
         };
         self.prev = Some(v);
-        partes
+        parts
     }
 }
 
@@ -75,12 +75,12 @@ use std::{sync::LazyLock, time::Duration};
 
 /// One way of putting frames on screen.
 pub trait Backend<'a> {
-    /// Shows `st`: only what changed since the last frame, or everything when `todo`.
-    fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()>;
+    /// Shows `st`: only what changed since the last frame, or everything when `all`.
+    fn frame(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, all: bool) -> Res<()>;
 }
 
 /// The backend `LANZA_BACKEND` names; `cpu` when unset or when the one named cannot run here.
-pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
+pub fn choose<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
     match nombre {
         None | Some("cpu") => {}
         Some("shm") => match shm::Shm::new(x, l) {
@@ -97,16 +97,16 @@ pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Back
 }
 
 /// `LANZA_TRACE=1` prints `T <paint µs> <send µs>` to stderr for each frame, for `bench/`.
-static TRAZA: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANZA_TRACE").is_some_and(|v| v == "1"));
+static TRACE: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANZA_TRACE").is_some_and(|v| v == "1"));
 
-pub fn traza(pintado: Duration, enviado: Duration) {
-    if *TRAZA {
-        eprintln!("T {} {}", pintado.as_micros(), enviado.as_micros());
+pub fn trace(painted: Duration, sent: Duration) {
+    if *TRACE {
+        eprintln!("T {} {}", painted.as_micros(), sent.as_micros());
     }
 }
 
-/// The rows of the frame, top and height, that cover every part in `partes`.
-pub fn franja(l: &Layout, partes: &[Parte]) -> Option<(i32, i32)> {
-    let ys = partes.iter().map(|&p| crate::view::rect(l, p)).map(|(_, y, _, h)| (y, y + h));
+/// The rows of the frame, top and height, that cover every part in `parts`.
+pub fn band(l: &Layout, parts: &[Part]) -> Option<(i32, i32)> {
+    let ys = parts.iter().map(|&p| crate::view::rect(l, p)).map(|(_, y, _, h)| (y, y + h));
     ys.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).map(|(a, b)| (a, b - a))
 }

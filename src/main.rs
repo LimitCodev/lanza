@@ -28,7 +28,7 @@ fn main() {
 
 fn run() -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
-    let (mut mode, mut prompt, mut fuente) = (Mode::Apps, None, None);
+    let (mut mode, mut prompt, mut font_arg) = (Mode::Apps, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -37,7 +37,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
             "windows" | "ventanas" | "window" => mode = Mode::Wins,
             "dmenu" | "-dmenu" => mode = Mode::Dmenu,
             "-p" => prompt = args.next(),
-            "--font" | "--fuente" => fuente = Some(args.next().ok_or(m.font_needs_path)?),
+            "--font" | "--fuente" => font_arg = Some(args.next().ok_or(m.font_needs_path)?),
             "-h" | "--help" => {
                 println!("{}", m.help);
                 return Ok(0);
@@ -60,30 +60,30 @@ fn run() -> Result<i32, Box<dyn Error>> {
         return Ok(0);
     }
     // The font is found before the window opens, so a missing one never flashes an empty window.
-    let font = font::buscar(fuente.as_deref(), std::env::var("LANZA_FONT").ok().as_deref())?;
+    let font = font::find(font_arg.as_deref(), std::env::var("LANZA_FONT").ok().as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
-    let pant = xwin::connect()?;
-    let (_, _, mw, mh) = pant.monitor;
-    let dpi = layout::dpi_de_recursos(&pant.recursos);
-    let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_SCALE").ok().as_deref()), mw, mh);
-    let x = xwin::create(pant, l.w as u16, l.h as u16)?;
+    let disp = xwin::connect()?;
+    let (_, _, mw, mh) = disp.monitor;
+    let dpi = layout::dpi_from_resources(&disp.resources);
+    let l = layout::Layout::new(layout::scale(dpi, std::env::var("LANZA_SCALE").ok().as_deref()), mw, mh);
+    let x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     let items = if mode == Mode::Wins {
         wm::list(&x.conn, x.root)?
     } else {
-        fonts.warm(&[l.texto_px, l.chico_px], || loader.is_finished());
+        fonts.warm(&[l.text_px, l.small_px], || loader.is_finished());
         loader.join().map_err(|_| m.loader_failed)?
     };
     let mut st = State::new(mode, items, prompt);
     st.msg = m;
-    st.filas = l.filas;
-    let mut dibujo = draw::elegir(std::env::var("LANZA_BACKEND").ok().as_deref(), &x, &l);
+    st.rows = l.rows;
+    let mut backend = draw::choose(std::env::var("LANZA_BACKEND").ok().as_deref(), &x, &l);
 
     loop {
         let out = match x.conn.wait_for_event()? {
             Event::Expose(e) if e.count == 0 => {
-                dibujo.cuadro(&x, &mut fonts, &st, &l, true)?;
+                backend.frame(&x, &mut fonts, &st, &l, true)?;
                 Out::Same
             }
             Event::KeyPress(k) => match keys::key(x.keymap.sym(k.detail, k.state.into()), k.state.into()) {
@@ -95,13 +95,13 @@ fn run() -> Result<i32, Box<dyn Error>> {
         };
         match out {
             Out::Same => {}
-            Out::Redraw => dibujo.cuadro(&x, &mut fonts, &st, &l, false)?,
+            Out::Redraw => backend.frame(&x, &mut fonts, &st, &l, false)?,
             Out::Switch(m) => {
                 if st.lists[m as usize].is_none() {
                     st.lists[m as usize] = Some(if m == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(m) });
                 }
                 st.set_mode(m);
-                dibujo.cuadro(&x, &mut fonts, &st, &l, false)?;
+                backend.frame(&x, &mut fonts, &st, &l, false)?;
             }
             Out::Quit => return Ok(i32::from(st.mode == Mode::Dmenu)),
             Out::Raw(text) => return raw(st.mode, &text).map(|()| 0),

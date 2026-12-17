@@ -1,7 +1,7 @@
 //! Frames painted on the CPU like `cpu`, but handed over through a MIT-SHM segment the server reads in place,
 //! instead of pushed through the X socket. The segment is a memfd written with `write_at`: no mmap, no unsafe.
 
-use super::{Backend, Danio};
+use super::{Backend, Damage};
 use crate::{
     canvas::Canvas,
     font::Fonts,
@@ -23,11 +23,11 @@ use x11rb::{
 
 pub struct Shm<'a> {
     cv: Canvas,
-    danio: Danio,
+    damage: Damage,
     file: File,
     seg: u32,
     /// A request sent after the last frame: once answered, the server has read the segment and it can be written again.
-    leido: Option<Cookie<'a, RustConnection, GetInputFocusReply>>,
+    read_back: Option<Cookie<'a, RustConnection, GetInputFocusReply>>,
 }
 
 impl<'a> Shm<'a> {
@@ -39,20 +39,20 @@ impl<'a> Shm<'a> {
         file.set_len(u64::from(x.w) * u64::from(x.h) * 4).ok()?;
         let seg = x.conn.generate_id().ok()?;
         x.conn.shm_attach_fd(seg, file.try_clone().ok()?, true).ok()?.check().ok()?;
-        Some(Shm { cv: Canvas::new(l.w, l.h), danio: Danio::default(), file, seg, leido: None })
+        Some(Shm { cv: Canvas::new(l.w, l.h), damage: Damage::default(), file, seg, read_back: None })
     }
 }
 
 impl<'a> Backend<'a> for Shm<'a> {
-    fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()> {
+    fn frame(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, all: bool) -> Res<()> {
         let t = Instant::now();
-        let partes = self.danio.partes(st, l, todo);
-        for &p in &partes {
-            view::pintar(&mut self.cv, f, st, l, p);
+        let parts = self.damage.parts(st, l, all);
+        for &p in &parts {
+            view::paint_part(&mut self.cv, f, st, l, p);
         }
-        let pintado = t.elapsed();
-        if let Some((y, h)) = super::franja(l, &partes) {
-            if let Some(c) = self.leido.take() {
+        let painted = t.elapsed();
+        if let Some((y, h)) = super::band(l, &parts) {
+            if let Some(c) = self.read_back.take() {
                 c.reply()?;
             }
             let stride = x.w as usize * 4;
@@ -62,10 +62,10 @@ impl<'a> Backend<'a> for Shm<'a> {
             x.conn.shm_put_image(
                 x.win, x.gc, x.w, x.h, 0, y as u16, x.w, h as u16, 0, y as i16, x.depth, z, false, self.seg, 0,
             )?;
-            self.leido = Some(x.conn.get_input_focus()?);
+            self.read_back = Some(x.conn.get_input_focus()?);
             x.conn.flush()?;
         }
-        super::traza(pintado, t.elapsed().checked_sub(pintado).unwrap());
+        super::trace(painted, t.elapsed().checked_sub(painted).unwrap());
         Ok(())
     }
 }

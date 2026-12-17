@@ -1,7 +1,7 @@
 #!/bin/bash
 # The apps lanza lists against the apps GLib's g_app_info_should_show() lists, the freedesktop reference that GNOME
 # and most toolkits use (Name, not GNOME's X-GNOME-FullName). Prints the names only one side has; exits 1 when there is any. Explain each difference in
-# docs/medidas.md or fix it with a test.
+# docs/measurements.md or fix it with a test.
 # Usage: scripts/apps-vs-glib.sh [lanza binary]   Needs python3 with PyGObject (gi).
 set -eu
 bin=${1:-target/release/lanza}

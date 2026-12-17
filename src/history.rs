@@ -1,4 +1,4 @@
-//! How often each item was picked, in `$XDG_STATE_HOME/lanza/historial`: one `count<TAB>key` line per item.
+//! How often each item was picked, in `$XDG_STATE_HOME/lanza/history`: one `count<TAB>key` line per item.
 
 use std::{collections::HashMap, env, fmt::Write, fs, io, path::PathBuf};
 
@@ -7,7 +7,7 @@ fn path() -> Option<PathBuf> {
         Some(v) => PathBuf::from(v),
         None => PathBuf::from(env::var_os("HOME")?).join(".local/state"),
     };
-    Some(base.join("lanza/historial"))
+    Some(base.join("lanza/history"))
 }
 
 pub fn load() -> HashMap<String, u32> {

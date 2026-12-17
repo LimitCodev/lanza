@@ -58,7 +58,7 @@ pub struct State {
     pub top: usize,
     pub toks: Vec<String>,
     /// Rows the window shows; paging and scrolling move by it.
-    pub filas: usize,
+    pub rows: usize,
     /// The words to show; English until the binary sets the locale's, so frame tests never depend on it.
     pub msg: &'static crate::msg::Msg,
 }
@@ -74,7 +74,7 @@ impl State {
             sel: 0,
             top: 0,
             toks: Vec::new(),
-            filas: ROWS,
+            rows: ROWS,
             msg: &crate::msg::EN,
         };
         s.lists[mode as usize] = Some(items);
@@ -99,7 +99,7 @@ impl State {
 
     fn select(&mut self, i: usize) -> Out {
         self.sel = i;
-        self.top = self.top.min(i).max((i + 1).saturating_sub(self.filas));
+        self.top = self.top.min(i).max((i + 1).saturating_sub(self.rows));
         Out::Redraw
     }
 
@@ -150,8 +150,8 @@ impl State {
             }
             Key::Up => self.step(-1),
             Key::Down => self.step(1),
-            Key::PageUp => self.step(-(self.filas as isize)),
-            Key::PageDown => self.step(self.filas as isize),
+            Key::PageUp => self.step(-(self.rows as isize)),
+            Key::PageDown => self.step(self.rows as isize),
             Key::Home => self.step(-(self.sel as isize)),
             Key::End => self.step(self.shown.len() as isize),
             Key::NextMode => self.tab(1),
@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn pages_and_scroll_follow_visible_rows() {
         let mut s = st(Mode::Dmenu, 20);
-        s.filas = 3;
+        s.rows = 3;
         s.key(Key::PageDown);
         assert_eq!((s.sel, s.top), (3, 1));
         s.key(Key::Up);

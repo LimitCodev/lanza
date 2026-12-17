@@ -40,9 +40,9 @@ pub fn state(query: &str) -> State {
     st
 }
 
-pub fn frame(escala: f32, st: &mut State, f: &mut Fonts) -> (Canvas, Layout) {
-    let l = Layout::new(escala, 1920, 1080);
-    st.filas = l.filas;
+pub fn frame(scale: f32, st: &mut State, f: &mut Fonts) -> (Canvas, Layout) {
+    let l = Layout::new(scale, 1920, 1080);
+    st.rows = l.rows;
     let mut cv = Canvas::new(l.w, l.h);
     view::paint(&mut cv, f, st, &l);
     (cv, l)

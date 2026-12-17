@@ -28,20 +28,20 @@ pub type Res<T> = Result<T, Box<dyn Error>>;
 
 /// What lanza learns from the server before it knows its size: the monitor under the pointer, `RESOURCE_MANAGER`
 /// (for `Xft.dpi`), the keymap and the visual to draw with.
-pub struct Pantalla {
+pub struct Display {
     conn: RustConnection,
     root: Window,
     /// x, y, width and height of the monitor under the pointer.
     pub monitor: (i16, i16, u16, u16),
     /// The root's `RESOURCE_MANAGER` text, empty when unset.
-    pub recursos: String,
+    pub resources: String,
     keymap: Keymap,
     pub(crate) depth: u8,
     visual: Visualid,
     argb: bool,
 }
 
-pub fn connect() -> Res<Pantalla> {
+pub fn connect() -> Res<Display> {
     let (conn, n) = RustConnection::connect(None)?;
     let setup = conn.setup();
     let screen = &setup.roots[n];
@@ -73,12 +73,12 @@ pub fn connect() -> Res<Pantalla> {
     let kb = kb.reply()?;
     let keymap = Keymap { min, per: kb.keysyms_per_keycode as usize, syms: kb.keysyms };
     // Resources are a nicety: a failed read means 96 dpi, never a failed start.
-    let recursos = rm.reply().map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default();
-    Ok(Pantalla {
+    let resources = rm.reply().map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default();
+    Ok(Display {
         conn,
         root,
         monitor: mon.unwrap_or((0, 0, sw, sh)),
-        recursos,
+        resources,
         keymap,
         depth,
         visual,
@@ -87,8 +87,8 @@ pub fn connect() -> Res<Pantalla> {
 }
 
 /// Opens the window, `w` × `h`, centered on the monitor, and grabs the keyboard.
-pub fn create(p: Pantalla, w: u16, h: u16) -> Res<Xwin> {
-    let Pantalla { conn, root, monitor: (mx, my, mw, mh), keymap, depth, visual, argb, .. } = p;
+pub fn create(p: Display, w: u16, h: u16) -> Res<Xwin> {
+    let Display { conn, root, monitor: (mx, my, mw, mh), keymap, depth, visual, argb, .. } = p;
     let x = mx + (mw.saturating_sub(w) / 2) as i16;
     let y = my + (mh.saturating_sub(h) / 2) as i16;
     // A 32-bit visual lets a compositor show the round corners as clear; without one the corners show black.

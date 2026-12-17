@@ -1,8 +1,8 @@
 //! Frames compared with the accepted ones. A frame is kept as the FNV-1a hash of its PPM in `tests/golden/`, so a
-//! visual change shows in the diff and is accepted on purpose: `LANZA_GOLDEN=actualizar cargo test --test golden`
+//! visual change shows in the diff and is accepted on purpose: `LANZA_GOLDEN=update cargo test --test golden`
 //! writes the new hashes, and the frames themselves go to `target/golden/` to be looked at.
 
-mod comun;
+mod common;
 use lanza::state::Key;
 use std::{fs, path::Path};
 
@@ -10,11 +10,11 @@ fn fnv(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| (h ^ u64::from(x)).wrapping_mul(0x100_0000_01b3))
 }
 
-fn check(name: &str, escala: f32) {
-    let mut f = comun::fonts();
-    let mut st = comun::state("na");
+fn check(name: &str, scale: f32) {
+    let mut f = common::fonts();
+    let mut st = common::state("na");
     st.key(Key::Down);
-    let (cv, _) = comun::frame(escala, &mut st, &mut f);
+    let (cv, _) = common::frame(scale, &mut st, &mut f);
     let ppm = cv.ppm();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = root.join("target/golden");
@@ -23,41 +23,41 @@ fn check(name: &str, escala: f32) {
     let file = root.join(format!("tests/golden/{name}.fnv"));
     let got = format!("{:016x}\n", fnv(&ppm));
     match fs::read_to_string(&file) {
-        Ok(want) if std::env::var("LANZA_GOLDEN").as_deref() != Ok("actualizar") => {
+        Ok(want) if std::env::var("LANZA_GOLDEN").as_deref() != Ok("update") => {
             assert_eq!(
                 got, want,
-                "el cuadro {name} cambió: míralo en target/golden/{name}.ppm y, si está bien, LANZA_GOLDEN=actualizar"
+                "frame {name} changed: look at target/golden/{name}.ppm and, if it is right, run with LANZA_GOLDEN=update"
             );
         }
         _ => {
             fs::write(&file, got).unwrap();
-            panic!("golden escrito, revisar target/golden/{name}.ppm");
+            panic!("golden written, check target/golden/{name}.ppm");
         }
     }
 }
 
 #[test]
-fn golden_escala_1() {
-    check("escala-1", 1.0);
+fn golden_scale_1() {
+    check("scale-1", 1.0);
 }
 
 #[test]
-fn golden_escala_2() {
-    check("escala-2", 2.0);
+fn golden_scale_2() {
+    check("scale-2", 2.0);
 }
 
 #[test]
-fn glifo_ausente_no_cae() {
-    let mut f = comun::fonts();
-    let mut st = comun::state("🙂 漢字 \u{f002}");
-    comun::frame(1.0, &mut st, &mut f);
+fn missing_glyph_does_not_crash() {
+    let mut f = common::fonts();
+    let mut st = common::state("🙂 漢字 \u{f002}");
+    common::frame(1.0, &mut st, &mut f);
 }
 
 #[test]
-fn texto_largo_no_cruza_borde() {
-    let mut f = comun::fonts();
-    let (a, l) = comun::frame(1.0, &mut comun::state("z"), &mut f);
-    let (b, _) = comun::frame(1.0, &mut comun::state(&"z".repeat(500)), &mut f);
+fn long_text_stays_inside() {
+    let mut f = common::fonts();
+    let (a, l) = common::frame(1.0, &mut common::state("z"), &mut f);
+    let (b, _) = common::frame(1.0, &mut common::state(&"z".repeat(500)), &mut f);
     // Both match nothing, so the counter reads the same; everything right of where the query must stop is equal.
     let right = |cv: &lanza::canvas::Canvas| -> Vec<u32> {
         (0..cv.h)
@@ -65,5 +65,5 @@ fn texto_largo_no_cruza_borde() {
             .map(|(x, y)| cv.px[(y * cv.w + x) as usize])
             .collect()
     };
-    assert!(right(&a) == right(&b), "la consulta larga pisó el contador o el borde");
+    assert!(right(&a) == right(&b), "the long query drew over the counter or the border");
 }

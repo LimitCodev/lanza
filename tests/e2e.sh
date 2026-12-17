@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end tests on a private Xvfb: lanza is driven with xdotool, as a user would, and nothing it starts may outlive
-# it. Also checks the MIT-SHM fallback (a second Xvfb without the extension) and runs tests/paridad.sh there.
+# it. Also checks the MIT-SHM fallback (a second Xvfb without the extension) and runs tests/parity.sh there.
 # Usage: tests/e2e.sh [lanza binary]   Needs Xvfb, xdotool and ImageMagick; skips with a message when Xvfb is missing.
 set -u
 bin=$(realpath "${1:-target/release/lanza}")
@@ -59,23 +59,23 @@ run() {
 }
 
 xstart
-run dmenu_elige 'uno\ndos\ntres\n' dos 0 dmenu -- type:do Return
+run dmenu_picks 'uno\ndos\ntres\n' dos 0 dmenu -- type:do Return
 run dmenu_esc 'uno\ndos\n' '' 1 dmenu -- Escape
-run dmenu_vacio '' hola 0 dmenu -- type:hola Return
-run dmenu_mueve 'uno\ndos\ntres\n' tres 0 dmenu -- Down Down Return
-run dmenu_sin_coincidencia 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
+run dmenu_empty_stdin '' hola 0 dmenu -- type:hola Return
+run dmenu_moves 'uno\ndos\ntres\n' tres 0 dmenu -- Down Down Return
+run dmenu_no_match 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
 run dmenu_shift_enter 'uno\ndos\n' un 0 dmenu -- type:un shift+Return
-for dib in shm xrender; do
-    for esc in 1 2; do
-        if out=$(LANZA_SCALE=$esc bash "$here/paridad.sh" "$bin" $dib $esc 2>&1); then ok "paridad $dib x$esc"
-        else fail "paridad $dib x$esc" "$out"; fi
+for backend in shm xrender; do
+    for scale in 1 2; do
+        if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" $backend $scale 2>&1); then ok "parity $backend x$scale"
+        else fail "parity $backend x$scale" "$out"; fi
     done
 done
 
 xstart -extension MIT-SHM
-LANZA_BACKEND=shm run shm_sin_extension 'uno\n' uno 0 dmenu -- Return
-if grep -q 'MIT-SHM; using cpu' "$tmp/err"; then ok "shm_sin_extension avisa"
-else fail "shm_sin_extension avisa" "no warning: $(cat "$tmp/err")"; fi
+LANZA_BACKEND=shm run shm_without_extension 'uno\n' uno 0 dmenu -- Return
+if grep -q 'MIT-SHM; using cpu' "$tmp/err"; then ok "shm_without_extension_warns"
+else fail "shm_without_extension_warns" "no warning: $(cat "$tmp/err")"; fi
 
 [ $fails = 0 ] && echo "e2e: all passed" || echo "e2e: $fails failed"
 exit $((fails > 0))

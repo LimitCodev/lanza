@@ -1,7 +1,7 @@
 #!/bin/bash
 # Startup against rofi: runs bench/medir 10 times per launcher, prints the median of each column:
 #   cmd map_ms ready_ms rss_kb hwm_kb cpu_ms_startup cpu_ms_per_s_idle threads children
-# Usage: bench/arranque.sh <lanza binary> [runs=10]. LANZA_BACKEND and LANZA_SCALE pass through to lanza.
+# Usage: bench/startup.sh <lanza binary> [runs=10]. LANZA_BACKEND and LANZA_SCALE pass through to lanza.
 set -eu
 bin=$1 n=${2:-10}
 here=$(dirname "$0") med=$(dirname "$0")/../target/medir

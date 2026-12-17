@@ -5,7 +5,7 @@ v13 · i3 · eDP 1920×1080, 344×193 mm · rustc 1.100.0, release profile (LTO 
 
 ## Per keystroke
 
-`bench/teclas.sh <bin> <scale> <backend> 5`: 60 keys (15 × `f i r BackSpace`), 25 ms apart, while lanza lists the
+`bench/keys.sh <bin> <scale> <backend> 5`: 60 keys (15 × `f i r BackSpace`), 25 ms apart, while lanza lists the
 apps. CPU time in µs per key, median of 5 runs. "Total" is lanza + Xorg + picom: the work the keystroke costs the
 machine, not only lanza's share.
 
@@ -38,7 +38,7 @@ What the numbers say:
 
 ## Startup
 
-`bench/arranque.sh <bin> 10`: from fork to the first MapNotify ("mapped"), and to the last drawing on the launcher's
+`bench/startup.sh <bin> 10`: from fork to the first MapNotify ("mapped"), and to the last drawing on the launcher's
 windows before 200 ms without any, seen through XDamage ("drawn"). Median of 10.
 
 | launcher | mapped ms | drawn ms | RSS KB | CPU ms | threads |
@@ -52,7 +52,7 @@ CPU time comes from `/proc/PID/stat` in clock ticks (10 ms): lanza's startup is 
 
 ## Correctness of the backends
 
-`tests/paridad.sh` captures the window with each backend after typing `bra` and moving down a row, and counts the
+`tests/parity.sh` captures the window with each backend after typing `bra` and moving down a row, and counts the
 pixels that differ from cpu's by more than 2/255. shm and xrender: 0 at scales 1, 1.25, 1.5 and 2. Drawing glyphs
 in the wrong color makes it count 653 and fail.
 
