@@ -69,6 +69,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let l = layout::Layout::new(layout::scale(dpi, std::env::var("LANZA_SCALE").ok().as_deref()), mw, mh);
     let x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
+    fonts.load_cache();
     let items = if mode == Mode::Wins {
         wm::list(&x.conn, x.root)?
     } else {
@@ -80,7 +81,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     st.rows = l.rows;
     let mut backend = draw::choose(std::env::var("LANZA_BACKEND").ok().as_deref(), &x, &l);
 
-    loop {
+    let code = loop {
         let out = match x.conn.wait_for_event()? {
             Event::Expose(e) if e.count == 0 => {
                 backend.frame(&x, &mut fonts, &st, &l, true)?;
@@ -103,11 +104,14 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 st.set_mode(m);
                 backend.frame(&x, &mut fonts, &st, &l, false)?;
             }
-            Out::Quit => return Ok(i32::from(st.mode == Mode::Dmenu)),
-            Out::Raw(text) => return raw(st.mode, &text).map(|()| 0),
-            Out::Pick { idx, term } => return pick(&x, &st.list()[idx], term).map(|()| 0),
+            Out::Quit => break Ok(i32::from(st.mode == Mode::Dmenu)),
+            Out::Raw(text) => break raw(st.mode, &text).map(|()| 0),
+            Out::Pick { idx, term } => break pick(&x, &st.list()[idx], term).map(|()| 0),
         }
-    }
+    };
+    // After the pick is running: saving never delays it.
+    fonts.save_cache(&[l.text_px, l.small_px]);
+    code
 }
 
 fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out {

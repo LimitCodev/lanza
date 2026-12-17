@@ -8,6 +8,7 @@ pub mod draw;
 pub mod exec;
 pub mod fold;
 pub mod font;
+pub mod glyphcache;
 pub mod history;
 pub mod item;
 pub mod keys;

@@ -68,6 +68,10 @@ pub struct Fonts {
     /// `ab_glyph`'s px scale is the ascent-to-descent height; this turns an em size into it.
     em_to_scale: f32,
     cache: HashMap<(char, u32), Glyph>,
+    /// The font file's path and stamp: the glyph cache on disk is valid only for this file.
+    key: String,
+    /// How many glyphs came from the disk cache; more at exit means it is worth saving again.
+    loaded: usize,
 }
 
 impl Fonts {
@@ -77,7 +81,30 @@ impl Fonts {
         let face = FontRef::try_from_slice(data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
-        Ok(Fonts { face, em_to_scale, cache: HashMap::new() })
+        let key = format!("{} {}", file.display(), crate::appcache::stamp(file));
+        Ok(Fonts { face, em_to_scale, cache: HashMap::new(), key, loaded: 0 })
+    }
+
+    /// Fills the glyph cache from the one an earlier run saved for the same font file.
+    pub fn load_cache(&mut self) {
+        let Some(b) = crate::glyphcache::path().and_then(|p| std::fs::read(p).ok()) else { return };
+        for (c, em, mut g) in crate::glyphcache::decode(&b, &self.key).unwrap_or_default() {
+            g.id = self.cache.len() as u32;
+            self.cache.entry((c, em)).or_insert(g);
+        }
+        self.loaded = self.cache.len();
+    }
+
+    /// Saves the glyphs at the sizes in `ems` when this run rasterized new ones.
+    pub fn save_cache(&self, ems: &[f32]) {
+        if self.cache.len() == self.loaded {
+            return;
+        }
+        let bits: Vec<u32> = ems.iter().map(|e| e.to_bits()).collect();
+        let mut v: Vec<_> =
+            self.cache.iter().filter(|((_, em), _)| bits.contains(em)).map(|(&(c, em), g)| (c, em, g)).collect();
+        v.sort_by_key(|&(c, em, _)| (em, c));
+        crate::glyphcache::save(&crate::glyphcache::encode(&self.key, &v));
     }
 
     /// Whether the font draws `c` (glyph 0 is the empty box fonts show for what they lack).
