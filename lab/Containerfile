@@ -1,0 +1,7 @@
+# The lab: an X server and the tools the e2e and parity tests need, on the same Ubuntu as CI. lanza is linked
+# statically, so the binary built on the host runs here as it is. Build and run with lab/run.sh.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        xvfb xdotool imagemagick x11-utils procps shellcheck python3-gi gir1.2-glib-2.0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /lanza

@@ -9,8 +9,9 @@ bin=$1 scale=$2 backend=$3 n=${4:-5}
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
 ns() { [ -n "$1" ] && awk '{print $1}' "/proc/$1/schedstat" || echo 0; }
 X=$(pgrep -o Xorg || pgrep -o X) P=$(pgrep -o picom || true)
-gpu=$(ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1 || true)
-keys=$(for _ in $(seq 15); do printf 'f i r BackSpace '; done)
+gpu=$(compgen -G "/sys/class/drm/card*/device/gpu_busy_percent" | head -1 || true)
+keys=()
+for _ in $(seq 15); do keys+=(f i r BackSpace); done
 mean() { awk '{s+=$1; n++} END {printf "%.1f", n ? s/n : 0}' "$1"; }
 # Samples the GPU busy counter every 20 ms into $1 in the background; stop stops it. No counter, no samples.
 sample() { S=; [ -z "$gpu" ] && return; while :; do cat "$gpu"; sleep 0.02; done > "$1" & S=$!; }
@@ -21,10 +22,10 @@ run() { LANZA_SCALE=$scale LANZA_BACKEND=$backend LANZA_TRACE=1 timeout 15 "$@" 
 for _ in $(seq "$n"); do
     sample "$tmp/idle"; sleep 0.3; stop
     run "$bin"; T=$!; sleep 0.5; L=$(pgrep -P $T)
-    l0=$(ns $L) x0=$(ns "$X") p0=$(ns "$P"); : > "$tmp/trace"
+    l0=$(ns "$L") x0=$(ns "$X") p0=$(ns "$P"); : > "$tmp/trace"
     sample "$tmp/gpu"
-    xdotool key --delay 25 $keys; sleep 0.2
-    l1=$(ns $L) x1=$(ns "$X") p1=$(ns "$P"); stop
+    xdotool key --delay 25 "${keys[@]}"; sleep 0.2
+    l1=$(ns "$L") x1=$(ns "$X") p1=$(ns "$P"); stop
     rss=$(awk '/VmRSS/{print $2}' "/proc/$L/status")
     xdotool key Escape; wait $T || true
     tr=$(awk '/^T /{print $2, $3}' "$tmp/trace" | sort -n | awk '{a[NR]=$1; b[NR]=$2} END {print a[int((NR+1)/2)], b[int((NR+1)/2)]}')
@@ -34,7 +35,7 @@ done > "$tmp/runs"
 # Syscalls per key: one run traced with no keys and one with the 60; the difference over 60.
 syscalls() {
     run strace -f -c -o "$tmp/st" "$bin"; T=$!; sleep 1
-    [ "$1" = 1 ] && xdotool key --delay 25 $keys && sleep 0.2
+    [ "$1" = 1 ] && xdotool key --delay 25 "${keys[@]}" && sleep 0.2
     xdotool key Escape; wait $T || true
     awk '$NF=="total"{print $4}' "$tmp/st"
 }

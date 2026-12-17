@@ -17,7 +17,8 @@ xstart() {
     Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp "$@" 3> "$tmp/display" 2> /dev/null &
     xvfb=$!
     for _ in $(seq 50); do [ -s "$tmp/display" ] && break; sleep 0.1; done
-    export DISPLAY=:$(cat "$tmp/display")
+    DISPLAY=:$(cat "$tmp/display")
+    export DISPLAY
 }
 
 ok() { echo "ok   $1"; }
