@@ -1,7 +1,7 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
 use crate::canvas::{Glifo, Pincel};
-use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use std::{
     collections::HashMap,
     io,
@@ -43,8 +43,28 @@ pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> R
     })
 }
 
+/// The font file mapped read-only and never unmapped: lanza lives for seconds. Reading it instead cost 2.1 ms of the
+/// 4.5 ms to the first frame (the 2.5 MB Nerd Font, faulting in a fresh heap buffer page by page); mapped, only the
+/// pages of the tables and glyphs in use are touched.
+#[allow(unsafe_code)]
+fn map(file: &Path) -> io::Result<&'static [u8]> {
+    use rustix::mm::{MapFlags, ProtFlags, mmap};
+    let f = std::fs::File::open(file)?;
+    let len = usize::try_from(f.metadata()?.len()).map_err(|_| io::ErrorKind::FileTooLarge)?;
+    if len == 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "empty file"));
+    }
+    // SAFETY: a fresh private read-only mapping of `len` bytes, valid until exit because it is never unmapped. If
+    // another process truncated the file meanwhile, reading past its new end raises SIGBUS: the same contract
+    // FreeType and fontconfig accept for font files.
+    unsafe {
+        let p = mmap(std::ptr::null_mut(), len, ProtFlags::READ, MapFlags::PRIVATE, &f, 0)?;
+        Ok(std::slice::from_raw_parts(p.cast::<u8>(), len))
+    }
+}
+
 pub struct Fonts {
-    face: FontVec,
+    face: FontRef<'static>,
     /// `ab_glyph`'s px scale is the ascent-to-descent height; this turns an em size into it.
     em_to_scale: f32,
     cache: HashMap<(char, u32), Glifo>,
@@ -53,9 +73,8 @@ pub struct Fonts {
 impl Fonts {
     pub fn load(file: &Path) -> io::Result<Self> {
         let path = file.display();
-        // shortcut: reads the whole file (2.5 MB, about 0.3 ms from the page cache); mmap it if fonts grow.
-        let data = std::fs::read(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
-        let face = FontVec::try_from_vec(data)
+        let data = map(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
+        let face = FontRef::try_from_slice(data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
         Ok(Fonts { face, em_to_scale, cache: HashMap::new() })

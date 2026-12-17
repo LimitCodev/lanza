@@ -55,8 +55,8 @@ impl Canvas {
         out
     }
 
-    /// The pixels as bytes, in the host's order, for the X server. The only unsafe code in lanza: copying instead
-    /// would cost a pass over every pixel sent.
+    /// The pixels as bytes, in the host's order, for the X server. One of the two unsafe blocks, with `font::map`:
+    /// copying instead would cost a pass over every pixel sent.
     #[allow(unsafe_code)]
     pub fn bytes(&self) -> &[u8] {
         // SAFETY: u32 has no padding and u8 has no alignment needs; the slice covers exactly the Vec's memory.

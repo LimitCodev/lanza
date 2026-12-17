@@ -12,8 +12,8 @@ categories = ["command-line-utilities", "gui"]
 [dependencies]
 # The X11 protocol in Rust, without libX11 or libxcb. randr: the monitor under the pointer.
 x11rb = { version = "0.13", default-features = false, features = ["randr", "render", "shm"] }
-# memfd_create for the MIT-SHM segment; x11rb already pulls it in.
-rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# memfd_create for the MIT-SHM segment and mmap for the font file; x11rb already pulls it in.
+rustix = { version = "1", default-features = false, features = ["fs", "mm", "std"] }
 # Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 
@@ -29,7 +29,7 @@ strip = true
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints.rust]
-# Denied everywhere; the one exception, Canvas::bytes, says why next to its SAFETY comment.
+# Denied everywhere; the two exceptions, Canvas::bytes and font::map, say why next to their SAFETY comments.
 unsafe_code = "deny"
 
 [lints.clippy]
