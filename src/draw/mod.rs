@@ -80,8 +80,8 @@ pub trait Backend<'a> {
 }
 
 /// The backend `LANZA_BACKEND` names; `cpu` when unset or when the one named cannot run here.
-pub fn choose<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
-    match nombre {
+pub fn choose<'a>(name: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
+    match name {
         None | Some("cpu") => {}
         Some("shm") => match shm::Shm::new(x, l) {
             Some(s) => return Box::new(s),
