@@ -14,12 +14,12 @@ pub struct Xwin {
     pub conn: RustConnection,
     pub root: Window,
     pub win: Window,
-    gc: Gcontext,
-    depth: u8,
+    pub(crate) gc: Gcontext,
+    pub(crate) depth: u8,
     pub x: i16,
     pub y: i16,
-    w: u16,
-    h: u16,
+    pub(crate) w: u16,
+    pub(crate) h: u16,
     pub keymap: Keymap,
 }
 
@@ -35,7 +35,7 @@ pub struct Pantalla {
     /// The root's `RESOURCE_MANAGER` text, empty when unset.
     pub recursos: String,
     keymap: Keymap,
-    depth: u8,
+    pub(crate) depth: u8,
     visual: Visualid,
     argb: bool,
 }

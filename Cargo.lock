@@ -49,6 +49,7 @@ name = "lanza"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "rustix",
  "x11rb",
 ]
 

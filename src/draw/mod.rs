@@ -60,20 +60,25 @@ impl Danio {
 }
 
 pub mod cpu;
+pub mod shm;
 
 use crate::{font::Fonts, xwin::{Res, Xwin}};
 use std::{sync::LazyLock, time::Duration};
 
 /// One way of putting frames on screen.
-pub trait Backend {
+pub trait Backend<'a> {
     /// Shows `st`: only what changed since the last frame, or everything when `todo`.
-    fn cuadro(&mut self, x: &Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()>;
+    fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()>;
 }
 
-/// The backend `LANZA_DIBUJO` names; `cpu` when unset.
-pub fn elegir(nombre: Option<&str>, l: &Layout) -> Box<dyn Backend> {
+/// The backend `LANZA_DIBUJO` names; `cpu` when unset or when the one named cannot run here.
+pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
     match nombre {
         None | Some("cpu") => {}
+        Some("shm") => match shm::Shm::new(x, l) {
+            Some(s) => return Box::new(s),
+            None => eprintln!("lanza: el servidor X no da MIT-SHM; uso cpu"),
+        },
         Some(otro) => eprintln!("lanza: LANZA_DIBUJO={otro} no existe; uso cpu"),
     }
     Box::new(cpu::Cpu::new(l))

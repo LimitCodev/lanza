@@ -67,7 +67,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     };
     let mut st = State::new(mode, items, prompt);
     st.filas = l.filas;
-    let mut dibujo = draw::elegir(std::env::var("LANZA_DIBUJO").ok().as_deref(), &l);
+    let mut dibujo = draw::elegir(std::env::var("LANZA_DIBUJO").ok().as_deref(), &x, &l);
 
     loop {
         let out = match x.conn.wait_for_event()? {

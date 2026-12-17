@@ -16,8 +16,8 @@ impl Cpu {
     }
 }
 
-impl Backend for Cpu {
-    fn cuadro(&mut self, x: &Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()> {
+impl<'a> Backend<'a> for Cpu {
+    fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()> {
         let t = Instant::now();
         let partes = self.danio.partes(st, l, todo);
         partes.iter().for_each(|&p| view::pintar(&mut self.cv, f, st, l, p));
