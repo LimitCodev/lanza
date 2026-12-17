@@ -3,6 +3,7 @@
 pub mod canvas;
 pub mod cmds;
 pub mod desktop;
+pub mod draw;
 pub mod exec;
 pub mod fold;
 pub mod font;

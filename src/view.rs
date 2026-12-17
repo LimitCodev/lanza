@@ -1,6 +1,6 @@
 //! The frame: where the query box, the rows and the mode tabs sit, how each is drawn, and what a click lands on.
 
-use crate::{canvas::Canvas, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
+use crate::{canvas::Canvas, draw::Parte, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
 
 const LABELS: [(char, &str); 3] = [('\u{f00a}', "apps"), ('\u{f120}', "comandos"), ('\u{f2d0}', "ventanas")];
 /// The search icon before the query.
@@ -31,15 +31,45 @@ fn px(l: &Layout, v: i32) -> i32 {
 }
 
 pub fn paint(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout) {
+    pintar(cv, f, st, l, Parte::Todo);
+}
+
+/// Paints one part over whatever the canvas holds there, so it can be painted alone.
+pub fn pintar(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, p: Parte) {
     let g = geo(l);
-    cv.px.fill(0);
-    let b = l.borde;
-    cv.round_rect(0, 0, l.w, l.h, l.radio + b as f32, NEON);
-    cv.round_rect(b, b, l.w - 2 * b, l.h - 2 * b, l.radio, BG);
-    input(cv, f, st, l, &g);
-    rows(cv, f, st, l, &g);
-    if st.mode != Mode::Dmenu {
-        tabs(cv, f, st.mode, l, &g);
+    match p {
+        Parte::Todo => {
+            cv.px.fill(0);
+            let b = l.borde;
+            cv.round_rect(0, 0, l.w, l.h, l.radio + b as f32, NEON);
+            cv.round_rect(b, b, l.w - 2 * b, l.h - 2 * b, l.radio, BG);
+            input(cv, f, st, l, &g);
+            (0..l.filas).for_each(|r| row(cv, f, st, l, &g, r));
+            scrollbar(cv, st, l, &g);
+            if st.mode != Mode::Dmenu {
+                tabs(cv, f, st.mode, l, &g);
+            }
+        }
+        _ => {
+            let (x, y, w, h) = rect(l, p);
+            cv.round_rect(x, y, w, h, 0.0, BG);
+            match p {
+                Parte::Entrada => input(cv, f, st, l, &g),
+                Parte::Fila(r) => row(cv, f, st, l, &g, r),
+                _ => scrollbar(cv, st, l, &g),
+            }
+        }
+    }
+}
+
+/// The rectangle `p` covers: x, y, width, height.
+pub fn rect(l: &Layout, p: Parte) -> (i32, i32, i32, i32) {
+    let g = geo(l);
+    match p {
+        Parte::Todo => (0, 0, l.w, l.h),
+        Parte::Entrada => (g.inn, g.inn, g.inner_w, l.input_h),
+        Parte::Fila(r) => (g.inn, g.list_y + r as i32 * g.step, g.inner_w, l.fila_h),
+        Parte::Barra => (g.inn + g.inner_w, g.list_y, l.pad, l.filas as i32 * g.step - l.fila_gap),
     }
 }
 
@@ -67,32 +97,30 @@ fn input(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     cv.round_rect(x + 1, base - a.round() as i32, px(l, 2).max(1), (a - d).round() as i32, 0.0, NEON);
 }
 
-fn rows(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
-    let list = st.list();
+fn row(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) {
     let (inn, right) = (g.inn, g.inn + g.inner_w - l.pad);
+    let y = g.list_y + r as i32 * g.step;
     if st.shown.is_empty() {
-        let base = f.baseline(l.texto_px, g.list_y, l.fila_h);
-        f.draw(cv, inn + l.pad, base, l.texto_px, "sin resultados", DIM, &[], DIM, right);
+        if r == 0 {
+            let base = f.baseline(l.texto_px, y, l.fila_h);
+            f.draw(cv, inn + l.pad, base, l.texto_px, "sin resultados", DIM, &[], DIM, right);
+        }
         return;
     }
-    for (r, &i) in st.shown.iter().skip(st.top).take(l.filas).enumerate() {
-        let it = &list[i as usize];
-        let y = g.list_y + r as i32 * g.step;
-        let selected = st.top + r == st.sel;
-        let (fg, sub, lit) = if selected {
-            cv.round_rect(inn, y, g.inner_w, l.fila_h, l.radio, NEON);
-            (ON_NEON, ON_NEON, ON_NEON)
-        } else {
-            (TEXT, DIM, NEON)
-        };
-        let base = f.baseline(l.texto_px, y, l.fila_h);
-        let marks = rank::marks(&it.fname, &st.toks);
-        let x = f.draw(cv, inn + l.pad, base, l.texto_px, &it.name, fg, &marks, lit, right);
-        if !it.sub.is_empty() && x + px(l, 40) < right {
-            f.draw(cv, x + px(l, 14), base, l.chico_px, &it.sub, sub, &[], sub, right);
-        }
+    let Some(&i) = st.shown.get(st.top + r) else { return };
+    let it = &st.list()[i as usize];
+    let (fg, sub, lit) = if st.top + r == st.sel {
+        cv.round_rect(inn, y, g.inner_w, l.fila_h, l.radio, NEON);
+        (ON_NEON, ON_NEON, ON_NEON)
+    } else {
+        (TEXT, DIM, NEON)
+    };
+    let base = f.baseline(l.texto_px, y, l.fila_h);
+    let marks = rank::marks(&it.fname, &st.toks);
+    let x = f.draw(cv, inn + l.pad, base, l.texto_px, &it.name, fg, &marks, lit, right);
+    if !it.sub.is_empty() && x + px(l, 40) < right {
+        f.draw(cv, x + px(l, 14), base, l.chico_px, &it.sub, sub, &[], sub, right);
     }
-    scrollbar(cv, st, l, g);
 }
 
 /// A thin bar on the right edge when the list is longer than the rows.

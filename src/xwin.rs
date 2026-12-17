@@ -109,14 +109,15 @@ fn grab(c: &RustConnection, root: Window) -> Res<()> {
 }
 
 impl Xwin {
-    pub fn put(&self, cv: &Canvas) -> Res<()> {
-        // shortcut: the frame (about 1 MB) goes through the socket each keystroke, ~0.3 ms locally; MIT-SHM would skip the copy.
+    /// Sends the full-width band of `h` rows starting at row `y`: contiguous in the canvas, so nothing is copied.
+    pub fn put(&self, cv: &Canvas, y: i32, h: i32) -> Res<()> {
         // shortcut: pixels are sent in the host's byte order; a server of the other order (none on x86/ARM) shows wrong colors.
         let stride = self.w as usize * 4;
         let rows = ((self.conn.maximum_request_bytes() - 64) / stride).clamp(1, self.h as usize);
-        for (i, part) in cv.bytes().chunks(rows * stride).enumerate() {
-            let (y, h) = ((i * rows) as i16, (part.len() / stride) as u16);
-            self.conn.put_image(ImageFormat::Z_PIXMAP, self.win, self.gc, self.w, h, 0, y, 0, self.depth, part)?;
+        let band = &cv.bytes()[y as usize * stride..(y + h) as usize * stride];
+        for (i, part) in band.chunks(rows * stride).enumerate() {
+            let (py, ph) = (y as i16 + (i * rows) as i16, (part.len() / stride) as u16);
+            self.conn.put_image(ImageFormat::Z_PIXMAP, self.win, self.gc, self.w, ph, 0, py, 0, self.depth, part)?;
         }
         self.conn.flush()?;
         Ok(())

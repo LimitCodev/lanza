@@ -1,7 +1,7 @@
 //! lanza: opens over the monitor under the pointer, takes a few keys, starts what was picked and exits. Nothing stays
 //! running between uses.
 
-use lanza::{canvas, cmds, desktop, exec, font, history, item::{Action, Item}, keys, layout, state, theme, view, wm, xwin};
+use lanza::{cmds, draw, desktop, exec, font, history, item::{Action, Item}, keys, layout, state, theme, view, wm, xwin};
 use state::{Mode, Out, State};
 use std::{error::Error, io::{self, BufRead, Write}, os::unix::process::CommandExt, process::{Command, Stdio}, thread};
 use x11rb::{connection::Connection, protocol::Event};
@@ -67,11 +67,14 @@ fn run() -> Result<i32, Box<dyn Error>> {
     };
     let mut st = State::new(mode, items, prompt);
     st.filas = l.filas;
-    let mut cv = canvas::Canvas::new(l.w, l.h);
+    let mut dibujo = draw::elegir(std::env::var("LANZA_DIBUJO").ok().as_deref(), &l);
 
     loop {
         let out = match x.conn.wait_for_event()? {
-            Event::Expose(e) if e.count == 0 => Out::Redraw,
+            Event::Expose(e) if e.count == 0 => {
+                dibujo.cuadro(&x, &mut fonts, &st, &l, true)?;
+                Out::Same
+            }
             Event::KeyPress(k) => match keys::key(x.keymap.sym(k.detail, k.state.into()), k.state.into()) {
                 Some(key) => st.key(key),
                 None => Out::Same,
@@ -81,24 +84,19 @@ fn run() -> Result<i32, Box<dyn Error>> {
         };
         match out {
             Out::Same => {}
-            Out::Redraw => draw(&x, &mut cv, &mut fonts, &st, &l)?,
+            Out::Redraw => dibujo.cuadro(&x, &mut fonts, &st, &l, false)?,
             Out::Switch(m) => {
                 if st.lists[m as usize].is_none() {
                     st.lists[m as usize] = Some(if m == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(m) });
                 }
                 st.set_mode(m);
-                draw(&x, &mut cv, &mut fonts, &st, &l)?;
+                dibujo.cuadro(&x, &mut fonts, &st, &l, false)?;
             }
             Out::Quit => return Ok(if st.mode == Mode::Dmenu { 1 } else { 0 }),
             Out::Raw(text) => return raw(st.mode, &text).map(|_| 0),
             Out::Pick { idx, term } => return pick(&x, &st.list()[idx], term).map(|_| 0),
         }
     }
-}
-
-fn draw(x: &xwin::Xwin, cv: &mut canvas::Canvas, f: &mut font::Fonts, st: &State, l: &layout::Layout) -> Result<(), Box<dyn Error>> {
-    view::paint(cv, f, st, l);
-    x.put(cv)
 }
 
 fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out {
