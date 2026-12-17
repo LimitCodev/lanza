@@ -61,6 +61,7 @@ impl Danio {
 
 pub mod cpu;
 pub mod shm;
+pub mod xrender;
 
 use crate::{font::Fonts, xwin::{Res, Xwin}};
 use std::{sync::LazyLock, time::Duration};
@@ -78,6 +79,10 @@ pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Back
         Some("shm") => match shm::Shm::new(x, l) {
             Some(s) => return Box::new(s),
             None => eprintln!("lanza: el servidor X no da MIT-SHM; uso cpu"),
+        },
+        Some("xrender") => match xrender::Render::new(x) {
+            Ok(r) => return Box::new(r),
+            Err(e) => eprintln!("lanza: XRender no disponible ({e}); uso cpu"),
         },
         Some(otro) => eprintln!("lanza: LANZA_DIBUJO={otro} no existe; uso cpu"),
     }

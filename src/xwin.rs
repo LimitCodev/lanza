@@ -16,6 +16,7 @@ pub struct Xwin {
     pub win: Window,
     pub(crate) gc: Gcontext,
     pub(crate) depth: u8,
+    pub(crate) visual: Visualid,
     pub x: i16,
     pub y: i16,
     pub(crate) w: u16,
@@ -89,7 +90,7 @@ pub fn create(p: Pantalla, w: u16, h: u16) -> Res<Xwin> {
     conn.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
     conn.map_window(win)?;
     grab(&conn, root)?;
-    Ok(Xwin { conn, root, win, gc, depth, x, y, w, h, keymap })
+    Ok(Xwin { conn, root, win, gc, depth, visual, x, y, w, h, keymap })
 }
 
 /// The keyboard is grabbed on the root, which is always viewable, so it does not wait for the map. The key that

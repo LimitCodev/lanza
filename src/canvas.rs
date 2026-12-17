@@ -1,5 +1,26 @@
 //! The frame in memory: premultiplied ARGB pixels, filled rectangles with antialiased round corners, and blending.
 
+/// What `view` paints on: the frame in memory (`Canvas`), or a window the X server paints (`draw::xrender`).
+pub trait Pincel {
+    /// Makes every pixel clear.
+    fn limpiar(&mut self);
+    /// A filled rectangle with antialiased corners of radius `r`; opaque `rgb` over what is there.
+    fn round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32);
+    /// The glyph `g` in opaque `rgb`, its origin at `x` on baseline `base`.
+    fn glifo(&mut self, g: &Glifo, x: i32, base: i32, rgb: u32);
+}
+
+/// A glyph's coverage, 0-255 per pixel, rows of `w`; `left` and `top` place it from the pen on the baseline.
+pub struct Glifo {
+    /// Unique per char and size, for a server that keeps glyphs.
+    pub id: u32,
+    pub left: i32,
+    pub top: i32,
+    pub w: i32,
+    pub adv: f32,
+    pub cov: Vec<u8>,
+}
+
 pub struct Canvas {
     pub w: i32,
     pub h: i32,
@@ -27,8 +48,27 @@ impl Canvas {
         *p = mix(24, 255) | mix(16, (rgb >> 16) & 0xff) | mix(8, (rgb >> 8) & 0xff) | mix(0, rgb & 0xff);
     }
 
+    /// The pixels as bytes, in the host's order, for the X server.
+    /// The frame as a binary PPM (P6): RGB over black, which for premultiplied pixels is the color bytes as they are.
+    pub fn ppm(&self) -> Vec<u8> {
+        let mut out = format!("P6\n{} {}\n255\n", self.w, self.h).into_bytes();
+        out.extend(self.px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
+        out
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        // SAFETY: u32 has no padding and u8 has no alignment needs; the slice covers exactly the Vec's memory.
+        unsafe { std::slice::from_raw_parts(self.px.as_ptr().cast(), self.px.len() * 4) }
+    }
+}
+
+impl Pincel for Canvas {
+    fn limpiar(&mut self) {
+        self.px.fill(0);
+    }
+
     /// A filled rectangle; rows clear of the corners are filled whole, only corner pixels pay for a distance.
-    pub fn round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32) {
+    fn round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: f32, rgb: u32) {
         let ri = r.ceil() as i32;
         for yy in 0..h {
             let py = y + yy;
@@ -53,23 +93,17 @@ impl Canvas {
         }
     }
 
-    /// The pixels as bytes, in the host's order, for the X server.
-    /// The frame as a binary PPM (P6): RGB over black, which for premultiplied pixels is the color bytes as they are.
-    pub fn ppm(&self) -> Vec<u8> {
-        let mut out = format!("P6\n{} {}\n255\n", self.w, self.h).into_bytes();
-        out.extend(self.px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
-        out
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        // SAFETY: u32 has no padding and u8 has no alignment needs; the slice covers exactly the Vec's memory.
-        unsafe { std::slice::from_raw_parts(self.px.as_ptr().cast(), self.px.len() * 4) }
+    fn glifo(&mut self, g: &Glifo, x: i32, base: i32, rgb: u32) {
+        for (i, &a) in g.cov.iter().enumerate() {
+            let i = i as i32;
+            self.blend(x + g.left + i % g.w, base + g.top + i / g.w, rgb, u32::from(a));
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Canvas;
+    use super::{Canvas, Pincel};
 
     #[test]
     fn round_corners_are_clear_and_middle_is_solid() {

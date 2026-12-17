@@ -11,7 +11,7 @@ categories = ["command-line-utilities", "gui"]
 
 [dependencies]
 # The X11 protocol in Rust, without libX11 or libxcb. randr: the monitor under the pointer.
-x11rb = { version = "0.13", default-features = false, features = ["randr", "shm"] }
+x11rb = { version = "0.13", default-features = false, features = ["randr", "render", "shm"] }
 # memfd_create for the MIT-SHM segment; x11rb already pulls it in.
 rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 # Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.

@@ -1,6 +1,6 @@
 //! The frame: where the query box, the rows and the mode tabs sit, how each is drawn, and what a click lands on.
 
-use crate::{canvas::Canvas, draw::Parte, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
+use crate::{canvas::{Canvas, Pincel}, draw::Parte, font::Fonts, layout::Layout, rank, state::{Mode, State}, theme::*};
 
 const LABELS: [(char, &str); 3] = [('\u{f00a}', "apps"), ('\u{f120}', "comandos"), ('\u{f2d0}', "ventanas")];
 /// The search icon before the query.
@@ -35,11 +35,11 @@ pub fn paint(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout) {
 }
 
 /// Paints one part over whatever the canvas holds there, so it can be painted alone.
-pub fn pintar(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, p: Parte) {
+pub fn pintar(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, p: Parte) {
     let g = geo(l);
     match p {
         Parte::Todo => {
-            cv.px.fill(0);
+            cv.limpiar();
             let b = l.borde;
             cv.round_rect(0, 0, l.w, l.h, l.radio + b as f32, NEON);
             cv.round_rect(b, b, l.w - 2 * b, l.h - 2 * b, l.radio, BG);
@@ -73,7 +73,7 @@ pub fn rect(l: &Layout, p: Parte) -> (i32, i32, i32, i32) {
     }
 }
 
-fn input(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
+fn input(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     let (h, inn) = (l.input_h, g.inn);
     cv.round_rect(inn, inn, g.inner_w, h, l.radio, PANEL);
     let base = f.baseline(l.texto_px, inn, h);
@@ -97,7 +97,7 @@ fn input(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     cv.round_rect(x + 1, base - a.round() as i32, px(l, 2).max(1), (a - d).round() as i32, 0.0, NEON);
 }
 
-fn row(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) {
+fn row(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) {
     let (inn, right) = (g.inn, g.inn + g.inner_w - l.pad);
     let y = g.list_y + r as i32 * g.step;
     if st.shown.is_empty() {
@@ -124,7 +124,7 @@ fn row(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) 
 }
 
 /// A thin bar on the right edge when the list is longer than the rows.
-fn scrollbar(cv: &mut Canvas, st: &State, l: &Layout, g: &G) {
+fn scrollbar(cv: &mut impl Pincel, st: &State, l: &Layout, g: &G) {
     let (n, rows) = (st.shown.len(), l.filas);
     if n <= rows {
         return;
@@ -136,7 +136,7 @@ fn scrollbar(cv: &mut Canvas, st: &State, l: &Layout, g: &G) {
     cv.round_rect(g.inn + g.inner_w + (l.pad - bw) / 2, y, bw, len, bw as f32 / 2.0, LINE);
 }
 
-fn tabs(cv: &mut Canvas, f: &mut Fonts, mode: Mode, l: &Layout, g: &G) {
+fn tabs(cv: &mut impl Pincel, f: &mut Fonts, mode: Mode, l: &Layout, g: &G) {
     let gap = px(l, 6);
     let w = (g.inner_w - 2 * gap) / 3;
     for (i, (m, (icon, text))) in Mode::TABS.iter().zip(LABELS).enumerate() {

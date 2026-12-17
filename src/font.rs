@@ -1,6 +1,6 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Glifo, Pincel};
 use ab_glyph::{point, Font, FontVec, PxScale, ScaleFont};
 use std::{collections::HashMap, io, path::{Path, PathBuf}};
 
@@ -39,19 +39,11 @@ pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> R
     })
 }
 
-struct Glyph {
-    left: i32,
-    top: i32,
-    w: i32,
-    adv: f32,
-    cov: Vec<u8>,
-}
-
 pub struct Fonts {
     face: FontVec,
     /// ab_glyph's px scale is the ascent-to-descent height; this turns an em size into it.
     em_to_scale: f32,
-    cache: HashMap<(char, u32), Glyph>,
+    cache: HashMap<(char, u32), Glifo>,
 }
 
 impl Fonts {
@@ -85,21 +77,22 @@ impl Fonts {
         y + ((h as f32 + a + d) / 2.0).round() as i32
     }
 
-    fn glyph(&mut self, c: char, em: f32) -> &Glyph {
+    fn glyph(&mut self, c: char, em: f32) -> &Glifo {
         let scale = self.scale(em);
         let face = &self.face;
+        let id = self.cache.len() as u32;
         self.cache.entry((c, em.to_bits())).or_insert_with(|| {
             let s = face.as_scaled(scale);
-            let id = s.glyph_id(c);
-            let adv = s.h_advance(id);
-            let Some(o) = face.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0))) else {
-                return Glyph { left: 0, top: 0, w: 0, adv, cov: Vec::new() };
+            let gid = s.glyph_id(c);
+            let adv = s.h_advance(gid);
+            let Some(o) = face.outline_glyph(gid.with_scale_and_position(scale, point(0.0, 0.0))) else {
+                return Glifo { id, left: 0, top: 0, w: 0, adv, cov: Vec::new() };
             };
             let b = o.px_bounds();
             let (w, h) = (b.width() as i32, b.height() as i32);
             let mut cov = vec![0u8; (w * h) as usize];
             o.draw(|x, y, v| cov[(y as i32 * w + x as i32) as usize] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-            Glyph { left: b.min.x as i32, top: b.min.y as i32, w, adv, cov }
+            Glifo { id, left: b.min.x as i32, top: b.min.y as i32, w, adv, cov }
         })
     }
 
@@ -110,7 +103,7 @@ impl Fonts {
     /// Draws `text` from `x` on `base`, never past `max_x`: a line too long ends in `…`. Chars whose `lit` flag is set
     /// are drawn in `lit_rgb`. Returns where the pen stopped.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, cv: &mut Canvas, x: i32, base: i32, em: f32, text: &str, rgb: u32, lit: &[bool], lit_rgb: u32, max_x: i32) -> i32 {
+    pub fn draw(&mut self, cv: &mut impl Pincel, x: i32, base: i32, em: f32, text: &str, rgb: u32, lit: &[bool], lit_rgb: u32, max_x: i32) -> i32 {
         let fits = x + self.width(em, text) <= max_x;
         let room = if fits { max_x } else { max_x - self.width(em, "…") };
         let mut pen = x as f32;
@@ -125,16 +118,12 @@ impl Fonts {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn put(&mut self, cv: &mut Canvas, pen: &mut f32, base: i32, em: f32, c: char, rgb: u32, max_x: i32) -> bool {
+    fn put(&mut self, cv: &mut impl Pincel, pen: &mut f32, base: i32, em: f32, c: char, rgb: u32, max_x: i32) -> bool {
         let g = self.glyph(c, em);
         if *pen + g.adv > max_x as f32 + 0.5 {
             return false;
         }
-        let ox = pen.round() as i32 + g.left;
-        for (i, &a) in g.cov.iter().enumerate() {
-            let i = i as i32;
-            cv.blend(ox + i % g.w, base + g.top + i / g.w, rgb, a as u32);
-        }
+        cv.glifo(g, pen.round() as i32, base, rgb);
         *pen += g.adv;
         true
     }
