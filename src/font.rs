@@ -101,6 +101,21 @@ impl Fonts {
         y + ((h as f32 + a + d) / 2.0).round() as i32
     }
 
+    /// Rasterizes the glyphs app names use most, at each size in `ems`, until `stop()` says the list is ready. The
+    /// main thread would only wait for the other thread meanwhile; this moves most of the first frame's glyph work
+    /// into that wait.
+    pub fn warm(&mut self, ems: &[f32], stop: impl Fn() -> bool) {
+        const COMMON: &str = "eaoinrstlcdumpbghvfykwzjxqCSAMBTPGDLEFRNIVKOWXHJQUYZ 0123456789.-…";
+        for &em in ems {
+            for c in COMMON.chars() {
+                if stop() {
+                    return;
+                }
+                self.glyph(c, em);
+            }
+        }
+    }
+
     fn glyph(&mut self, c: char, em: f32) -> &Glifo {
         let scale = self.scale(em);
         let face = &self.face;

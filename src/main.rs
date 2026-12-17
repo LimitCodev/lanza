@@ -78,9 +78,11 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_ESCALA").ok().as_deref()), mw, mh);
     let x = xwin::create(pant, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
-    let items = match mode {
-        Mode::Wins => wm::list(&x.conn, x.root)?,
-        _ => loader.join().map_err(|_| "el hilo que lee la lista falló")?,
+    let items = if mode == Mode::Wins {
+        wm::list(&x.conn, x.root)?
+    } else {
+        fonts.warm(&[l.texto_px, l.chico_px], || loader.is_finished());
+        loader.join().map_err(|_| "el hilo que lee la lista falló")?
     };
     let mut st = State::new(mode, items, prompt);
     st.filas = l.filas;
