@@ -182,10 +182,13 @@ mod tests {
         let f = scan_dirs(&dirs);
         assert_eq!(f.names, [(0, "run".to_owned())]);
         assert_eq!(f.rejected, [(0, "data".to_owned())]);
-        // Group x but not owner x: the owner cannot run it, though "some x bit" would say so.
+        // Group x but not owner x: the owner cannot run it, though "some x bit" would say so. Root can: the kernel
+        // lets root run a file with any x bit (CI containers run as root).
         mk(&a.join("grp"), 0o610);
         mk(&a.join("own"), 0o700);
-        assert!(!runnable(&a.join("grp")) && runnable(&a.join("own")));
+        let root = std::os::unix::fs::MetadataExt::uid(&fs::metadata(a.join("own")).unwrap()) == 0;
+        assert_eq!(runnable(&a.join("grp")), root);
+        assert!(runnable(&a.join("own")));
         fs::remove_dir_all(&base).unwrap();
     }
 }

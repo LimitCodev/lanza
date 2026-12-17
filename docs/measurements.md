@@ -11,20 +11,22 @@ machine, not only lanza's share.
 
 | scale | backend | lanza | Xorg | picom | total | GPU busy % | RSS KB | syscalls/key |
 |---|---|---|---|---|---|---|---|---|
-| 1 | cpu | 386 | 945 | 620 | 1951 | 5.8 | 6728 | 19 |
-| 1 | shm | 362 | 801 | 608 | 1771 | 5.9 | 6796 | 25 |
-| 1 | xrender | 122 | 856 | 641 | **1619** | 5.7 | 6844 | 37 |
-| 1.25 | cpu | 561 | 1055 | 608 | 2224 | 5.9 | 7292 | 20 |
-| 1.25 | shm | 535 | 804 | 610 | 1949 | 6.1 | 7364 | 25 |
-| 1.25 | xrender | 125 | 857 | 651 | **1633** | 6.1 | 7444 | 37 |
-| 1.5 | cpu | 746 | 1164 | 583 | 2493 | 6.2 | 7944 | 22 |
-| 1.5 | shm | 719 | 819 | 600 | 2138 | 6.0 | 8016 | 25 |
-| 1.5 | xrender | 125 | 884 | 657 | **1666** | 6.3 | 8116 | 37 |
-| 2 | cpu | 1236 | 1491 | 593 | 3320 | 6.6 | 9540 | 21 |
-| 2 | shm | 1175 | 834 | 590 | 2599 | 6.8 | 9612 | 25 |
-| 2 | xrender | 131 | 883 | 665 | **1679** | 7.4 | 9924 | 37 |
+| 1 | cpu | 356 | 933 | 594 | 1883 | 4.8 | 3180 | 19 |
+| 1 | shm | 335 | 772 | 610 | 1717 | 4.8 | 3180 | 25 |
+| 1 | xrender | 128 | 861 | 649 | **1638** | 5.2 | 3276 | 37 |
+| 1.25 | cpu | 519 | 1027 | 579 | 2125 | 4.7 | 3700 | 19 |
+| 1.25 | shm | 480 | 817 | 605 | 1902 | 5.3 | 3732 | 25 |
+| 1.25 | xrender | 126 | 868 | 637 | **1631** | 4.9 | 3876 | 37 |
+| 1.5 | cpu | 684 | 1145 | 571 | 2400 | 5.5 | 4336 | 19 |
+| 1.5 | shm | 653 | 814 | 573 | 2040 | 5.3 | 4372 | 25 |
+| 1.5 | xrender | 123 | 899 | 659 | **1681** | 5.9 | 4592 | 37 |
+| 2 | cpu | 1147 | 1524 | 558 | 3229 | 6.2 | 5980 | 20 |
+| 2 | shm | 1071 | 847 | 592 | 2510 | 6.0 | 6024 | 25 |
+| 2 | xrender | 125 | 899 | 639 | **1663** | 6.6 | 6392 | 37 |
 
-GPU busy at rest, sampled just before each run, was 5.5–7.3 %: no backend moves it beyond the noise.
+Measured again after the caches, the font map and static glibc (commit e8cbc8a): RSS while open fell by a third to a
+half at every scale; per-key CPU is within noise of the first run. GPU busy at rest, sampled just before each run,
+was 4.7-6.6 %: no backend moves it beyond the noise.
 
 Before damage tracking (every key repainted and sent the whole window) cpu cost 631 µs in lanza and 941 µs in Xorg at
 scale 1, 1947 and 1629 at scale 2.
@@ -71,6 +73,41 @@ real run against 0.14 ms in a loop).
 Outside lanza: picom with `vsync = true` adds up to one refresh (16.7 ms at 60 Hz) before anything is on the glass,
 and picom's fade, when on, about 0.36 s. lanza cannot change either; turn fading off for it with a picom rule on
 `class_g = 'lanza'`.
+
+## Against a terminal
+
+`bench/vs-terminal.sh target/release/lanza alacritty 7`: the same program (a stamp that writes the time) started two
+ways: through lanza's commands mode, and by typing its name into bash in a new alacritty 0.17 window, with the
+user's own `~/.bashrc`. "Open" is fork to the window drawn and quiet; "Enter" is the Return key, sent through XTest,
+to the program's first instruction. Median of 7 (open: of 9).
+
+| path | open ms | Enter ms | RSS while open |
+|---|---|---|---|
+| lanza commands | 4.5 | **1.13** | 3.1 MB |
+| alacritty + bash | 124-138 | 1.58 | 103 MB |
+
+Enter includes the X server delivering the key, lanza ranking the query, and `posix_spawn`; for bash, alacritty
+reading the key, writing it to the pty, readline, `fork` and `exec`.
+
+The commands mode stat'ed every one of 3400 `PATH` entries on each start: 11.2 ms. With the `PATH` cache
+([caches.md](caches.md)) 4.5 ms; folding ASCII names with one lowercase call instead of a char at a time took
+building its 3304 items from 0.9 to 0.6 ms.
+
+## `lanza query`
+
+40 runs each, median, from Python's `subprocess.run` (process start included), user and system CPU from
+`getrusage`:
+
+| command | wall ms | user ms | sys ms | page faults |
+|---|---|---|---|---|
+| `/bin/true` | 0.48 | 0.26 | 0.17 | 64 |
+| `which brave` | 0.83 | 0.35 | 0.38 | 69 |
+| `lanza query brave` | 2.17 | 1.29 | 1.00 | 338 |
+| `lanza query` (3357 lines) | 7.86 | 3.10 | 4.75 | 337 |
+
+From a bash loop, 30 runs: `pacman -Qo /usr/bin/brave` 15 ms, `pacman -Qs brave` 24 ms. Inside lanza query brave:
+the apps cache 0.25 ms, the `PATH` cache 0.72 ms, items 0.12 ms, ranking 0.16 ms. The full inventory checks every
+path it prints: one `stat` each, 33.6 ms before the cache kept each program's directory.
 
 ## Correctness of the backends
 

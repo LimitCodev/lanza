@@ -1,0 +1,27 @@
+# The same checks as scripts/check.sh on a clean Ubuntu: nothing passes in CI that would not pass locally.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages (X for e2e and bench tools, GLib for the app list check)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libx11-dev libxdamage-dev \
+            libxtst-dev shellcheck python3-gi gir1.2-glib-2.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: scripts/check.sh
+        run: scripts/check.sh
