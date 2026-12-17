@@ -1,0 +1,6 @@
+# Static glibc: no dynamic loader at start. bench/arranque.sh: drawn window 4.9 -> 4.5 ms and RSS 4.7 -> 3.4 MB; the
+# binary grows from 0.9 to 2 MB. lanza uses no NSS, iconv or dlopen; a DISPLAY over TCP with a host name still
+# resolves through glibc's NSS modules at run time, as with any static glibc program. Packagers who want a dynamic
+# binary can build with RUSTFLAGS="" or drop this file.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]
