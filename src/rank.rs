@@ -76,7 +76,7 @@ mod tests {
         assert_eq!(names("calculo"), ["LibreOffice Calc"]);
         assert_eq!(names("consola"), ["Xterm"]);
         assert_eq!(names("lib calc"), ["LibreOffice Calc"]);
-        assert!(names("lib brave").is_empty());
+        assert_eq!(names("lib brave"), Vec::<&str>::new());
         assert_eq!(names("").len(), 5);
     }
 

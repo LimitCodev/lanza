@@ -1,6 +1,6 @@
 //! How often each item was picked, in `$XDG_STATE_HOME/lanza/historial`: one `count<TAB>key` line per item.
 
-use std::{collections::HashMap, env, fs, io, path::PathBuf};
+use std::{collections::HashMap, env, fmt::Write, fs, io, path::PathBuf};
 
 fn path() -> Option<PathBuf> {
     let base = match env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
@@ -29,7 +29,10 @@ pub fn bump(key: &str) -> io::Result<()> {
     *h.entry(key.to_owned()).or_default() += 1;
     let mut rows: Vec<_> = h.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let text: String = rows.iter().map(|(k, n)| format!("{n}\t{k}\n")).collect();
+    let text: String = rows.iter().fold(String::new(), |mut s, (k, n)| {
+        let _ = writeln!(s, "{n}\t{k}");
+        s
+    });
     fs::create_dir_all(p.parent().unwrap_or(&p))?;
     let tmp = p.with_extension("tmp");
     fs::write(&tmp, text)?;

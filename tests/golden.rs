@@ -24,7 +24,7 @@ fn check(name: &str, escala: f32) {
     let got = format!("{:016x}\n", fnv(&ppm));
     match fs::read_to_string(&file) {
         Ok(want) if std::env::var("LANZA_GOLDEN").as_deref() != Ok("actualizar") => {
-            assert_eq!(got, want, "el cuadro {name} cambió: míralo en target/golden/{name}.ppm y, si está bien, LANZA_GOLDEN=actualizar")
+            assert_eq!(got, want, "el cuadro {name} cambió: míralo en target/golden/{name}.ppm y, si está bien, LANZA_GOLDEN=actualizar");
         }
         _ => {
             fs::write(&file, got).unwrap();

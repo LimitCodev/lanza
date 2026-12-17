@@ -37,27 +37,24 @@ pub fn paint(cv: &mut Canvas, f: &mut Fonts, st: &State, l: &Layout) {
 /// Paints one part over whatever the canvas holds there, so it can be painted alone.
 pub fn pintar(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, p: Parte) {
     let g = geo(l);
-    match p {
-        Parte::Todo => {
-            cv.limpiar();
-            let b = l.borde;
-            cv.round_rect(0, 0, l.w, l.h, l.radio + b as f32, NEON);
-            cv.round_rect(b, b, l.w - 2 * b, l.h - 2 * b, l.radio, BG);
-            input(cv, f, st, l, &g);
-            (0..l.filas).for_each(|r| row(cv, f, st, l, &g, r));
-            scrollbar(cv, st, l, &g);
-            if st.mode != Mode::Dmenu {
-                tabs(cv, f, st.mode, l, &g);
-            }
+    if p == Parte::Todo {
+        cv.limpiar();
+        let b = l.borde;
+        cv.round_rect(0, 0, l.w, l.h, l.radio + b as f32, NEON);
+        cv.round_rect(b, b, l.w - 2 * b, l.h - 2 * b, l.radio, BG);
+        input(cv, f, st, l, &g);
+        (0..l.filas).for_each(|r| row(cv, f, st, l, &g, r));
+        scrollbar(cv, st, l, &g);
+        if st.mode != Mode::Dmenu {
+            tabs(cv, f, st.mode, l, &g);
         }
-        _ => {
-            let (x, y, w, h) = rect(l, p);
-            cv.round_rect(x, y, w, h, 0.0, BG);
-            match p {
-                Parte::Entrada => input(cv, f, st, l, &g),
-                Parte::Fila(r) => row(cv, f, st, l, &g, r),
-                _ => scrollbar(cv, st, l, &g),
-            }
+    } else {
+        let (x, y, w, h) = rect(l, p);
+        cv.round_rect(x, y, w, h, 0.0, BG);
+        match p {
+            Parte::Entrada => input(cv, f, st, l, &g),
+            Parte::Fila(r) => row(cv, f, st, l, &g, r),
+            _ => scrollbar(cv, st, l, &g),
         }
     }
 }

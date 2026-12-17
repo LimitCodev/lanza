@@ -41,7 +41,7 @@ pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> R
 
 pub struct Fonts {
     face: FontVec,
-    /// ab_glyph's px scale is the ascent-to-descent height; this turns an em size into it.
+    /// `ab_glyph`'s px scale is the ascent-to-descent height; this turns an em size into it.
     em_to_scale: f32,
     cache: HashMap<(char, u32), Glifo>,
 }

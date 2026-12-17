@@ -19,9 +19,8 @@ pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
             }
             // Codes inside quotes are undefined by the spec: keep them as written.
             '%' if in_quotes => match it.next() {
-                Some('%') => cur.push('%'),
+                Some('%') | None => cur.push('%'),
                 Some(n) => cur.extend(['%', n]),
-                None => cur.push('%'),
             },
             '%' => match it.next() {
                 Some('%') => cur.push('%'),

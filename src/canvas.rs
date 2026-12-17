@@ -48,7 +48,6 @@ impl Canvas {
         *p = mix(24, 255) | mix(16, (rgb >> 16) & 0xff) | mix(8, (rgb >> 8) & 0xff) | mix(0, rgb & 0xff);
     }
 
-    /// The pixels as bytes, in the host's order, for the X server.
     /// The frame as a binary PPM (P6): RGB over black, which for premultiplied pixels is the color bytes as they are.
     pub fn ppm(&self) -> Vec<u8> {
         let mut out = format!("P6\n{} {}\n255\n", self.w, self.h).into_bytes();
@@ -56,6 +55,9 @@ impl Canvas {
         out
     }
 
+    /// The pixels as bytes, in the host's order, for the X server. The only unsafe code in lanza: copying instead
+    /// would cost a pass over every pixel sent.
+    #[allow(unsafe_code)]
     pub fn bytes(&self) -> &[u8] {
         // SAFETY: u32 has no padding and u8 has no alignment needs; the slice covers exactly the Vec's memory.
         unsafe { std::slice::from_raw_parts(self.px.as_ptr().cast(), self.px.len() * 4) }

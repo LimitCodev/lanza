@@ -92,9 +92,9 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 st.set_mode(m);
                 dibujo.cuadro(&x, &mut fonts, &st, &l, false)?;
             }
-            Out::Quit => return Ok(if st.mode == Mode::Dmenu { 1 } else { 0 }),
-            Out::Raw(text) => return raw(st.mode, &text).map(|_| 0),
-            Out::Pick { idx, term } => return pick(&x, &st.list()[idx], term).map(|_| 0),
+            Out::Quit => return Ok(i32::from(st.mode == Mode::Dmenu)),
+            Out::Raw(text) => return raw(st.mode, &text).map(|()| 0),
+            Out::Pick { idx, term } => return pick(&x, &st.list()[idx], term).map(|()| 0),
         }
     }
 }
@@ -119,7 +119,9 @@ fn load(mode: Mode) -> Vec<Item> {
     };
     if matches!(mode, Mode::Apps | Mode::Cmds) {
         let h = history::load();
-        items.iter_mut().for_each(|it| it.uses = h.get(&it.key).copied().unwrap_or(0));
+        for it in &mut items {
+            it.uses = h.get(&it.key).copied().unwrap_or(0);
+        }
     }
     items
 }
@@ -147,9 +149,9 @@ fn raw(mode: Mode, text: &str) -> Result<(), Box<dyn Error>> {
 
 /// Starts the program in its own process group with no stdio, so it outlives lanza and never writes into it.
 fn spawn(argv: &[String], dir: Option<&str>) -> Result<(), Box<dyn Error>> {
-    let (prog, args) = argv.split_first().ok_or("Exec vacío")?;
+    let (prog, rest) = argv.split_first().ok_or("Exec vacío")?;
     let mut c = Command::new(prog);
-    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    c.args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
     if let Some(d) = dir {
         c.current_dir(d);
     }

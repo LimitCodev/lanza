@@ -86,7 +86,7 @@ impl<'a> Render<'a> {
         }
         let (c, pm, p, gc) = (&self.x.conn, c_id(self)?, c_id(self)?, c_id(self)?);
         c.create_pixmap(8, pm, self.x.win, w as u16, h as u16)?;
-        c.create_gc(gc, pm, &Default::default())?;
+        c.create_gc(gc, pm, &x11rb::protocol::xproto::CreateGCAux::default())?;
         let filas = ((c.maximum_request_bytes() - 64) / stride).max(1);
         for (i, parte) in a.chunks(filas * stride).enumerate() {
             let y = (i * filas) as i16;
@@ -115,7 +115,7 @@ impl<'a> Render<'a> {
         Ok(())
     }
 
-    /// Sends the queued glyphs, one CompositeGlyphs per run of the same color.
+    /// Sends the queued glyphs, one `CompositeGlyphs` per run of the same color.
     fn vaciar(&mut self) -> Res<()> {
         let cola = std::mem::take(&mut self.cola);
         for run in cola.chunk_by(|a, b| a.0 == b.0) {
@@ -195,14 +195,16 @@ impl<'a> Backend<'a> for Render<'a> {
             super::traza(t.elapsed(), std::time::Duration::ZERO);
             return Ok(());
         }
-        partes.iter().for_each(|&p| view::pintar(self, f, st, l, p));
+        for &p in &partes {
+            view::pintar(self, f, st, l, p);
+        }
         self.intentar(Self::vaciar);
         if let Some(e) = self.error.take() {
             return Err(e);
         }
         let pintado = t.elapsed();
         x.conn.flush()?;
-        super::traza(pintado, t.elapsed() - pintado);
+        super::traza(pintado, t.elapsed().checked_sub(pintado).unwrap());
         Ok(())
     }
 }

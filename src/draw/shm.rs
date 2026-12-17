@@ -37,7 +37,9 @@ impl<'a> Backend<'a> for Shm<'a> {
     fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()> {
         let t = Instant::now();
         let partes = self.danio.partes(st, l, todo);
-        partes.iter().for_each(|&p| view::pintar(&mut self.cv, f, st, l, p));
+        for &p in &partes {
+            view::pintar(&mut self.cv, f, st, l, p);
+        }
         let pintado = t.elapsed();
         if let Some((y, h)) = super::franja(l, &partes) {
             if let Some(c) = self.leido.take() {
@@ -51,7 +53,7 @@ impl<'a> Backend<'a> for Shm<'a> {
             self.leido = Some(x.conn.get_input_focus()?);
             x.conn.flush()?;
         }
-        super::traza(pintado, t.elapsed() - pintado);
+        super::traza(pintado, t.elapsed().checked_sub(pintado).unwrap());
         Ok(())
     }
 }

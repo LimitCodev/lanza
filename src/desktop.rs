@@ -14,7 +14,7 @@ pub struct App {
     pub dir: Option<String>,
 }
 
-/// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: lang_COUNTRY@MOD, lang_COUNTRY, lang@MOD, lang).
+/// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: `lang_COUNTRY@MOD`, `lang_COUNTRY`, `lang@MOD`, `lang`).
 pub fn locales(var: &str) -> Vec<String> {
     let (base, modi) = match var.split_once('@') {
         Some((b, m)) => (b, Some(m)),
@@ -55,10 +55,9 @@ fn unescape(v: &str) -> String {
             Some('n') => out.push('\n'),
             Some('t') => out.push('\t'),
             Some('r') => out.push('\r'),
-            Some('\\') => out.push('\\'),
+            Some('\\') | None => out.push('\\'),
             // Not a string escape: left for the Exec quoting rules (`\"` inside quotes).
             Some(n) => out.extend(['\\', n]),
-            None => out.push('\\'),
         }
     }
     out
@@ -186,7 +185,7 @@ mod tests {
     fn locales_from_lang() {
         assert_eq!(locales("es_PE.UTF-8"), ["es_PE", "es"]);
         assert_eq!(locales("sr_RS@latin"), ["sr_RS@latin", "sr_RS", "sr@latin", "sr"]);
-        assert!(locales("C.UTF-8").is_empty());
+        assert_eq!(locales("C.UTF-8"), Vec::<String>::new());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! A fixed scene for frame tests: twelve apps, the query "na", the second match selected, drawn with the DejaVu Sans
+//! A fixed scene for frame tests: twelve apps, the query "na", the second match selected, drawn with the `DejaVu` Sans
 //! Mono kept in `tests/fonts` so every machine draws the same pixels.
 
 use lanza::{canvas::Canvas, font::Fonts, item::{Action, Item}, layout::Layout, state::{Key, Mode, State}, view};

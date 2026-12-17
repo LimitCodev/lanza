@@ -15,7 +15,7 @@ const CTRL: u16 = 4;
 const ALTGR: u16 = 0x80;
 
 impl Keymap {
-    /// Columns 0-1 are levels 1-2, columns 4-5 AltGr's levels 3-4: how XKB lays out the core protocol's table.
+    /// Columns 0-1 are levels 1-2, columns 4-5 `AltGr`'s levels 3-4: how XKB lays out the core protocol's table.
     pub fn sym(&self, code: u8, state: u16) -> u32 {
         let i = code.wrapping_sub(self.min) as usize * self.per;
         let row = self.syms.get(i..i + self.per).unwrap_or_default();
