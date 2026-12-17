@@ -1,23 +1,7 @@
 //! lanza: opens over the monitor under the pointer, takes a few keys, starts what was picked and exits. Nothing stays
 //! running between uses.
 
-mod canvas;
-mod cmds;
-mod desktop;
-mod exec;
-mod fold;
-mod font;
-mod history;
-mod item;
-mod keys;
-mod rank;
-mod state;
-mod theme;
-mod view;
-mod wm;
-mod xwin;
-
-use item::{Action, Item};
+use lanza::{canvas, cmds, desktop, exec, font, history, item::{Action, Item}, keys, layout, state, theme, view, wm, xwin};
 use state::{Mode, Out, State};
 use std::{error::Error, io::{self, BufRead, Write}, os::unix::process::CommandExt, process::{Command, Stdio}, thread};
 use x11rb::{connection::Connection, protocol::Event};
@@ -66,14 +50,19 @@ fn run() -> Result<i32, Box<dyn Error>> {
 
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
-    let x = xwin::open(view::W as u16, view::H as u16)?;
+    let pant = xwin::connect()?;
+    let (_, _, mw, mh) = pant.monitor;
+    let dpi = layout::dpi_de_recursos(&pant.recursos);
+    let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_ESCALA").ok().as_deref()), mw, mh);
+    let x = xwin::create(pant, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(theme::FONT)?;
     let items = match mode {
         Mode::Wins => wm::list(&x.conn, x.root)?,
         _ => loader.join().map_err(|_| "el hilo que lee la lista falló")?,
     };
     let mut st = State::new(mode, items, prompt);
-    let mut cv = canvas::Canvas::new(view::W, view::H);
+    st.filas = l.filas;
+    let mut cv = canvas::Canvas::new(l.w, l.h);
 
     loop {
         let out = match x.conn.wait_for_event()? {
@@ -82,18 +71,18 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 Some(key) => st.key(key),
                 None => Out::Same,
             },
-            Event::ButtonPress(b) => click(&mut st, b.detail, b.root_x - x.x, b.root_y - x.y),
+            Event::ButtonPress(b) => click(&mut st, &l, b.detail, b.root_x - x.x, b.root_y - x.y),
             _ => Out::Same,
         };
         match out {
             Out::Same => {}
-            Out::Redraw => draw(&x, &mut cv, &mut fonts, &st)?,
+            Out::Redraw => draw(&x, &mut cv, &mut fonts, &st, &l)?,
             Out::Switch(m) => {
                 if st.lists[m as usize].is_none() {
                     st.lists[m as usize] = Some(if m == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(m) });
                 }
                 st.set_mode(m);
-                draw(&x, &mut cv, &mut fonts, &st)?;
+                draw(&x, &mut cv, &mut fonts, &st, &l)?;
             }
             Out::Quit => return Ok(if st.mode == Mode::Dmenu { 1 } else { 0 }),
             Out::Raw(text) => return raw(st.mode, &text).map(|_| 0),
@@ -102,13 +91,13 @@ fn run() -> Result<i32, Box<dyn Error>> {
     }
 }
 
-fn draw(x: &xwin::Xwin, cv: &mut canvas::Canvas, f: &mut font::Fonts, st: &State) -> Result<(), Box<dyn Error>> {
-    view::paint(cv, f, st);
+fn draw(x: &xwin::Xwin, cv: &mut canvas::Canvas, f: &mut font::Fonts, st: &State, l: &layout::Layout) -> Result<(), Box<dyn Error>> {
+    view::paint(cv, f, st, l);
     x.put(cv)
 }
 
-fn click(st: &mut State, button: u8, x: i16, y: i16) -> Out {
-    match (button, view::hit(x.into(), y.into(), st)) {
+fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out {
+    match (button, view::hit(x.into(), y.into(), st, l)) {
         (4, _) => st.key(state::Key::Up),
         (5, _) => st.key(state::Key::Down),
         (_, view::Hit::Outside) => Out::Quit,

@@ -9,6 +9,7 @@ pub const SMALL_PX: f32 = 12.0;
 /// Program that runs `Terminal=true` apps: it is given `-e` and the command.
 pub const TERMINAL: &str = "i3-sensible-terminal";
 
+/// Sizes in pixels at 96 dpi; `layout` scales them by `Xft.dpi` and fits them to the monitor.
 pub const WIDTH: u32 = 640;
 pub const ROWS: usize = 8;
 pub const ROW_H: u32 = 30;
@@ -30,7 +31,6 @@ pub const DIM: u32 = 0x8FA3C8;
 pub const NEON: u32 = 0x00E5FF;
 pub const ON_NEON: u32 = 0x060A14;
 
-/// Window height for `rows` visible rows.
 pub const fn height(rows: u32) -> u32 {
     let list = if rows == 0 { ROW_H } else { rows * (ROW_H + ROW_GAP) - ROW_GAP };
     2 * BORDER + 2 * PAD + INPUT_H + GAP + list + GAP + TABS_H

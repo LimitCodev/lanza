@@ -54,11 +54,13 @@ pub struct State {
     pub sel: usize,
     pub top: usize,
     pub toks: Vec<String>,
+    /// Rows the window shows; paging and scrolling move by it.
+    pub filas: usize,
 }
 
 impl State {
     pub fn new(mode: Mode, items: Vec<Item>, prompt: Option<String>) -> Self {
-        let mut s = State { mode, query: String::new(), prompt, lists: Default::default(), shown: Vec::new(), sel: 0, top: 0, toks: Vec::new() };
+        let mut s = State { mode, query: String::new(), prompt, lists: Default::default(), shown: Vec::new(), sel: 0, top: 0, toks: Vec::new(), filas: ROWS };
         s.lists[mode as usize] = Some(items);
         s.refilter();
         s
@@ -81,7 +83,7 @@ impl State {
 
     fn select(&mut self, i: usize) -> Out {
         self.sel = i;
-        self.top = self.top.min(i).max((i + 1).saturating_sub(ROWS));
+        self.top = self.top.min(i).max((i + 1).saturating_sub(self.filas));
         Out::Redraw
     }
 
@@ -132,8 +134,8 @@ impl State {
             }
             Key::Up => self.step(-1),
             Key::Down => self.step(1),
-            Key::PageUp => self.step(-(ROWS as isize)),
-            Key::PageDown => self.step(ROWS as isize),
+            Key::PageUp => self.step(-(self.filas as isize)),
+            Key::PageDown => self.step(self.filas as isize),
             Key::Home => self.step(-(self.sel as isize)),
             Key::End => self.step(self.shown.len() as isize),
             Key::NextMode => self.tab(1),
@@ -182,6 +184,19 @@ mod tests {
         assert_eq!(s.sel, 0);
         s.key(Key::End);
         assert_eq!(s.sel, 19);
+    }
+
+    #[test]
+    fn pages_and_scroll_follow_visible_rows() {
+        let mut s = st(Mode::Dmenu, 20);
+        s.filas = 3;
+        s.key(Key::PageDown);
+        assert_eq!((s.sel, s.top), (3, 1));
+        s.key(Key::Up);
+        s.key(Key::Up);
+        s.key(Key::Up);
+        s.key(Key::Up);
+        assert_eq!((s.sel, s.top), (19, 17));
     }
 
     #[test]
