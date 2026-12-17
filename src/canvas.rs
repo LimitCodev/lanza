@@ -85,12 +85,19 @@ impl Brush for Canvas {
             }
             let fy = yy as f32 + 0.5;
             let cy = fy.clamp(r, h as f32 - r);
-            for xx in 0..w {
-                let fx = xx as f32 + 0.5;
+            let alpha = |fx: f32| {
                 let cx = fx.clamp(r, w as f32 - r);
                 let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
-                let cov = (r - d + 0.5).clamp(0.0, 1.0);
-                self.blend(x + xx, py, rgb, (cov * 255.0 + 0.5) as u32);
+                ((r - d + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
+            };
+            // Between the corners every pixel of the row has the same coverage: work it out once.
+            let (left, right) = (ri.min(w), (w - ri).max(ri.min(w)));
+            let mid = alpha(left as f32 + 0.5);
+            for xx in (0..left).chain(right..w) {
+                self.blend(x + xx, py, rgb, alpha(xx as f32 + 0.5));
+            }
+            for xx in left..right {
+                self.blend(x + xx, py, rgb, mid);
             }
         }
     }
