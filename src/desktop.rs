@@ -137,7 +137,7 @@ fn better<'a>(slot: &mut (usize, &'a str), rank: usize, v: &'a str) {
 }
 
 /// `$XDG_DATA_HOME/applications` first, then each of `$XDG_DATA_DIRS`: the first file with an id wins.
-fn dirs() -> Vec<PathBuf> {
+pub fn dirs() -> Vec<PathBuf> {
     let var = |k| env::var(k).ok().filter(|v: &String| !v.is_empty());
     let home = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| format!("{h}/.local/share"))).into_iter();
     let sys = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
@@ -147,25 +147,63 @@ fn dirs() -> Vec<PathBuf> {
     home.chain(sys).filter(|d| seen.insert(d.clone())).map(|d| PathBuf::from(d).join("applications")).collect()
 }
 
-/// Every app to show, sorted by name.
+/// One `.desktop` file that parsed as an app to show, before the `TryExec` test.
+pub struct Entry {
+    pub id: String,
+    pub file: String,
+    pub app: App,
+}
+
+/// What a scan found: the entries, and the stamp of every directory and file it looked at, for `appcache`.
+#[derive(Default)]
+pub struct Scan {
+    pub entries: Vec<Entry>,
+    pub stamps: Vec<(String, String)>,
+    seen: HashSet<String>,
+}
+
+/// Every app to show, sorted by name: from the cache when no directory or file changed since it was written, else
+/// read from the `.desktop` files, and the cache rewritten.
 pub fn scan() -> Vec<Item> {
-    let locs = locales(&crate::msg::locale());
-    let desktops: Vec<String> =
-        env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
-    let (mut seen, mut out) = (HashSet::new(), Vec::new());
-    for d in dirs() {
-        walk(&d, &d, &locs, &desktops, &mut seen, &mut out);
-    }
-    out.sort_by(|a: &Item, b| a.fname.cmp(&b.fname));
+    let dirs = dirs();
+    let key = crate::appcache::key(&dirs);
+    let entries = crate::appcache::load(&key).unwrap_or_else(|| {
+        let s = scan_files(&dirs);
+        crate::appcache::save(&key, &s);
+        s.entries
+    });
+    let mut out: Vec<Item> = entries
+        .into_iter()
+        // Checked on every start: a program can be installed or removed without any .desktop file changing.
+        .filter(|e| e.app.try_exec.is_empty() || cmds::exists(&e.app.try_exec))
+        .map(|Entry { id, file, app: a }| {
+            let action = Action::App { exec: a.exec, terminal: a.terminal, dir: a.dir, file };
+            Item::new(a.name, a.generic, &a.keywords, format!("app:{id}"), action)
+        })
+        .collect();
+    out.sort_by(|a, b| a.fname.cmp(&b.fname));
     out
 }
 
-fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], seen: &mut HashSet<String>, out: &mut Vec<Item>) {
+/// Reads every `.desktop` file under `dirs`.
+pub fn scan_files(dirs: &[PathBuf]) -> Scan {
+    let locs = locales(&crate::msg::locale());
+    let desktops: Vec<String> =
+        env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
+    let mut s = Scan::default();
+    for d in dirs {
+        walk(d, d, &locs, &desktops, &mut s);
+    }
+    s
+}
+
+fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan) {
+    s.stamps.push((dir.to_string_lossy().into_owned(), crate::appcache::stamp(dir)));
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
         if e.file_type().is_ok_and(|t| t.is_dir()) {
-            walk(base, &p, locs, desk, seen, out);
+            walk(base, &p, locs, desk, s);
             continue;
         }
         if p.extension().is_none_or(|x| x != "desktop") {
@@ -173,16 +211,14 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], seen: &mut Ha
         }
         // The desktop id: the path under applications/, with `/` as `-`. A hidden entry still claims its id.
         let id = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('/', "-");
-        if !seen.insert(id.clone()) {
-            continue;
-        }
-        let Some(a) = fs::read_to_string(&p).ok().and_then(|t| parse(&t, locs, desk)) else { continue };
-        if !a.try_exec.is_empty() && !cmds::exists(&a.try_exec) {
+        if !s.seen.insert(id.clone()) {
             continue;
         }
         let file = p.to_string_lossy().into_owned();
-        let action = Action::App { exec: a.exec, terminal: a.terminal, dir: a.dir, file };
-        out.push(Item::new(a.name, a.generic, &a.keywords, format!("app:{id}"), action));
+        s.stamps.push((file.clone(), crate::appcache::stamp(&p)));
+        if let Some(app) = fs::read_to_string(&p).ok().and_then(|t| parse(&t, locs, desk)) {
+            s.entries.push(Entry { id, file, app });
+        }
     }
 }
 
