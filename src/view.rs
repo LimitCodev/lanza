@@ -132,7 +132,7 @@ fn row(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usi
         (TEXT, DIM, NEON)
     };
     let base = f.baseline(l.text_px, y, l.row_h);
-    let marks = rank::marks(&it.fname, &st.toks);
+    let marks = rank::marks(it.fname(), &st.toks);
     let x = f.draw(cv, inn + l.pad, base, l.text_px, &it.name, fg, &marks, lit, right);
     if !it.sub.is_empty() && x + px(l, 40) < right {
         f.draw(cv, x + px(l, 14), base, l.small_px, &it.sub, sub, &[], sub, right);

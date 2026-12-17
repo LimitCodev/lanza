@@ -181,7 +181,7 @@ pub fn scan() -> Vec<Item> {
             Item::new(a.name, a.generic, &a.keywords, format!("app:{id}"), action)
         })
         .collect();
-    out.sort_by(|a, b| a.fname.cmp(&b.fname));
+    out.sort_by(|a, b| a.fname().cmp(b.fname()));
     out
 }
 

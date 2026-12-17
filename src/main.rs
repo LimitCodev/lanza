@@ -134,7 +134,7 @@ fn load(mode: Mode) -> Vec<Item> {
         Mode::Apps => desktop::scan(),
         Mode::Cmds => cmds::scan()
             .into_iter()
-            .map(|(c, dir)| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd { dir }))
+            .map(|(c, dir)| Item::new(c, String::new(), "", String::new(), Action::Cmd { dir }))
             .collect(),
         Mode::Dmenu => io::stdin()
             .lock()
@@ -145,10 +145,7 @@ fn load(mode: Mode) -> Vec<Item> {
         Mode::Wins => Vec::new(),
     };
     if matches!(mode, Mode::Apps | Mode::Cmds) {
-        let h = history::load();
-        for it in &mut items {
-            it.uses = h.get(&it.key).copied().unwrap_or(0);
-        }
+        history::apply(&mut items);
     }
     items
 }
@@ -165,7 +162,7 @@ fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
     let argv = if in_term { [theme::TERMINAL.into(), "-e".into()].into_iter().chain(argv).collect() } else { argv };
     spawn(&argv, dir)?;
     // History is written after the app is on its way, so it never delays it; losing one count is harmless.
-    let _ = history::bump(&it.key);
+    let _ = history::bump(&it.history_key());
     Ok(())
 }
 

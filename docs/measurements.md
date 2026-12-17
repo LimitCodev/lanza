@@ -98,16 +98,60 @@ building its 3304 items from 0.9 to 0.6 ms.
 40 runs each, median, from Python's `subprocess.run` (process start included), user and system CPU from
 `getrusage`:
 
-| command | wall ms | user ms | sys ms | page faults |
-|---|---|---|---|---|
-| `/bin/true` | 0.48 | 0.26 | 0.17 | 64 |
-| `which brave` | 0.83 | 0.35 | 0.38 | 69 |
-| `lanza query brave` | 2.17 | 1.29 | 1.00 | 338 |
-| `lanza query` (3357 lines) | 7.86 | 3.10 | 4.75 | 337 |
+| command | wall ms | user ms | sys ms |
+|---|---|---|---|
+| `/bin/true` | 0.48 | 0.26 | 0.16 |
+| `which brave` | 0.85 | 0.30 | 0.45 |
+| `lanza query brave`, JSON without packages (before) | 2.17 | 1.31 | 1.03 |
+| `lanza query brave`, TSV with package and version | 1.95 | 1.05 | 0.84 |
+| `lanza query zzz` (no match) | 1.54 | 0.97 | 0.52 |
+| `lanza query -a` (3355 lines, all with owners) | 11.5 | 5.2 | 6.2 |
+| first call after a package changed (owners rebuilt) | 39 | 26 | 14 |
 
-From a bash loop, 30 runs: `pacman -Qo /usr/bin/brave` 15 ms, `pacman -Qs brave` 24 ms. Inside lanza query brave:
-the apps cache 0.25 ms, the `PATH` cache 0.72 ms, items 0.12 ms, ranking 0.16 ms. The full inventory checks every
-path it prints: one `stat` each, 33.6 ms before the cache kept each program's directory.
+From a bash loop, 30 runs: `pacman -Qo /usr/bin/brave` 15 ms, `pacman -Qs brave` 24 ms. Adding the package and
+version cost nothing in the end: building no item for a program whose name cannot match paid for reading the owners.
+The owners cache is read in one pass that keeps only the printed paths (a full table cost 1.2 ms more), and each
+directory is resolved once.
+
+Output size, which is what an agent pays for: `brave` 162 bytes as TSV, 388 as JSON (296 before, without packages);
+`git` 636 and 1387.
+
+## Scale
+
+A desktop has about 3 000 programs; a machine with many toolchains or a Nix profile can have tens of thousands.
+`tests/scale.rs` (run with `cargo test --release --test scale -- --ignored --nocapture`) builds 3 000, 30 000 and
+300 000 program items and types `fire git` a key at a time, as the launcher does:
+
+| programs | build items ms | typing 8 keys, total ms | slowest key ms | RSS MB |
+|---|---|---|---|---|
+| 3 000, before | 0.7 | 1.0 | 0.14 | 0.8 |
+| 3 000, after | 0.5 | 0.17 | 0.05 | 0.8 |
+| 30 000, before | 6.3 | 9.9 | 1.4 | 7.8 |
+| 30 000, after | 4.3 | 1.5 | 0.53 | 6.9 |
+| 300 000, before | 88.6 | 110 | 15.1 | 77.8 |
+| 300 000, after | 64.0 | 16.6 | 6.6 | 68.7 |
+
+What changed:
+- each key searches only the previous matches when the query grew (typing can only drop matches); a property test
+  checks this equals a full search after any keys, and fails when the narrowing ignores a deleted char;
+- ranking puts matches in one bucket per tier, filled in name order, and sorts only the few items ever picked: linear
+  instead of a sort (300 000 items: 4.7 to 0.8 ms);
+- a program whose folded name equals its name (all lowercase ASCII, nearly all) keeps one string, not two, and no
+  history key (found by name instead): one allocation fewer each.
+
+Tried and dropped: a byte-at-a-time substring search instead of `str::find`, no faster (5.5 ms for 300 000 names
+either way).
+
+`lanza query` against a fake `PATH` of hard links (the `PATH` cache warm):
+
+| programs | before ms | after ms |
+|---|---|---|
+| 30 000 | 13.7 | 4.7 |
+| 300 000 | 185 | 43 |
+
+The `PATH` cache is now written sorted, so loading it needs no sort, and `query` builds no item for a name that
+cannot match. The first run, which reads every directory entry, takes 65 ms for 30 000 programs and 0.8 s for
+300 000.
 
 ## Correctness of the backends
 

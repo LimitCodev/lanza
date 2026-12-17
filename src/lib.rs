@@ -15,6 +15,7 @@ pub mod item;
 pub mod keys;
 pub mod layout;
 pub mod msg;
+pub mod pkg;
 pub mod query;
 pub mod rank;
 pub mod state;

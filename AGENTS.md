@@ -34,8 +34,8 @@ as skipped has not passed.
 - The golden frames in `tests/golden/` must stay byte-identical. A change meant to look different updates them with
   `LANZA_GOLDEN=update cargo test --release --test golden`, after looking at the new PNG.
 - A test that never failed proves nothing: break the code on purpose once and watch the test fail.
-- `lanza query` is read by agents. Its fields are documented in `docs/query.md`; renaming or removing one is a
-  breaking change.
+- `lanza query` is read by agents. Its columns and fields are documented in `docs/query.md`; renaming, removing or
+  reordering one is a breaking change.
 
 ## Git
 
@@ -43,5 +43,5 @@ Commits in the author's name. Nobody merges, force-pushes or creates the remote 
 
 ## Using lanza from an agent
 
-To learn whether something is installed on this machine, and how to run it, call `lanza query <name>` and read the
-JSON lines; check `exact` before concluding. Details in `docs/query.md`.
+To learn whether something is installed on this machine, and how to run it, call `lanza query <name>`: one tab-separated line per match, exact names
+first, with the path, package and version. Check the `exact` column before concluding. Details in `docs/query.md`.

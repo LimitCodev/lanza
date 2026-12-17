@@ -15,29 +15,47 @@ fn at_word_start(hay: &str, t: &str) -> bool {
 /// An item ranks by its worst word, and drops out when one word is nowhere.
 pub fn tier(it: &Item, toks: &[String]) -> Option<u8> {
     toks.iter().try_fold(0, |worst, t| {
-        let r = if it.fname.starts_with(t.as_str()) {
-            0
-        } else if at_word_start(&it.fname, t) {
-            1
-        } else if it.fname.contains(t.as_str()) {
-            2
-        } else if it.fsub.contains(t.as_str()) {
-            3
-        } else if it.fkeys.contains(t.as_str()) {
-            4
-        } else {
-            return None;
+        // One search of the name settles tiers 0 and 2, and leaves 1 to the rare mid-name match.
+        let r = match it.fname().find(t.as_str()) {
+            Some(0) => 0,
+            Some(_) if at_word_start(it.fname(), t) => 1,
+            Some(_) => 2,
+            None if it.fsub.contains(t.as_str()) => 3,
+            None if it.fkeys.contains(t.as_str()) => 4,
+            None => return None,
         };
         Some(worst.max(r))
     })
 }
 
-/// Indexes of the matching items, best first; ties by picks, then by the order given (by name).
+/// The items among `among` (indexes, ascending) that match, as (tier, index), still ascending.
+pub fn hits(items: &[Item], toks: &[String], among: impl Iterator<Item = u32>) -> Vec<(u8, u32)> {
+    among.filter_map(|i| Some((tier(&items[i as usize], toks)?, i))).collect()
+}
+
+/// Hits best first: by tier, then by picks, then by the order given (by name). Linear: one bucket per tier, filled in
+/// index order, and only the few items ever picked get sorted.
+pub fn order(items: &[Item], hits: &[(u8, u32)]) -> Vec<u32> {
+    let mut picked: Vec<(u8, Reverse<u32>, u32)> = Vec::new();
+    let mut tiers: [Vec<u32>; 5] = Default::default();
+    for &(t, i) in hits {
+        match items[i as usize].uses {
+            0 => tiers[usize::from(t).min(4)].push(i),
+            u => picked.push((t, Reverse(u), i)),
+        }
+    }
+    picked.sort_unstable();
+    let mut out = Vec::with_capacity(hits.len());
+    for (t, list) in tiers.iter().enumerate() {
+        out.extend(picked.iter().filter(|p| usize::from(p.0) == t).map(|p| p.2));
+        out.extend(list);
+    }
+    out
+}
+
+/// Indexes of the matching items, best first.
 pub fn filter(items: &[Item], toks: &[String]) -> Vec<u32> {
-    let mut hits: Vec<(u8, u32)> =
-        (0..items.len() as u32).filter_map(|i| Some((tier(&items[i as usize], toks)?, i))).collect();
-    hits.sort_by_key(|&(t, i)| (t, Reverse(items[i as usize].uses)));
-    hits.into_iter().map(|(_, i)| i).collect()
+    order(items, &hits(items, toks, 0..items.len() as u32))
 }
 
 /// Which chars of the name the query matched, to draw them lit.
@@ -91,7 +109,7 @@ mod tests {
     #[test]
     fn marks_are_char_positions() {
         let v = items();
-        let m = marks(&v[0].fname, &tokens("cion red"));
+        let m = marks(v[0].fname(), &tokens("cion red"));
         let lit: String = v[0].name.chars().zip(m).filter(|p| p.1).map(|p| p.0).collect();
         assert_eq!(lit, "ciónred");
     }

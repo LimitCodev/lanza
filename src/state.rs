@@ -54,6 +54,10 @@ pub struct State {
     /// One list per mode, filled when the mode is first shown.
     pub lists: [Option<Vec<Item>>; 4],
     pub shown: Vec<u32>,
+    /// The matches of `hits_for`'s query in its mode, by index: typing more can only drop some, so the next key
+    /// searches these instead of the whole list.
+    hits: Vec<(u8, u32)>,
+    hits_for: Option<(Mode, String)>,
     pub sel: usize,
     pub top: usize,
     pub toks: Vec<String>,
@@ -71,6 +75,8 @@ impl State {
             prompt,
             lists: Default::default(),
             shown: Vec::new(),
+            hits: Vec::new(),
+            hits_for: None,
             sel: 0,
             top: 0,
             toks: Vec::new(),
@@ -93,7 +99,16 @@ impl State {
 
     fn refilter(&mut self) {
         self.toks = rank::tokens(&self.query);
-        self.shown = rank::filter(self.list(), &self.toks);
+        let narrower =
+            self.hits_for.as_ref().is_some_and(|(m, q)| *m == self.mode && self.query.starts_with(q.as_str()));
+        let items = self.lists[self.mode as usize].as_deref().unwrap_or_default();
+        self.hits = if narrower {
+            rank::hits(items, &self.toks, self.hits.iter().map(|&(_, i)| i))
+        } else {
+            rank::hits(items, &self.toks, 0..items.len() as u32)
+        };
+        self.hits_for = Some((self.mode, self.query.clone()));
+        self.shown = rank::order(items, &self.hits);
         (self.sel, self.top) = (0, 0);
     }
 

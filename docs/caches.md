@@ -41,6 +41,22 @@ checks every path it prints.
 the kernel with `access(X_OK)`, as `command -v` does. The list equals `find -L $PATH -maxdepth 1 -type f -executable`
 and Python's `shutil.which` for every program.
 
+Stored sorted by name and without duplicates, so loading needs no sort (with 300 000 programs, 25 ms saved); a
+rejected entry that runs now is the one case that sorts again.
+
+## `pkgs`: which package owns each program
+
+Used by `lanza query` only. Saves reading every package's file list: 1345 packages and 380 000 lines on a desktop
+Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, or in a
+`PATH` directory named otherwise (`/usr/bin/core_perl`), each with its directory resolved through symlinks (`/bin/ls`
+on a merged `/usr` is `/usr/bin/ls`), and the package and version that own it. A query reads the file in one pass and
+keeps only the paths it prints.
+
+Stamped: pacman's `var/lib/pacman/local` (one directory per installed package, named with its version: installing,
+removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list` file per package) and
+`var/lib/dpkg/status`, and the `PATH` directories not named `bin` or `sbin`. Nothing is written on a machine where
+no package owns a program.
+
 ## `glyphs`: rasterized glyphs
 
 Saves rasterizing the glyphs of the first frame (about 0.6 ms). Key: the font file's path and stamp. Stored: the
@@ -49,8 +65,10 @@ only when the run drew new glyphs.
 
 ## Checks
 
-- Unit tests in `src/appcache.rs`, `src/cmds.rs` and `src/glyphcache.rs`: round trip, every kind of invalidation, a
-  file cut short.
+- Unit tests in `src/appcache.rs`, `src/cmds.rs`, `src/pkg.rs` and `src/glyphcache.rs`: round trip, every kind of
+  invalidation, a file cut short.
+- The owners were compared with `pacman -Qo` for all 3302 programs on the development machine and with `dpkg -S` for
+  all 486 in the Ubuntu lab container: all equal.
 - `scripts/apps-vs-glib.sh` passes with an empty and with a full cache.
 - The command list was compared with `find` and `shutil.which` with an empty and with a full cache, and eight changes
   were made live (add, add non-executable, `chmod +x`, new `PATH` directory, remove, dangling link, link fixed,

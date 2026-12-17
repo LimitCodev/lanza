@@ -10,7 +10,7 @@ lanza                 # apps (archivos .desktop)
 lanza comandos        # programas del PATH
 lanza ventanas        # ventanas abiertas
 lanza dmenu -p run    # dmenu: líneas por stdin, la elegida por stdout
-lanza query firefox   # sin ventana: lo instalado, en líneas JSON
+lanza query firefox   # sin ventana: si está instalado, dónde, paquete y versión
 ```
 
 ## Por qué lanza
@@ -33,15 +33,18 @@ busca en cualquier parte del nombre, ignora mayúsculas y tildes, y pone primero
 
 ```sh
 $ lanza query brave
-{"kind":"app","name":"Brave","generic":"Navegador web","id":"brave-browser.desktop","bin":"/usr/bin/brave",...,"exact":true,"tier":0}
-{"kind":"cmd","name":"brave","path":"/usr/bin/brave","exact":true,"tier":0}
+exact	kind	name	path	package	version	id
+1	app	Brave	/usr/bin/brave	brave-bin	1:1.96.61-1	brave-browser.desktop
+1	cmd	brave	/usr/bin/brave	brave-bin	1:1.96.61-1	-
 ```
 
 Una sola llamada responde lo que `which`, el gestor de paquetes y `ls /usr/share/applications` responden entre los
 tres: apps gráficas por su nombre visible, genérico o palabras clave; programas del `PATH`; solo lo que este usuario
-puede ejecutar; cada ruta comprobada en el momento. No necesita pantalla, así que funciona por ssh y en sandboxes.
-Sale con 0 si encontró algo y con 1 si no. Antes de concluir que algo está instalado, mira el campo `exact`:
-`lanza query cupsd` también devuelve `cupsdisable`. Campos y recetas: [docs/query.md](docs/query.md).
+puede ejecutar; cada ruta comprobada en el momento, con el paquete y la versión que la instalaron (pacman o dpkg).
+Tarda 2 ms. Los nombres exactos salen primero. La salida va separada por tabuladores y con un tope de 20 líneas: lo
+mínimo que un agente necesita leer. `--json` da todos los campos y `-a` todas las coincidencias. No necesita pantalla,
+así que funciona por ssh y en sandboxes. Sale con 0 si encontró algo y con 1 si no. Antes de concluir que algo está
+instalado, mira la columna `exact`: `lanza query cupsd` también devuelve `cupsdisable`. Campos y recetas: [docs/query.md](docs/query.md).
 
 ## Instalar
 

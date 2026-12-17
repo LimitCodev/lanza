@@ -10,7 +10,7 @@ lanza                 # apps (.desktop files)
 lanza commands        # programs on PATH
 lanza windows         # open windows
 lanza dmenu -p run    # dmenu: lines on stdin, the one picked on stdout
-lanza query firefox   # no window: what is installed, as JSON lines
+lanza query firefox   # no window: is it installed, where, which package and version
 ```
 
 ## Why lanza
@@ -40,13 +40,16 @@ What makes it fast, each step measured on its own ([docs/research.md](docs/resea
 
 ```sh
 $ lanza query brave
-{"kind":"app","name":"Brave","generic":"Web Browser","id":"brave-browser.desktop","bin":"/usr/bin/brave",...,"exact":true,"tier":0}
-{"kind":"cmd","name":"brave","path":"/usr/bin/brave","exact":true,"tier":0}
+exact	kind	name	path	package	version	id
+1	app	Brave	/usr/bin/brave	brave-bin	1:1.96.61-1	brave-browser.desktop
+1	cmd	brave	/usr/bin/brave	brave-bin	1:1.96.61-1	-
 ```
 
-One call answers what `which`, the package manager and `ls /usr/share/applications` answer between them: GUI apps by
-their display, generic or keyword names, programs on `PATH`, only what this user can run, every path checked on the
-spot. It needs no display, so it works over ssh and in sandboxes. Exit 0 when something matched, 1 when nothing did.
+One call, 2 ms, answers what `which`, the package manager and `ls /usr/share/applications` answer between them: GUI
+apps by their display, generic or keyword names, programs on `PATH`, only what this user can run, every path checked
+on the spot, with the package and version that own it (pacman or dpkg). Exact names come first. The output is
+tab-separated and capped at 20 lines, the fewest tokens for an agent to read; `--json` gives every field, `-a` every
+match. It needs no display, so it works over ssh and in sandboxes. Exit 0 when something matched, 1 when nothing did.
 Fields and recipes: [docs/query.md](docs/query.md).
 
 ## Install

@@ -1,24 +1,63 @@
-//! `lanza query [words]`: what is installed, for scripts and agents. No window, no X connection, no font: it runs
-//! over ssh, in a container or in an agent's sandbox. It ranks apps and `PATH` programs together, the way the
-//! launcher does, and prints one JSON object per line, best first:
+//! `lanza query [-a] [--json] [words]`: what is installed, for agents and scripts. No window, no X connection, no
+//! font: it runs over ssh, in a container or in an agent's sandbox. It ranks apps and `PATH` programs together, the
+//! way the launcher does, exact names first, and prints one line per match: tab-separated by default, the fewest bytes
+//! (and tokens) that answer "is it installed, where, from which package and version"; every field with `--json`.
 //!
 //! ```text
-//! {"kind":"app","name":"Brave Web Browser","generic":"Web Browser","id":"brave-browser.desktop","bin":"/usr/bin/brave",…}
-//! {"kind":"cmd","name":"brave","path":"/usr/bin/brave","exact":true,"tier":0}
+//! exact  kind  name               path            package    version    id         (tabs between fields)
+//! 1      cmd   brave              /usr/bin/brave  brave-bin  1.73.97-1  -
+//! 0      app   Brave Web Browser  /usr/bin/brave  brave-bin  1.73.97-1  brave-browser.desktop
 //! ```
 //!
-//! Every path is checked on the spot, so a stale cache never shows a program that is gone. Exit status: 0 when
-//! something matched, 1 when nothing did, so `lanza query gimp > /dev/null && …` works.
+//! At most `CAP` lines unless `-a`; a last `# N more` line says what was left out. Every path is checked on the spot,
+//! so a stale cache never shows a program that is gone. Exit status: 0 when something matched, 1 when nothing did.
 
 use crate::{
     cmds, desktop, exec,
     item::{Action, Item},
-    rank,
+    pkg, rank,
 };
 use std::{
     fmt::Write as _,
     io::{self, BufWriter, Write},
 };
+
+const CAP: usize = 20;
+
+/// What a match answers, checked on the spot. `None` for a program the cache listed that no longer runs.
+struct Hit<'a> {
+    it: &'a Item,
+    exact: bool,
+    tier: u8,
+    /// The program that runs: the file itself, or for an app the program its `Exec` starts (`None` when absent).
+    path: Option<String>,
+}
+
+fn hit<'a>(it: &'a Item, dirs: &[String], tier: u8, exact: bool) -> Option<Hit<'a>> {
+    let path = match &it.action {
+        Action::App { exec: e, file, .. } => exec::argv(e, &it.name, file).first().and_then(|p| cmds::which(p)),
+        Action::Cmd { dir } => Some(cmds::verify(&it.name, dirs, *dir)?),
+        Action::Win(_) | Action::Line => return None,
+    };
+    Some(Hit { it, exact, tier, path })
+}
+
+/// A TSV field: tabs, newlines and backslashes escaped, `-` for nothing.
+fn tsv(s: Option<&str>) -> String {
+    match s {
+        None | Some("") => "-".into(),
+        Some(s) => s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\r', "\\r"),
+    }
+}
+
+fn tsv_line(h: &Hit, owner: Option<&(String, String)>) -> String {
+    let (kind, id) = match &h.it.action {
+        Action::App { .. } => ("app", Some(h.it.key.strip_prefix("app:").unwrap_or(&h.it.key))),
+        _ => ("cmd", None),
+    };
+    let f = [Some(&h.it.name[..]), h.path.as_deref(), owner.map(|o| &o.0[..]), owner.map(|o| &o.1[..]), id].map(tsv);
+    format!("{}\t{kind}\t{}", u8::from(h.exact), f.join("\t"))
+}
 
 /// JSON string body: quotes, backslashes and control chars escaped.
 fn esc(s: &str) -> String {
@@ -42,56 +81,76 @@ fn opt(s: Option<&str>) -> String {
     s.map_or_else(|| "null".into(), |s| format!("\"{}\"", esc(s)))
 }
 
-/// The JSON line for one match, or `None` for a program the cache listed that no longer runs. `exact`: the name is the
-/// query itself, case and accents aside; `cupsd` matches `cupsdisable` too, and an agent must tell them apart.
-pub fn line(it: &Item, dirs: &[String], tier: u8, exact: bool) -> Option<String> {
-    let name = esc(&it.name);
+fn json_line(h: &Hit, owner: Option<&(String, String)>) -> String {
+    let (it, exact, tier) = (h.it, h.exact, h.tier);
+    let common = format!(
+        "\"name\":\"{}\",\"package\":{},\"version\":{},\"exact\":{exact},\"tier\":{tier}",
+        esc(&it.name),
+        opt(owner.map(|o| &o.0[..])),
+        opt(owner.map(|o| &o.1[..]))
+    );
     match &it.action {
-        Action::App { exec: e, terminal, file, .. } => {
-            let argv = exec::argv(e, &it.name, file);
-            let bin = argv.first().and_then(|p| cmds::which(p));
-            let id = it.key.strip_prefix("app:").unwrap_or(&it.key);
-            Some(format!(
-                "{{\"kind\":\"app\",\"name\":\"{name}\",\"generic\":\"{}\",\"id\":\"{}\",\"bin\":{},\"exec\":\"{}\",\
-                 \"file\":\"{}\",\"terminal\":{terminal},\"exact\":{exact},\"tier\":{tier}}}",
-                esc(&it.sub),
-                esc(id),
-                opt(bin.as_deref()),
-                esc(e),
-                esc(file)
-            ))
-        }
-        Action::Cmd { dir } => {
-            let path = cmds::verify(&it.name, dirs, *dir)?;
-            Some(format!(
-                "{{\"kind\":\"cmd\",\"name\":\"{name}\",\"path\":\"{}\",\"exact\":{exact},\"tier\":{tier}}}",
-                esc(&path)
-            ))
-        }
-        Action::Win(_) | Action::Line => None,
+        Action::App { exec: e, terminal, file, .. } => format!(
+            "{{\"kind\":\"app\",{common},\"generic\":\"{}\",\"id\":\"{}\",\"bin\":{},\"exec\":\"{}\",\"file\":\"{}\",\
+             \"terminal\":{terminal}}}",
+            esc(&it.sub),
+            esc(it.key.strip_prefix("app:").unwrap_or(&it.key)),
+            opt(h.path.as_deref()),
+            esc(e),
+            esc(file)
+        ),
+        _ => format!("{{\"kind\":\"cmd\",{common},\"path\":{}}}", opt(h.path.as_deref())),
     }
 }
 
-/// Prints the matches for `words` and returns the exit status.
-pub fn run(words: &[String]) -> io::Result<i32> {
-    let cmds =
-        cmds::scan().into_iter().map(|(c, dir)| Item::new(c, String::new(), "", String::new(), Action::Cmd { dir }));
-    let items: Vec<Item> = desktop::scan().into_iter().chain(cmds).collect();
+fn has_ignoring_case(hay: &[u8], t: &[u8]) -> bool {
+    t.is_empty() || hay.windows(t.len()).any(|w| w.eq_ignore_ascii_case(t))
+}
+
+/// Prints the matches for `args` (flags and words) and returns the exit status.
+pub fn run(args: &[String]) -> io::Result<i32> {
+    let all = args.iter().any(|a| a == "-a" || a == "--all");
+    let json = args.iter().any(|a| a == "--json");
+    let words: Vec<&str> =
+        args.iter().map(String::as_str).filter(|a| !matches!(*a, "-a" | "--all" | "--json")).collect();
     let toks = rank::tokens(&words.join(" "));
+    // A program matches by its name alone: most names cannot, so no item is built for them. Folding an ASCII name is
+    // lowercasing it; other names go to `rank::tier` as they are.
+    let may = |n: &str| !n.is_ascii() || toks.iter().all(|t| has_ignoring_case(n.as_bytes(), t.as_bytes()));
+    let cmds = cmds::scan()
+        .into_iter()
+        .filter(|(c, _)| may(c))
+        .map(|(c, dir)| Item::new(c, String::new(), "", String::new(), Action::Cmd { dir }));
+    let items: Vec<Item> = desktop::scan().into_iter().chain(cmds).collect();
     let whole = toks.join(" ");
+    let mut found = rank::filter(&items, &toks);
+    // Exact names first: "is X installed" is answered by the first line.
+    found.sort_by_key(|&i| items[i as usize].fname() != whole);
     let dirs = cmds::path_dirs();
+    let cap = if all { usize::MAX } else { CAP };
+    let mut rest = found.iter().map(|&i| &items[i as usize]);
+    // filter only returns matches, so tier is Some.
+    let hits: Vec<Hit> = rest
+        .by_ref()
+        .filter_map(|it| rank::tier(it, &toks).and_then(|t| hit(it, &dirs, t, it.fname() == whole)))
+        .take(cap)
+        .collect();
+    let owners = pkg::owners(&hits.iter().filter_map(|h| h.path.as_deref()).collect::<Vec<_>>());
+    let mut owners = owners.iter();
     let mut out = BufWriter::new(io::stdout().lock());
-    let mut any = false;
-    for i in rank::filter(&items, &toks) {
-        let it = &items[i as usize];
-        // filter only returns matches, so tier is Some.
-        if let Some(l) = rank::tier(it, &toks).and_then(|t| line(it, &dirs, t, it.fname == whole)) {
-            writeln!(out, "{l}")?;
-            any = true;
-        }
+    if !json && !hits.is_empty() {
+        writeln!(out, "exact\tkind\tname\tpath\tpackage\tversion\tid")?;
+    }
+    for h in &hits {
+        let owner = h.path.as_ref().and_then(|_| owners.next()?.as_ref());
+        writeln!(out, "{}", if json { json_line(h, owner) } else { tsv_line(h, owner) })?;
+    }
+    let more = rest.count();
+    if more > 0 && !json {
+        writeln!(out, "# {more} more: lanza query -a {}", words.join(" "))?;
     }
     out.flush()?;
-    Ok(i32::from(!any))
+    Ok(i32::from(hits.is_empty()))
 }
 
 #[cfg(test)]
@@ -104,21 +163,22 @@ mod tests {
     }
 
     #[test]
-    fn app_line_has_its_live_binary() {
+    fn lines_carry_the_live_binary_and_its_package() {
         let it = Item::new(
-            "Shell \"quoted\"".into(),
+            "Shell \"quoted\"\tx".into(),
             "Terminal".into(),
             "",
             "app:sh.desktop".into(),
             Action::App { exec: "sh -c true".into(), terminal: false, dir: None, file: "/x/sh.desktop".into() },
         );
-        let l = line(&it, &[], 0, false).unwrap();
-        assert!(
-            l.starts_with(r#"{"kind":"app","name":"Shell \"quoted\"","generic":"Terminal","id":"sh.desktop","bin":"/"#),
-            "{l}"
-        );
-        assert!(l.ends_with(r#""file":"/x/sh.desktop","terminal":false,"exact":false,"tier":0}"#), "{l}");
+        let h = hit(&it, &[], 0, false).unwrap();
+        let bin = h.path.clone().unwrap();
+        let own = ("bash".to_owned(), "5.2-1".to_owned());
+        assert_eq!(tsv_line(&h, Some(&own)), format!("0\tapp\tShell \"quoted\"\\tx\t{bin}\tbash\t5.2-1\tsh.desktop"));
+        let j = json_line(&h, None);
+        assert!(j.starts_with(r#"{"kind":"app","name":"Shell \"quoted\"\tx","package":null,"version":null,"#), "{j}");
+        assert!(j.ends_with(r#""file":"/x/sh.desktop","terminal":false}"#), "{j}");
         let gone = Item::new("nope-xyz".into(), String::new(), "", String::new(), Action::Cmd { dir: 0 });
-        assert!(line(&gone, &[], 0, true).is_none(), "a program no longer in PATH is not reported");
+        assert!(hit(&gone, &[], 0, true).is_none(), "a program no longer in PATH is not reported");
     }
 }

@@ -31,7 +31,7 @@ pub static EN: Msg = Msg {
 
 usage: lanza [apps|commands|windows] [--font PATH]
        lanza dmenu [-p prompt] < lines    prints the line picked
-       lanza query [words]                what is installed, as JSON lines (no window); exit 1 if nothing
+       lanza query [-a] [--json] [words]  what is installed, package, version (no window); exit 1 if nothing
 
 keys: type to filter · ↑↓ Ctrl+j/k move · Enter open · Ctrl+Enter in a terminal
       Shift+Enter runs what was typed (commands, dmenu) · Tab next mode · Esc close
@@ -61,7 +61,7 @@ pub static ES: Msg = Msg {
 
 uso: lanza [apps|comandos|ventanas] [--font RUTA]
      lanza dmenu [-p texto] < lineas    imprime la linea elegida
-     lanza query [palabras]             lo instalado, en líneas JSON (sin ventana); sale con 1 si no hay nada
+     lanza query [-a] [--json] [pal.]   lo instalado, paquete, versión (sin ventana); sale con 1 si no hay nada
 
 teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
         Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
