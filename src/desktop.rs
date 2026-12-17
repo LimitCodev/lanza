@@ -142,7 +142,9 @@ fn dirs() -> Vec<PathBuf> {
     let home = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| format!("{h}/.local/share"))).into_iter();
     let sys = var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let sys: Vec<String> = sys.split(':').filter(|d| !d.is_empty()).map(str::to_owned).collect();
-    home.chain(sys).map(|d| PathBuf::from(d).join("applications")).collect()
+    // Each directory once: flatpak and session scripts often add theirs to XDG_DATA_DIRS more than once.
+    let mut seen = HashSet::new();
+    home.chain(sys).filter(|d| seen.insert(d.clone())).map(|d| PathBuf::from(d).join("applications")).collect()
 }
 
 /// Every app to show, sorted by name.

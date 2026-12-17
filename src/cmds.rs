@@ -2,9 +2,16 @@
 
 use std::{collections::HashSet, env, fs, os::unix::fs::PermissionsExt};
 
+/// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
+pub fn path_dirs() -> Vec<String> {
+    let path = env::var("PATH").unwrap_or_default();
+    let mut seen = HashSet::new();
+    path.split(':').filter(|d| !d.is_empty() && seen.insert(*d)).map(str::to_owned).collect()
+}
+
 pub fn scan() -> Vec<String> {
     let mut seen = HashSet::new();
-    for dir in env::var("PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty()) {
+    for dir in path_dirs() {
         let Ok(rd) = fs::read_dir(dir) else { continue };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -28,5 +35,5 @@ pub fn exists(prog: &str) -> bool {
     if prog.contains('/') {
         return ok(prog.as_ref());
     }
-    env::var("PATH").unwrap_or_default().split(':').any(|d| ok(&std::path::Path::new(d).join(prog)))
+    path_dirs().iter().any(|d| ok(&std::path::Path::new(d).join(prog)))
 }
