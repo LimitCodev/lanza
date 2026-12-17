@@ -55,3 +55,17 @@ CPU time comes from `/proc/PID/stat` in clock ticks (10 ms): lanza's startup is 
 `tests/paridad.sh` captures the window with each backend after typing `bra` and moving down a row, and counts the
 pixels that differ from cpu's by more than 2/255. shm and xrender: 0 at scales 1, 1.25, 1.5 and 2. Drawing glyphs
 in the wrong color makes it count 653 and fail.
+
+## The app list
+
+`scripts/apps-vs-glib.sh` compares the names lanza lists with the ones GLib's `g_app_info_should_show()` lists, the
+freedesktop reference most toolkits use: 53 and 53, no difference. GLib's display name prefers `X-GNOME-FullName`
+("Mozilla Firefox"); the script compares `Name`, the key the spec says to show.
+
+`desktop-file-validate` on the 80 files in `/usr/share/applications` finds three with errors, and lanza handles each:
+
+| file | error | lanza |
+|---|---|---|
+| `qemu.desktop` | no `Exec` and not `DBusActivatable` | skipped (it is also `NoDisplay`) |
+| `brave-browser.desktop` | `MimeType` inside a `Desktop Action` group | only `[Desktop Entry]` is read |
+| `thunar-bulk-rename.desktop` | an empty keyword in `Keywords[ca]` | empty keywords match nothing |

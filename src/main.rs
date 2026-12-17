@@ -51,6 +51,13 @@ fn run() -> Result<i32, Box<dyn Error>> {
         }
     }
 
+    // LANZA_LISTA=1 prints the list and exits without a window: scripts/apps-vs-glib.sh compares it with GLib's.
+    if std::env::var_os("LANZA_LISTA").is_some() {
+        for it in load(mode) {
+            println!("{}", it.name);
+        }
+        return Ok(0);
+    }
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::buscar(fuente.as_deref(), std::env::var("LANZA_FUENTE").ok().as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
