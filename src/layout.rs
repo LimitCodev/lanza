@@ -7,7 +7,7 @@ pub fn dpi_de_recursos(rm: &str) -> Option<f32> {
     rm.lines().find_map(|l| l.strip_prefix("Xft.dpi:")).and_then(|v| v.trim().parse().ok())
 }
 
-/// The scale: `LANZA_ESCALA` if it is a number, else `Xft.dpi` / 96, else 1; kept within 0.5–4.
+/// The scale: `LANZA_SCALE` if it is a number, else `Xft.dpi` / 96, else 1; kept within 0.5–4.
 pub fn escala(dpi: Option<f32>, env: Option<&str>) -> f32 {
     let ok = |v: f32| (v.is_finite() && v > 0.0).then(|| v.clamp(0.5, 4.0));
     env.and_then(|e| e.trim().parse().ok()).and_then(ok).or_else(|| dpi.and_then(|d| ok(d / 96.0))).unwrap_or(1.0)

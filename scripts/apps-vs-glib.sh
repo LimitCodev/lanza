@@ -6,7 +6,7 @@
 set -eu
 bin=${1:-target/release/lanza}
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
-LANZA_LISTA=1 "$bin" apps | sort -u > "$tmp/lanza"
+LANZA_LIST=1 "$bin" apps | sort -u > "$tmp/lanza"
 python3 -c '
 import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio
 print(*(a.get_name() for a in Gio.AppInfo.get_all() if a.should_show()), sep="\n")' | sort -u > "$tmp/glib"

@@ -6,7 +6,7 @@ set -u
 bin=$(realpath "${1:-target/release/lanza}")
 here=$(dirname "$(realpath "$0")")
 command -v Xvfb > /dev/null || { echo "e2e: skipped, Xvfb is not installed"; exit 0; }
-export LANZA_FUENTE=$here/fonts/DejaVuSansMono.ttf
+export LC_ALL=C LANZA_FONT=$here/fonts/DejaVuSansMono.ttf
 tmp=$(mktemp -d)
 fails=0 xvfb=
 trap 'kill $xvfb 2> /dev/null; rm -rf "$tmp"' EXIT
@@ -67,14 +67,14 @@ run dmenu_sin_coincidencia 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
 run dmenu_shift_enter 'uno\ndos\n' un 0 dmenu -- type:un shift+Return
 for dib in shm xrender; do
     for esc in 1 2; do
-        if out=$(LANZA_ESCALA=$esc bash "$here/paridad.sh" "$bin" $dib $esc 2>&1); then ok "paridad $dib x$esc"
+        if out=$(LANZA_SCALE=$esc bash "$here/paridad.sh" "$bin" $dib $esc 2>&1); then ok "paridad $dib x$esc"
         else fail "paridad $dib x$esc" "$out"; fi
     done
 done
 
 xstart -extension MIT-SHM
-LANZA_DIBUJO=shm run shm_sin_extension 'uno\n' uno 0 dmenu -- Return
-if grep -q 'MIT-SHM; uso cpu' "$tmp/err"; then ok "shm_sin_extension avisa"
+LANZA_BACKEND=shm run shm_sin_extension 'uno\n' uno 0 dmenu -- Return
+if grep -q 'MIT-SHM; using cpu' "$tmp/err"; then ok "shm_sin_extension avisa"
 else fail "shm_sin_extension avisa" "no warning: $(cat "$tmp/err")"; fi
 
 [ $fails = 0 ] && echo "e2e: all passed" || echo "e2e: $fails failed"

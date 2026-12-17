@@ -59,6 +59,8 @@ pub struct State {
     pub toks: Vec<String>,
     /// Rows the window shows; paging and scrolling move by it.
     pub filas: usize,
+    /// The words to show; English until the binary sets the locale's, so frame tests never depend on it.
+    pub msg: &'static crate::msg::Msg,
 }
 
 impl State {
@@ -73,6 +75,7 @@ impl State {
             top: 0,
             toks: Vec::new(),
             filas: ROWS,
+            msg: &crate::msg::EN,
         };
         s.lists[mode as usize] = Some(items);
         s.refilter();

@@ -26,7 +26,7 @@ pub const CANDIDATAS: &[&str] = &[
     "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf",
 ];
 
-/// The font file: `--fuente`, else `LANZA_FUENTE`, else the first of `CANDIDATAS` that exists.
+/// The font file: `--font`, else `LANZA_FONT`, else the first of `CANDIDATAS` that exists.
 pub fn buscar(arg: Option<&str>, env: Option<&str>) -> Result<PathBuf, String> {
     buscar_en(arg, env, CANDIDATAS)
 }
@@ -34,13 +34,13 @@ pub fn buscar(arg: Option<&str>, env: Option<&str>) -> Result<PathBuf, String> {
 pub fn buscar_en(arg: Option<&str>, env: Option<&str>, candidatas: &[&str]) -> Result<PathBuf, String> {
     // A font asked for by name must exist: falling back silently would hide the typo.
     if let Some(p) = arg.or(env) {
-        return if Path::new(p).is_file() { Ok(p.into()) } else { Err(format!("no existe la fuente {p}")) };
+        return if Path::new(p).is_file() {
+            Ok(p.into())
+        } else {
+            Err(format!("{}: {p}", crate::msg::get().font_missing))
+        };
     }
-    candidatas.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| {
-        "no se encontró ninguna fuente monoespaciada (JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono); \
-         indica una con --fuente RUTA o LANZA_FUENTE"
-            .into()
-    })
+    candidatas.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| crate::msg::get().no_font.into())
 }
 
 /// The font file mapped read-only and never unmapped: lanza lives for seconds. Reading it instead cost 2.1 ms of the
@@ -208,6 +208,6 @@ mod tests {
     #[test]
     fn nothing_found_names_the_flag() {
         let e = buscar_en(None, None, &["/no/z.ttf"]).unwrap_err();
-        assert!(e.contains("--fuente"), "{e}");
+        assert!(e.contains("--font"), "{e}");
     }
 }

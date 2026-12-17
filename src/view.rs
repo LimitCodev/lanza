@@ -10,7 +10,8 @@ use crate::{
     theme::*,
 };
 
-const LABELS: [(char, &str); 3] = [('\u{f00a}', "apps"), ('\u{f120}', "comandos"), ('\u{f2d0}', "ventanas")];
+/// The icons of the mode tabs, in the order of `Msg::tabs`.
+const ICONS: [char; 3] = ['\u{f00a}', '\u{f120}', '\u{f2d0}'];
 /// The search icon before the query.
 const LUPA: char = '\u{f002}';
 
@@ -60,7 +61,7 @@ pub fn pintar(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, p: Pa
         (0..l.filas).for_each(|r| row(cv, f, st, l, &g, r));
         scrollbar(cv, st, l, &g);
         if st.mode != Mode::Dmenu {
-            tabs(cv, f, st.mode, l, &g);
+            tabs(cv, f, st, l, &g);
         }
     } else {
         let (x, y, w, h) = rect(l, p);
@@ -102,7 +103,7 @@ fn input(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     };
     let end = count_x - px(l, 16);
     let x = if st.query.is_empty() {
-        f.draw(cv, x, base, l.texto_px, "buscar…", DIM, &[], DIM, end);
+        f.draw(cv, x, base, l.texto_px, st.msg.search, DIM, &[], DIM, end);
         x
     } else {
         // shortcut: a long query shows its start and an ellipsis; scroll it to show the end if that ever matters.
@@ -118,7 +119,7 @@ fn row(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: us
     if st.shown.is_empty() {
         if r == 0 {
             let base = f.baseline(l.texto_px, y, l.fila_h);
-            f.draw(cv, inn + l.pad, base, l.texto_px, "sin resultados", DIM, &[], DIM, right);
+            f.draw(cv, inn + l.pad, base, l.texto_px, st.msg.no_results, DIM, &[], DIM, right);
         }
         return;
     }
@@ -151,13 +152,13 @@ fn scrollbar(cv: &mut impl Pincel, st: &State, l: &Layout, g: &G) {
     cv.round_rect(g.inn + g.inner_w + (l.pad - bw) / 2, y, bw, len, bw as f32 / 2.0, LINE);
 }
 
-fn tabs(cv: &mut impl Pincel, f: &mut Fonts, mode: Mode, l: &Layout, g: &G) {
+fn tabs(cv: &mut impl Pincel, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     let gap = px(l, 6);
     let w = (g.inner_w - 2 * gap) / 3;
-    for (i, (m, (icon, text))) in Mode::TABS.iter().zip(LABELS).enumerate() {
+    for (i, (m, (icon, text))) in Mode::TABS.iter().zip(ICONS.into_iter().zip(st.msg.tabs)).enumerate() {
         let label = &label(f, icon, text);
         let x = g.inn + i as i32 * (w + gap);
-        let on = *m == mode;
+        let on = *m == st.mode;
         cv.round_rect(x, g.tabs_y, w, l.tabs_h, l.radio, if on { ACTIVE } else { PANEL });
         let base = f.baseline(l.chico_px, g.tabs_y, l.tabs_h);
         let tx = x + (w - f.width(l.chico_px, label)) / 2;
@@ -202,10 +203,10 @@ mod tests {
 
     #[test]
     fn icons_only_when_the_font_has_them() {
-        let Some(f) = font("DejaVuSansMono.ttf") else { return eprintln!("sin DejaVu Sans Mono: test saltado") };
-        assert_eq!(label(&f, '\u{f120}', "comandos"), "comandos");
+        let Some(f) = font("DejaVuSansMono.ttf") else { return eprintln!("no DejaVu Sans Mono: test skipped") };
+        assert_eq!(label(&f, '\u{f120}', "commands"), "commands");
         if let Some(n) = font("JetBrainsMonoNerdFont-Regular.ttf") {
-            assert_eq!(label(&n, '\u{f120}', "comandos"), "\u{f120}  comandos");
+            assert_eq!(label(&n, '\u{f120}', "commands"), "\u{f120}  commands");
         }
     }
 }

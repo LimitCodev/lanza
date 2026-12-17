@@ -149,8 +149,7 @@ fn dirs() -> Vec<PathBuf> {
 
 /// Every app to show, sorted by name.
 pub fn scan() -> Vec<Item> {
-    let loc = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()));
-    let locs = locales(&loc.unwrap_or_default());
+    let locs = locales(&crate::msg::locale());
     let desktops: Vec<String> =
         env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
     let (mut seen, mut out) = (HashSet::new(), Vec::new());

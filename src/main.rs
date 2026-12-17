@@ -4,7 +4,7 @@
 use lanza::{
     cmds, desktop, draw, exec, font, history,
     item::{Action, Item},
-    keys, layout, state, theme, view, wm, xwin,
+    keys, layout, msg, state, theme, view, wm, xwin,
 };
 use state::{Mode, Out, State};
 use std::{
@@ -15,16 +15,6 @@ use std::{
     thread,
 };
 use x11rb::{connection::Connection, protocol::Event};
-
-const HELP: &str = "lanza: lanzador de apps para X11
-
-uso: lanza [apps|comandos|ventanas] [--fuente RUTA]
-     lanza dmenu [-p texto] < lineas    imprime la linea elegida
-
-teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
-        Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
-
-entorno: LANZA_FUENTE=ruta · LANZA_ESCALA=1.5 (si no, Xft.dpi/96)";
 
 fn main() {
     match run() {
@@ -37,18 +27,19 @@ fn main() {
 }
 
 fn run() -> Result<i32, Box<dyn Error>> {
+    let m = msg::get();
     let (mut mode, mut prompt, mut fuente) = (Mode::Apps, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "apps" | "drun" => mode = Mode::Apps,
-            "comandos" | "run" => mode = Mode::Cmds,
-            "ventanas" | "window" => mode = Mode::Wins,
+            "commands" | "comandos" | "run" => mode = Mode::Cmds,
+            "windows" | "ventanas" | "window" => mode = Mode::Wins,
             "dmenu" | "-dmenu" => mode = Mode::Dmenu,
             "-p" => prompt = args.next(),
-            "--fuente" => fuente = Some(args.next().ok_or("--fuente necesita una ruta")?),
+            "--font" | "--fuente" => fuente = Some(args.next().ok_or(m.font_needs_path)?),
             "-h" | "--help" => {
-                println!("{HELP}");
+                println!("{}", m.help);
                 return Ok(0);
             }
             "-V" | "--version" => {
@@ -57,36 +48,37 @@ fn run() -> Result<i32, Box<dyn Error>> {
             }
             // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
             _ if mode == Mode::Dmenu => {}
-            _ => return Err(format!("argumento desconocido: {a} (ver lanza --help)").into()),
+            _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help).into()),
         }
     }
 
-    // LANZA_LISTA=1 prints the list and exits without a window: scripts/apps-vs-glib.sh compares it with GLib's.
-    if std::env::var_os("LANZA_LISTA").is_some() {
+    // LANZA_LIST=1 prints the list and exits without a window: scripts/apps-vs-glib.sh compares it with GLib's.
+    if std::env::var_os("LANZA_LIST").is_some() {
         for it in load(mode) {
             println!("{}", it.name);
         }
         return Ok(0);
     }
     // The font is found before the window opens, so a missing one never flashes an empty window.
-    let font = font::buscar(fuente.as_deref(), std::env::var("LANZA_FUENTE").ok().as_deref())?;
+    let font = font::buscar(fuente.as_deref(), std::env::var("LANZA_FONT").ok().as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
     let pant = xwin::connect()?;
     let (_, _, mw, mh) = pant.monitor;
     let dpi = layout::dpi_de_recursos(&pant.recursos);
-    let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_ESCALA").ok().as_deref()), mw, mh);
+    let l = layout::Layout::new(layout::escala(dpi, std::env::var("LANZA_SCALE").ok().as_deref()), mw, mh);
     let x = xwin::create(pant, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     let items = if mode == Mode::Wins {
         wm::list(&x.conn, x.root)?
     } else {
         fonts.warm(&[l.texto_px, l.chico_px], || loader.is_finished());
-        loader.join().map_err(|_| "el hilo que lee la lista falló")?
+        loader.join().map_err(|_| m.loader_failed)?
     };
     let mut st = State::new(mode, items, prompt);
+    st.msg = m;
     st.filas = l.filas;
-    let mut dibujo = draw::elegir(std::env::var("LANZA_DIBUJO").ok().as_deref(), &x, &l);
+    let mut dibujo = draw::elegir(std::env::var("LANZA_BACKEND").ok().as_deref(), &x, &l);
 
     loop {
         let out = match x.conn.wait_for_event()? {
@@ -178,7 +170,7 @@ fn raw(mode: Mode, text: &str) -> Result<(), Box<dyn Error>> {
 
 /// Starts the program in its own process group with no stdio, so it outlives lanza and never writes into it.
 fn spawn(argv: &[String], dir: Option<&str>) -> Result<(), Box<dyn Error>> {
-    let (prog, rest) = argv.split_first().ok_or("Exec vacío")?;
+    let (prog, rest) = argv.split_first().ok_or(msg::get().empty_exec)?;
     let mut c = Command::new(prog);
     c.args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
     if let Some(d) = dir {

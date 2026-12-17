@@ -68,6 +68,7 @@ pub mod xrender;
 
 use crate::{
     font::Fonts,
+    msg::get as msg,
     xwin::{Res, Xwin},
 };
 use std::{sync::LazyLock, time::Duration};
@@ -78,25 +79,25 @@ pub trait Backend<'a> {
     fn cuadro(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, todo: bool) -> Res<()>;
 }
 
-/// The backend `LANZA_DIBUJO` names; `cpu` when unset or when the one named cannot run here.
+/// The backend `LANZA_BACKEND` names; `cpu` when unset or when the one named cannot run here.
 pub fn elegir<'a>(nombre: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
     match nombre {
         None | Some("cpu") => {}
         Some("shm") => match shm::Shm::new(x, l) {
             Some(s) => return Box::new(s),
-            None => eprintln!("lanza: el servidor X no da MIT-SHM; uso cpu"),
+            None => eprintln!("lanza: {}; {}", msg().no_shm, msg().using_cpu),
         },
         Some("xrender") => match xrender::Render::new(x, l) {
             Ok(r) => return Box::new(r),
-            Err(e) => eprintln!("lanza: XRender no disponible ({e}); uso cpu"),
+            Err(e) => eprintln!("lanza: {} ({e}); {}", msg().no_xrender, msg().using_cpu),
         },
-        Some(otro) => eprintln!("lanza: LANZA_DIBUJO={otro} no existe; uso cpu"),
+        Some(otro) => eprintln!("lanza: {}: LANZA_BACKEND={otro}; {}", msg().no_backend, msg().using_cpu),
     }
     Box::new(cpu::Cpu::new(l))
 }
 
-/// `LANZA_TRAZA=1` prints `T <paint µs> <send µs>` to stderr for each frame, for `bench/`.
-static TRAZA: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANZA_TRAZA").is_some_and(|v| v == "1"));
+/// `LANZA_TRACE=1` prints `T <paint µs> <send µs>` to stderr for each frame, for `bench/`.
+static TRAZA: LazyLock<bool> = LazyLock::new(|| std::env::var_os("LANZA_TRACE").is_some_and(|v| v == "1"));
 
 pub fn traza(pintado: Duration, enviado: Duration) {
     if *TRAZA {

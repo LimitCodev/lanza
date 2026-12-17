@@ -133,7 +133,7 @@ fn grab(c: &RustConnection, root: Window) -> Res<()> {
         }
         thread::sleep(Duration::from_millis(1));
     }
-    Err("no se pudo tomar el teclado (otro programa lo tiene)".into())
+    Err(crate::msg::get().no_keyboard.into())
 }
 
 impl Xwin {

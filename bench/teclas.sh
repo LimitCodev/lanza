@@ -16,7 +16,7 @@ media() { awk '{s+=$1; n++} END {printf "%.1f", n ? s/n : 0}' "$1"; }
 muestrear() { S=; [ -z "$gpu" ] && return; while :; do cat "$gpu"; sleep 0.02; done > "$1" & S=$!; }
 parar() { [ -n "$S" ] && kill "$S"; wait "$S" 2> /dev/null || true; }
 # timeout: if Escape is ever missed, lanza still lets go of the keyboard within 15 s.
-run() { LANZA_ESCALA=$esc LANZA_DIBUJO=$dib LANZA_TRAZA=1 timeout 15 "$@" 2> "$tmp/traza" & }
+run() { LANZA_SCALE=$esc LANZA_BACKEND=$dib LANZA_TRACE=1 timeout 15 "$@" 2> "$tmp/traza" & }
 
 for _ in $(seq "$n"); do
     muestrear "$tmp/reposo"; sleep 0.3; parar

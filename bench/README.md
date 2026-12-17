@@ -11,6 +11,6 @@ grab.
 | `medir.c` | what `arranque.sh` runs: one launcher, one line of numbers | libX11, libXdamage |
 | `../tests/paridad.sh <bin> <backend> [escala]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
 
-`LANZA_TRAZA=1` makes lanza print `T <paint µs> <send µs>` to stderr per frame; `teclas.sh` reads it.
+`LANZA_TRACE=1` makes lanza print `T <paint µs> <send µs>` to stderr per frame; `teclas.sh` reads it.
 
 Every number is a median of the runs. Results and method: [docs/medidas.md](../docs/medidas.md).
