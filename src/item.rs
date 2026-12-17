@@ -5,8 +5,8 @@ use crate::fold::fold;
 pub enum Action {
     /// A `.desktop` app: its raw `Exec`, run through `exec::argv` only when picked.
     App { exec: String, terminal: bool, dir: Option<String>, file: String },
-    /// A program found in `PATH`; the item's name is the program.
-    Cmd,
+    /// A program found in `PATH`, run by name; `dir` is the index in `cmds::path_dirs()` where the scan found it.
+    Cmd { dir: usize },
     /// An X window, raised through the window manager.
     Win(u32),
     /// A dmenu line: picking prints it.

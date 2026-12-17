@@ -30,6 +30,10 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
     let (mut mode, mut prompt, mut font_arg) = (Mode::Apps, None, None);
     let mut args = std::env::args().skip(1);
+    // Before anything that needs a display or a font: query runs without either.
+    if matches!(std::env::args().nth(1).as_deref(), Some("query" | "q")) {
+        return Ok(lanza::query::run(&args.skip(1).collect::<Vec<_>>())?);
+    }
     while let Some(a) = args.next() {
         match a.as_str() {
             "apps" | "drun" => mode = Mode::Apps,
@@ -130,7 +134,7 @@ fn load(mode: Mode) -> Vec<Item> {
         Mode::Apps => desktop::scan(),
         Mode::Cmds => cmds::scan()
             .into_iter()
-            .map(|c| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd))
+            .map(|(c, dir)| Item::new(c.clone(), String::new(), "", format!("cmd:{c}"), Action::Cmd { dir }))
             .collect(),
         Mode::Dmenu => io::stdin()
             .lock()
@@ -153,7 +157,7 @@ fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
     let (argv, in_term, dir) = match &it.action {
         Action::Win(w) => return wm::activate(&x.conn, x.root, *w),
         Action::Line => return Ok(writeln!(io::stdout(), "{}", it.name)?),
-        Action::Cmd => (vec![it.name.clone()], term, None),
+        Action::Cmd { .. } => (vec![it.name.clone()], term, None),
         Action::App { exec, terminal, dir, file } => {
             (exec::argv(exec, &it.name, file), *terminal || term, dir.as_deref())
         }

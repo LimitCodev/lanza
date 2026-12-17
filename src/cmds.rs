@@ -8,7 +8,7 @@
 
 use std::{collections::HashSet, env, fmt::Write, fs, os::unix::fs::PermissionsExt, path::Path};
 
-const MAGIC: &str = "lanza-cmds 1";
+const MAGIC: &str = "lanza-cmds 2";
 const SEP: char = '\x1f';
 
 /// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
@@ -18,22 +18,28 @@ pub fn path_dirs() -> Vec<String> {
     path.split(':').filter(|d| !d.is_empty() && seen.insert(*d)).map(str::to_owned).collect()
 }
 
-/// An executable file, following links: /usr/bin is full of them.
+/// A file this user can run, following links (/usr/bin is full of them), as `command -v` decides. Executable by
+/// everyone settles it in one stat; otherwise the kernel answers for this user and its groups (`cupsd` is 0700 root,
+/// `dumpcap` 0750 root:wireshark: there, but not runnable).
 fn runnable(p: &Path) -> bool {
-    fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    fs::metadata(p).is_ok_and(|m| {
+        let mode = m.permissions().mode();
+        m.is_file()
+            && (mode & 0o001 != 0 || mode & 0o110 != 0 && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
+    })
 }
 
-/// What a scan saw: names that run, and the paths of the entries that did not, to test again later.
+/// What a scan saw, as (index in `PATH`, name): entries that run, and entries that did not, to test again later.
 #[derive(Default, Debug, PartialEq)]
 struct Found {
-    names: Vec<String>,
-    rejected: Vec<String>,
+    names: Vec<(usize, String)>,
+    rejected: Vec<(usize, String)>,
 }
 
 fn scan_dirs(dirs: &[String]) -> Found {
     let mut f = Found::default();
     let mut seen = HashSet::new();
-    for dir in dirs {
+    for (i, dir) in dirs.iter().enumerate() {
         let Ok(rd) = fs::read_dir(dir) else { continue };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -43,9 +49,9 @@ fn scan_dirs(dirs: &[String]) -> Found {
             // Directories never turn into programs without a rename, which the stamp sees.
             if runnable(&e.path()) {
                 seen.insert(name.clone());
-                f.names.push(name);
+                f.names.push((i, name));
             } else if !e.file_type().is_ok_and(|t| t.is_dir()) {
-                f.rejected.push(format!("{dir}/{name}"));
+                f.rejected.push((i, name));
             }
         }
     }
@@ -53,64 +59,74 @@ fn scan_dirs(dirs: &[String]) -> Found {
 }
 
 fn render(dirs: &[String], f: &Found) -> Option<String> {
-    let all = dirs.iter().chain(&f.names).chain(&f.rejected);
-    if all.clone().any(|s| s.contains([SEP, '\n', '\r'])) {
+    let names = f.names.iter().chain(&f.rejected).map(|(_, n)| n);
+    if dirs.iter().chain(names).any(|s| s.contains([SEP, '\n', '\r'])) {
         return None;
     }
     let mut t = format!("{MAGIC}\n{}\n", dirs.join(":"));
     for d in dirs {
         let _ = writeln!(t, "D{SEP}{d}{SEP}{}", crate::cache::stamp(Path::new(d)));
     }
-    for n in &f.names {
-        let _ = writeln!(t, "X{SEP}{n}");
+    for (i, n) in &f.names {
+        let _ = writeln!(t, "X{SEP}{i}{SEP}{n}");
     }
-    for r in &f.rejected {
-        let _ = writeln!(t, "N{SEP}{r}");
+    for (i, n) in &f.rejected {
+        let _ = writeln!(t, "N{SEP}{i}{SEP}{n}");
     }
     Some(t + "E\n")
 }
 
-/// The names in a cache for `dirs`, with the rejected entries that pass now added; `None` when any stamp moved.
-fn parse(
-    text: &str,
-    dirs: &[String],
-    stamp: impl Fn(&str) -> String,
-    ok: impl Fn(&str) -> bool,
-) -> Option<Vec<String>> {
+/// The programs in a cache for `dirs`, with the rejected entries that pass now added; `None` when any stamp moved.
+fn parse(text: &str, dirs: &[String], stamp: impl Fn(&str) -> String, ok: impl Fn(&str) -> bool) -> Option<Found> {
     let mut lines = text.lines();
     if lines.next()? != MAGIC || lines.next()? != dirs.join(":") {
         return None;
     }
-    let mut names = Vec::new();
+    let mut f = Found::default();
     for line in lines {
-        match line.split(SEP).collect::<Vec<_>>()[..] {
-            ["E"] => return Some(names),
-            ["D", d, s] if stamp(d) == s => {}
-            ["X", n] => names.push(n.to_owned()),
-            ["N", p] if ok(p) => names.extend(p.rsplit_once('/').map(|(_, n)| n.to_owned())),
-            ["N", _] => {}
+        let mut x = line.split(SEP);
+        let entry = |i: &str, n: &str| Some((i.parse::<usize>().ok().filter(|&i| i < dirs.len())?, n.to_owned()));
+        match (x.next(), x.next(), x.next(), x.next()) {
+            (Some("E"), None, ..) => return Some(f),
+            (Some("D"), Some(d), Some(s), None) if stamp(d) == s => {}
+            (Some("X"), Some(i), Some(n), None) => f.names.push(entry(i, n)?),
+            (Some("N"), Some(i), Some(n), None) => {
+                let e = entry(i, n)?;
+                if ok(&format!("{}/{n}", dirs[e.0])) {
+                    f.names.push(e);
+                }
+            }
             _ => return None,
         }
     }
     None
 }
 
-/// Every program name in `PATH`, once each, sorted.
-pub fn scan() -> Vec<String> {
+/// Every program in `PATH` as (name, index in `path_dirs()`), once each and from the first directory that has it,
+/// sorted by name. The index, not the path: the launcher never needs the path, and 3300 of them cost 0.1 ms.
+pub fn scan() -> Vec<(String, usize)> {
     let dirs = path_dirs();
     let cached = crate::cache::path("cmds")
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|t| parse(&t, &dirs, |d| crate::cache::stamp(Path::new(d)), |p| runnable(Path::new(p))));
-    let mut v = cached.unwrap_or_else(|| {
+    let mut f = cached.unwrap_or_else(|| {
         let f = scan_dirs(&dirs);
         if let Some(t) = render(&dirs, &f) {
             crate::cache::save("cmds", t.as_bytes());
         }
-        f.names
+        f
     });
-    v.sort_unstable();
-    v.dedup();
-    v
+    // A rejected entry that runs now may sit in an earlier directory than a program of the same name: PATH order wins.
+    f.names.sort_unstable_by(|a, b| (&a.1, a.0).cmp(&(&b.1, b.0)));
+    f.names.dedup_by(|a, b| a.1 == b.1);
+    f.names.into_iter().map(|(i, n)| (n, i)).collect()
+}
+
+/// Where `name`, found by `scan` in `dirs[dir]` (`dirs` from `path_dirs`), runs from now: there when it still runs,
+/// else wherever `PATH` finds it, since a cache cannot see a mode change in place.
+pub fn verify(name: &str, dirs: &[String], dir: usize) -> Option<String> {
+    let p = format!("{}/{name}", dirs.get(dir)?);
+    if runnable(Path::new(&p)) { Some(p) } else { which(name) }
 }
 
 /// Where `prog` runs from: itself when it holds a `/`, else the first `PATH` directory that has it; the `TryExec`
@@ -133,11 +149,17 @@ mod tests {
     #[test]
     fn cache_holds_until_a_directory_moves_and_retests_rejects() {
         let dirs = vec!["/a".to_owned(), "/b".to_owned()];
-        let f = Found { names: vec!["ls".into(), "vim".into()], rejected: vec!["/b/script".into()] };
+        let f = Found { names: vec![(0, "ls".into()), (1, "vim".into())], rejected: vec![(1, "script".into())] };
         let t = render(&dirs, &f).unwrap();
         let st = |d: &str| crate::cache::stamp(Path::new(d));
-        assert_eq!(parse(&t, &dirs, st, |_| false).unwrap(), ["ls", "vim"]);
-        assert_eq!(parse(&t, &dirs, st, |p| p == "/b/script").unwrap(), ["ls", "vim", "script"], "chmod +x shows");
+        let names = |f: Found| f.names.into_iter().map(|(i, n)| format!("{i}:{n}")).collect::<Vec<_>>();
+        assert_eq!(names(parse(&t, &dirs, st, |_| false).unwrap()), ["0:ls", "1:vim"]);
+        assert_eq!(
+            names(parse(&t, &dirs, st, |p| p == "/b/script").unwrap()),
+            ["0:ls", "1:vim", "1:script"],
+            "chmod +x"
+        );
+        assert!(parse(&t.replace("X\x1f1\x1f", "X\x1f9\x1f"), &dirs, st, |_| false).is_none(), "index out of PATH");
         assert!(parse(&t, &dirs, |_| "1.2.3.4".into(), |_| false).is_none(), "a directory changed");
         assert!(parse(&t, &dirs[..1], st, |_| false).is_none(), "PATH changed");
         assert!(parse(&t[..t.len() - 2], &dirs, st, |_| false).is_none(), "cut short");
@@ -158,8 +180,12 @@ mod tests {
         mk(&a.join("data"), 0o644);
         let dirs = [a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned()];
         let f = scan_dirs(&dirs);
-        assert_eq!(f.names, ["run"]);
-        assert_eq!(f.rejected, [format!("{}/data", dirs[0])]);
+        assert_eq!(f.names, [(0, "run".to_owned())]);
+        assert_eq!(f.rejected, [(0, "data".to_owned())]);
+        // Group x but not owner x: the owner cannot run it, though "some x bit" would say so.
+        mk(&a.join("grp"), 0o610);
+        mk(&a.join("own"), 0o700);
+        assert!(!runnable(&a.join("grp")) && runnable(&a.join("own")));
         fs::remove_dir_all(&base).unwrap();
     }
 }
