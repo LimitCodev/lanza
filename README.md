@@ -3,7 +3,10 @@
 <p align="center"><img src="assets/logo.svg" width="96" alt="lanza logo: a spear"></p>
 
 An application launcher for X11 that is on screen in under 3 ms and answers "is this installed?" for scripts and
-agents in about 2 ms. No GPU, no toolkit, no fontconfig; three dependencies. *Lanza* is Spanish for "launch".
+agents in about 2 ms. No GPU, no toolkit, no fontconfig; three dependencies. *Lanza* is Spanish for both "launch" and "spear".
+
+**Status:** open source under the MIT license. This is the first release, 0.1.0: it works and is tested, and it is
+still being improved. What comes next is in [docs/roadmap.md](docs/roadmap.md); issues and pull requests are welcome.
 
 ```sh
 lanza                 # apps (.desktop files)
