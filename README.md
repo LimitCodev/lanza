@@ -1,5 +1,7 @@
 # lanza
 
+<p align="center"><img src="assets/logo.svg" width="96" alt="lanza logo: a spear"></p>
+
 An application launcher for X11 that is on screen in under 3 ms and answers "is this installed?" for scripts and
 agents in about 2 ms. No GPU, no toolkit, no fontconfig; three dependencies. *Lanza* is Spanish for "launch".
 
