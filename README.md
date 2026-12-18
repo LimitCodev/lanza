@@ -5,8 +5,6 @@
 An application launcher for X11 that is on screen in under 3 ms and answers "is this installed?" for scripts and
 agents in about 2 ms. No GPU, no toolkit, no fontconfig; three dependencies. *Lanza* is Spanish for "launch".
 
-[Español](README.es.md)
-
 ```sh
 lanza                 # apps (.desktop files)
 lanza commands        # programs on PATH
