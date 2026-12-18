@@ -16,7 +16,7 @@ lanza query firefox   # no window: is it installed, where, which package and ver
 ## Why lanza
 
 Measured on a Ryzen 7 5825U laptop under i3 and picom; the method and every other number are in
-[docs/measurements.md](docs/measurements.md).
+[docs/measurements.md](docs/measurements.md). What is left: [docs/roadmap.md](docs/roadmap.md).
 
 | | lanza | rofi 2.1 | alacritty + bash |
 |---|---|---|---|

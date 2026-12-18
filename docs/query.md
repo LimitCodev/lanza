@@ -153,6 +153,18 @@ Round 3, with those comment lines, lanza only, the eight questions: all correct,
 (26.5 s without lanza). Its third command still reran queries with `-a`, because `# 22 more` did not say the hidden
 lines were all partial matches; after exact lines it now says `partial matches not shown`.
 
+Round 4, with that line, lanza only, the eight questions: all correct, **3 commands** (`--help`, one loop over the
+eight questions, one loop to rule out VS Code under other names), 50 200 tokens, **15.1 s**.
+
+| round | with lanza: commands, s | without: commands, s | all correct |
+|---|---|---|---|
+| 1 (6 questions) | 4, 25.1 | 1, 20.5 | both |
+| 2 (8 questions) | 4, 19.4 | 1, 26.5 | both |
+| 3 | 4, 17.5 | | yes |
+| 4 | **3, 15.1** | | yes |
+
+What the agents still asked for is in [roadmap.md](roadmap.md).
+
 Not answered yet: what a script wrapper finally runs (`~/.local/bin/docker` runs podman; lanza shows it as an
 unpackaged `cmd`).
 

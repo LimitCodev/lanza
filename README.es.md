@@ -16,7 +16,7 @@ lanza query firefox   # sin ventana: si está instalado, dónde, paquete y versi
 ## Por qué lanza
 
 Medido en una laptop Ryzen 7 5825U con i3 y picom; el método y el resto de números están en
-[docs/measurements.md](docs/measurements.md) (en inglés).
+[docs/measurements.md](docs/measurements.md) (en inglés). Lo pendiente: [docs/roadmap.md](docs/roadmap.md).
 
 | | lanza | rofi 2.1 | alacritty + bash |
 |---|---|---|---|
