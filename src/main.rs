@@ -12,7 +12,6 @@ use std::{
     io::{self, BufRead, Write},
     os::unix::process::CommandExt,
     process::{Command, Stdio},
-    thread,
 };
 use x11rb::{connection::Connection, protocol::Event};
 
@@ -65,22 +64,17 @@ fn run() -> Result<i32, Box<dyn Error>> {
     }
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
-    // The list is read on a second thread while the window opens; it ends before the first frame.
-    let loader = thread::spawn(move || load(mode));
     let backend_name = env("LANZA_BACKEND");
     let disp = xwin::connect(matches!(backend_name.as_deref(), None | Some("xrender")))?;
     let (_, _, mw, mh) = disp.monitor;
     let dpi = layout::dpi_from_resources(&disp.resources);
     let l = layout::Layout::new(layout::scale(dpi, env("LANZA_SCALE").as_deref()), mw, mh);
+    // Sent and flushed: the server maps the window while lanza reads the font and the list. A second thread for the
+    // list bought nothing once both were cached, and cost 0.2 MB.
     let mut x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     fonts.load_cache();
-    let items = if mode == Mode::Wins {
-        wm::list(&x.conn, x.root)?
-    } else {
-        fonts.warm(&[l.text_px, l.small_px], || loader.is_finished());
-        loader.join().map_err(|_| m.loader_failed)?
-    };
+    let items = if mode == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(mode) };
     let mut st = State::new(mode, items, prompt);
     st.msg = m;
     st.rows = l.rows;

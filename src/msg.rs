@@ -14,7 +14,6 @@ pub struct Msg {
     pub font_needs_path: &'static str,
     pub font_missing: &'static str,
     pub no_font: &'static str,
-    pub loader_failed: &'static str,
     pub empty_exec: &'static str,
     pub no_keyboard: &'static str,
     pub no_xrender: &'static str,
@@ -43,7 +42,6 @@ environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
     font_missing: "font not found",
     no_font: "no monospace font found (JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono); \
               give one with --font PATH or LANZA_FONT",
-    loader_failed: "the thread reading the list failed",
     empty_exec: "empty Exec",
     no_keyboard: "could not grab the keyboard (another program holds it)",
     no_xrender: "XRender unavailable",
@@ -72,7 +70,6 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     font_missing: "no existe la fuente",
     no_font: "no se encontró ninguna fuente monoespaciada (JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, \
               Liberation Mono); indica una con --font RUTA o LANZA_FONT",
-    loader_failed: "el hilo que lee la lista falló",
     empty_exec: "Exec vacío",
     no_keyboard: "no se pudo tomar el teclado (otro programa lo tiene)",
     no_xrender: "XRender no disponible",
