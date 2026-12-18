@@ -142,7 +142,8 @@ const HELP: &str = "\
 usage: lanza query [-a] [--json] [--] [words...]
 Installed apps (.desktop files) and PATH programs matching every word (any case, any part of the name, generic name
 or keywords, translated or not), exact names first. Paths are checked live. No display needed.
-output: a header, then one tab-separated line per match, at most 20, then '# N more: ...' if cut:
+output: a header, then one tab-separated line per match, at most 20, then '# N more: ...' if cut. Comment lines
+('# ...') say when nothing matched or nothing has the exact name. Fields:
   exact(1|0) kind name path package version id    '-' marks an empty field
   kind: app | cmd | shadowed (runs, but an earlier PATH entry of that name is what runs) | noexec (there, not
   runnable by this user)
@@ -224,7 +225,15 @@ pub fn run(args: &[String]) -> io::Result<i32> {
     let owners = pkg::owners(&hits.iter().filter_map(|h| h.path.as_deref()).collect::<Vec<_>>());
     let mut owners = owners.iter();
     let mut out = BufWriter::new(io::stdout().lock());
-    if !json && !hits.is_empty() {
+    // Said, not left to inference: an empty output, or a list of partial matches, reads as "not installed" only to
+    // a reader that knows the rules.
+    let asked = words.join(" ");
+    if !json && hits.is_empty() {
+        writeln!(out, "# no match: {asked}")?;
+    } else if !json {
+        if !hits.iter().any(|h| h.exact) {
+            writeln!(out, "# nothing is named {asked:?}; partial matches:")?;
+        }
         writeln!(out, "exact\tkind\tname\tpath\tpackage\tversion\tid")?;
     }
     for h in &hits {
@@ -233,7 +242,7 @@ pub fn run(args: &[String]) -> io::Result<i32> {
     }
     let more = rest.count() + dropped;
     if more > 0 && !json {
-        writeln!(out, "# {more} more: lanza query -a {}", words.join(" "))?;
+        writeln!(out, "# {more} more: lanza query -a {asked}")?;
     }
     out.flush()?;
     Ok(i32::from(hits.iter().all(|h| h.kind == "noexec")))
