@@ -5,7 +5,8 @@
 //! the stack's guard page, maps a signal stack and installs overflow handlers, ignores SIGPIPE and polls fds 0-2).
 //! lanza keeps only what it needs from that: fds 0-2 open, in `stdio_open`. SIGPIPE stays the default, so
 //! `lanza query | head -1` ends quietly like any Unix tool, instead of printing "Broken pipe" and exiting 2.
-#![no_main]
+// Tests keep std's entry: the harness needs its own `main`.
+#![cfg_attr(not(test), no_main)]
 
 use lanza::{
     cmds, desktop, draw, exec, font, history,
@@ -25,6 +26,7 @@ use x11rb::{connection::Connection, protocol::Event};
 // SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
+#[cfg(not(test))]
 extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
     stdio_open();
     match run() {
