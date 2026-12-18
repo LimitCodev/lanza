@@ -17,6 +17,9 @@ check says_no_match "$("$bin" query zzqq-no-such-thing)" "# no match: zzqq-no-su
 # A reader that stops early ends lanza by SIGPIPE, quietly, as with any Unix tool.
 err=$("$bin" query -a "" 2>&1 > >(head -c1 > /dev/null)); check sigpipe_quiet "$err" ""
 "$bin" query -a "" | head -1 > /dev/null; check sigpipe_status "${PIPESTATUS[0]}" 141
+# The same when the parent ignores SIGPIPE, as GitHub's runner does: lanza inherits that, having skipped std's entry.
+err=$(trap '' PIPE; "$bin" query -a "" 2>&1 > >(head -c1 > /dev/null)); check sigpipe_ignored_quiet "$err" ""
+st=$(trap '' PIPE; "$bin" query -a "" | head -1 > /dev/null; echo "${PIPESTATUS[0]}"); check sigpipe_ignored_status "$st" 141
 # A package name finds its programs (findutils has find on Arch and Debian), at most 20 lines.
 check by_package "$("$bin" query findutils | cut -f1,3 | grep -cx '1	find')" 1
 check package_cap "$("$bin" query coreutils | grep -vc '^#')" 21

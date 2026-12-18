@@ -4,7 +4,8 @@
 //! `no_main`: std's own entry point costs 60 µs of a 430 µs process (19 syscalls: it reads `/proc/self/maps` to find
 //! the stack's guard page, maps a signal stack and installs overflow handlers, ignores SIGPIPE and polls fds 0-2).
 //! lanza keeps only what it needs from that: fds 0-2 open, in `stdio_open`. SIGPIPE stays the default, so
-//! `lanza query | head -1` ends quietly like any Unix tool, instead of printing "Broken pipe" and exiting 2.
+//! `lanza query | head -1` ends quietly like any Unix tool, instead of printing "Broken pipe" and exiting 2; when the
+//! parent left it ignored, a broken pipe exits 141 quietly all the same.
 // Tests keep std's entry: the harness needs its own `main`, and the C one, with all it calls, is left out.
 #![cfg_attr(not(test), no_main)]
 #![cfg_attr(test, allow(dead_code))]
@@ -32,6 +33,10 @@ extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
     stdio_open();
     match run() {
         Ok(code) => std::process::exit(code),
+        // A parent that ignores SIGPIPE (GitHub's runner does) passes that on: end as the signal would have.
+        Err(e) if e.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe) => {
+            std::process::exit(141)
+        }
         Err(e) => {
             eprintln!("lanza: {e}");
             std::process::exit(2)
