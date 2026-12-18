@@ -143,6 +143,17 @@ pub fn which(prog: &str) -> Option<String> {
     path_dirs().into_iter().map(|d| format!("{d}/{prog}")).find(|p| runnable(Path::new(p)))
 }
 
+/// Every file named `name` in `dirs`, in order, and whether this user can run it: the first that runs is what
+/// `name` starts; a later one that runs is shadowed; one that does not is there but not for this user.
+pub fn copies(name: &str, dirs: &[String]) -> Vec<(String, bool)> {
+    let paths = dirs.iter().map(|d| format!("{d}/{name}"));
+    paths
+        .filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file()))
+        .map(|p| (runnable(Path::new(&p)), p))
+        .map(|(r, p)| (p, r))
+        .collect()
+}
+
 pub fn exists(prog: &str) -> bool {
     which(prog).is_some()
 }
@@ -150,6 +161,28 @@ pub fn exists(prog: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_in_path_order_with_runnable() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let d = std::env::temp_dir().join(format!("lanza-copies-{}", std::process::id()));
+        let dirs: Vec<String> = ["a", "b", "c"].map(|x| d.join(x).to_string_lossy().into_owned()).into();
+        for (dir, mode) in dirs.iter().zip([0o600, 0o755, 0o755]) {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(format!("{dir}/p"), "").unwrap();
+            fs::set_permissions(format!("{dir}/p"), fs::Permissions::from_mode(mode)).unwrap();
+        }
+        fs::create_dir(format!("{}/q", dirs[0])).unwrap();
+        let got = |n| {
+            copies(n, &dirs)
+                .into_iter()
+                .map(|(p, r)| (p.replace(&dirs[0][..dirs[0].len() - 1], ""), r))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(got("p"), [("a/p".into(), false), ("b/p".into(), true), ("c/p".into(), true)]);
+        assert_eq!(got("q"), [], "a directory is not a program");
+        fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn cache_holds_until_a_directory_moves_and_retests_rejects() {

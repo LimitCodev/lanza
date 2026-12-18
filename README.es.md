@@ -41,10 +41,13 @@ exact	kind	name	path	package	version	id
 Una sola llamada responde lo que `which`, el gestor de paquetes y `ls /usr/share/applications` responden entre los
 tres: apps gráficas por su nombre visible, genérico o palabras clave; programas del `PATH`; solo lo que este usuario
 puede ejecutar; cada ruta comprobada en el momento, con el paquete y la versión que la instalaron (pacman o dpkg).
-Tarda 2 ms. Los nombres exactos salen primero. La salida va separada por tabuladores y con un tope de 20 líneas: lo
-mínimo que un agente necesita leer. `--json` da todos los campos y `-a` todas las coincidencias. No necesita pantalla,
-así que funciona por ssh y en sandboxes. Sale con 0 si encontró algo y con 1 si no. Antes de concluir que algo está
-instalado, mira la columna `exact`: `lanza query cupsd` también devuelve `cupsdisable`. Campos y recetas: [docs/query.md](docs/query.md).
+Tarda 2 ms. También busca por nombre de paquete (`ripgrep` encuentra `rg`). Avisa cuando un programa queda tapado por
+otro anterior en el `PATH` (`shadowed`) o está pero este usuario no puede ejecutarlo (`noexec`). Si algo tiene el
+nombre exacto, solo imprime esas líneas; si no, la salida va separada por tabuladores y con un tope de 20 líneas: lo
+mínimo que un agente necesita leer. `--json` da todos los campos y `-a` todas las coincidencias. No necesita
+pantalla, así que funciona por ssh y en sandboxes. Sale con 0 si encontró algo ejecutable y con 1 si no. Antes de
+concluir que algo está instalado, mira la columna `exact`: `lanza query code` también devuelve `opencode`. Ayuda (en
+inglés, para agentes): `lanza query --help`. Campos y recetas: [docs/query.md](docs/query.md).
 
 ## Instalar
 

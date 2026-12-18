@@ -16,6 +16,21 @@ check header "$("$bin" query sh | head -1)" "exact	kind	name	path	package	versio
 # A reader that stops early ends lanza by SIGPIPE, quietly, as with any Unix tool.
 err=$("$bin" query -a "" 2>&1 > >(head -c1 > /dev/null)); check sigpipe_quiet "$err" ""
 "$bin" query -a "" | head -1 > /dev/null; check sigpipe_status "${PIPESTATUS[0]}" 141
+# A package name finds its programs (findutils has find on Arch and Debian), at most 20 lines.
+check by_package "$("$bin" query findutils | cut -f1,3 | grep -cx '1	find')" 1
+check package_cap "$("$bin" query coreutils | grep -vc '^#')" 21
+# A fake PATH: two runnable copies of one name, and a file this user cannot run.
+tmp=$(mktemp -d) && mkdir "$tmp/a" "$tmp/b" "$tmp/cache"
+printf '#!/bin/sh\n' | tee "$tmp/a/zzlanza" "$tmp/b/zzlanza" "$tmp/b/zzdenied" "$tmp/b/zzdeniedx" > /dev/null
+chmod 755 "$tmp/a/zzlanza" "$tmp/b/zzlanza" "$tmp/b/zzdeniedx" && chmod 600 "$tmp/b/zzdenied"
+fake() { PATH="$tmp/a:$tmp/b" XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$bin" query "$@"; }
+check shadowed "$(fake zzlanza | cut -f1-4 | tail -n +2 | tr '\t\n' ' ')" \
+    "1 cmd zzlanza $tmp/a/zzlanza 1 shadowed zzlanza $tmp/b/zzlanza "
+check noexec "$(fake zzdenied | cut -f2,4 | sed -n 2p)" "noexec	$tmp/b/zzdenied"
+fake zzdenied > /dev/null; check noexec_status $? 1
+check partial "$(fake zz | cut -f1,3 | tail -n +2 | tr '\t\n' ' ')" "0 zzdeniedx 0 zzlanza "
+check noexec_drops_partial "$(fake zzdenied | grep -c zzdeniedx)" 0
+rm -rf "$tmp"
 # Closed stdin and stdout: /dev/null takes their place, no write lands on another file.
 ( exec 0<&- 1>&-; "$bin" query sh ); check closed_stdio $? 0
 

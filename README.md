@@ -47,10 +47,12 @@ exact	kind	name	path	package	version	id
 
 One call, 2 ms, answers what `which`, the package manager and `ls /usr/share/applications` answer between them: GUI
 apps by their display, generic or keyword names, programs on `PATH`, only what this user can run, every path checked
-on the spot, with the package and version that own it (pacman or dpkg). Exact names come first. The output is
-tab-separated and capped at 20 lines, the fewest tokens for an agent to read; `--json` gives every field, `-a` every
-match. It needs no display, so it works over ssh and in sandboxes. Exit 0 when something matched, 1 when nothing did.
-Fields and recipes: [docs/query.md](docs/query.md).
+on the spot, with the package and version that own it (pacman or dpkg). A package name works too (`ripgrep` finds
+`rg`), and it says when a name is shadowed by an earlier `PATH` entry (`shadowed`) or there but not runnable by this
+user (`noexec`). When something has the exact name, only those lines are printed; otherwise the output is capped at
+20 lines, tab-separated, the fewest tokens for an agent to read; `--json` gives every field, `-a` every match. It
+needs no display, so it works over ssh and in sandboxes. Exit 0 when something runnable matched, 1 when nothing did.
+`lanza query --help` for the rest; fields and recipes: [docs/query.md](docs/query.md).
 
 ## Install
 

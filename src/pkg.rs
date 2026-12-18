@@ -58,26 +58,68 @@ fn owners_at(
     // paths asked for (`/usr/lib/firefox`).
     let parents =
         paths.iter().filter_map(|p| Some(format!("/{}", Path::new(p).parent()?.strip_prefix(root).ok()?.to_str()?)));
-    let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
-    let mut extra: Vec<String> =
-        path.iter().cloned().chain(parents).filter(|d| !named(d) && !d.contains([':', '\n', '\r'])).collect();
-    let cached: Vec<&str> = match text.lines().take(3).collect::<Vec<_>>()[..] {
-        [MAGIC, _, d] => d.split(':').filter(|d| !d.is_empty()).collect(),
-        _ => Vec::new(),
-    };
+    let extra = others(path.iter().cloned().chain(parents));
+    let cached = cached_dirs(text);
     let st = stamps(root);
     let covered = extra.iter().all(|e| cached.contains(&e.as_str()));
     if let Some(t) = covered.then(|| lookup(text, &st, &want)).flatten() {
         return (keys.iter().map(|k| t.get(k.as_deref()?).cloned()).collect(), None);
     }
-    // The cached directories are kept: asking for one app's directory never drops another's, so the list only grows,
-    // to the few directories apps keep their binaries in.
-    extra.extend(cached.into_iter().map(str::to_owned));
+    let (table, new) = rebuild(root, extra, &cached, &st);
+    (keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect(), new)
+}
+
+/// The programs package `name` owns, as indexed (directories resolved), sorted: how `lanza query ripgrep` finds `rg`.
+pub fn provides(name: &str) -> Vec<String> {
+    let text = crate::cache::path("pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let (found, new) = provides_at(Path::new("/"), name, &crate::cmds::path_dirs(), &text);
+    if let Some(t) = new {
+        crate::cache::save("pkgs", t.as_bytes());
+    }
+    found
+}
+
+fn provides_at(root: &Path, name: &str, path: &[String], text: &str) -> (Vec<String>, Option<String>) {
+    let st = stamps(root);
+    let mut new = None;
+    let text = if text.lines().take(2).eq([MAGIC, st.as_str()]) {
+        text
+    } else {
+        new = rebuild(root, others(path.iter().cloned()), &cached_dirs(text), &st).1;
+        new.as_deref().unwrap_or_default()
+    };
+    let owned = |l: &str| {
+        let (p, rest) = l.split_once(SEP)?;
+        (rest.split_once(SEP)?.0 == name).then(|| p.to_owned())
+    };
+    let mut found: Vec<String> = text.lines().skip(3).filter_map(owned).collect();
+    found.sort();
+    (found, new)
+}
+
+/// The directories among `dirs` not named `bin` or `sbin`, which `scan` must be told about.
+fn others(dirs: impl Iterator<Item = String>) -> Vec<String> {
+    let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
+    dirs.filter(|d| !named(d) && !d.contains([':', '\n', '\r'])).collect()
+}
+
+fn cached_dirs(text: &str) -> Vec<&str> {
+    match text.lines().take(3).collect::<Vec<_>>()[..] {
+        [MAGIC, _, d] => d.split(':').filter(|d| !d.is_empty()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Scans for `extra` and the `cached` directories, and renders the new cache unless nothing is owned. The cached
+/// directories are kept: asking for one app's directory never drops another's, so the list only grows, to the few
+/// directories apps keep their binaries in.
+fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str) -> (Owners, Option<String>) {
+    extra.extend(cached.iter().map(|d| (*d).to_owned()));
     extra.sort();
     extra.dedup();
     let table = scan(root, &extra);
-    let new = (!table.is_empty()).then(|| render(&st, &extra, &table));
-    (keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect(), new)
+    let new = (!table.is_empty()).then(|| render(st, &extra, &table));
+    (table, new)
 }
 
 fn stamps(root: &Path) -> String {
@@ -246,6 +288,12 @@ mod tests {
         let (_, c5) = owners_at(&root, &[&fake("/usr/lib/other/x")], &[], &c2);
         let (r, c6) = owners_at(&root, &[&ff], &[], &c5.expect("rebuilt: another directory"));
         assert_eq!((got(r), c6), (vec![Some("firefox".into())], None), "a second app directory kept the first");
+        let (p, fresh) = provides_at(&root, "ripgrep-all", &[], &c2);
+        assert_eq!((p, fresh), (vec!["/usr/bin/rga".to_owned()], None), "by package name, from the cache");
+        let stale = c2.replacen(&stamps(&root), "old", 1);
+        let (p, rebuilt) = provides_at(&root, "firefox", &[], &stale);
+        assert_eq!(p, ["/usr/lib/firefox/firefox"], "rebuilt, keeping the app directory");
+        assert!(rebuilt.is_some());
         fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -29,17 +29,22 @@ struct Hit<'a> {
     it: &'a Item,
     exact: bool,
     tier: u8,
+    /// `app`, `cmd`, `shadowed` (runs, but an earlier `PATH` directory has the same name) or `noexec` (there, but
+    /// this user cannot run it).
+    kind: &'static str,
     /// The program that runs: the file itself, or for an app the program its `Exec` starts (`None` when absent).
     path: Option<String>,
 }
 
 fn hit<'a>(it: &'a Item, dirs: &[String], tier: u8, exact: bool) -> Option<Hit<'a>> {
-    let path = match &it.action {
-        Action::App { exec: e, file, .. } => exec::argv(e, &it.name, file).first().and_then(|p| cmds::which(p)),
-        Action::Cmd { dir } => Some(cmds::verify(&it.name, dirs, *dir)?),
+    let (path, kind) = match &it.action {
+        Action::App { exec: e, file, .. } => {
+            (exec::argv(e, &it.name, file).first().and_then(|p| cmds::which(p)), "app")
+        }
+        Action::Cmd { dir } => (Some(cmds::verify(&it.name, dirs, *dir)?), "cmd"),
         Action::Win(_) | Action::Line => return None,
     };
-    Some(Hit { it, exact, tier, path })
+    Some(Hit { it, exact, tier, kind, path })
 }
 
 /// A TSV field: tabs, newlines and backslashes escaped, `-` for nothing.
@@ -51,9 +56,10 @@ fn tsv(s: Option<&str>) -> String {
 }
 
 fn tsv_line(h: &Hit, owner: Option<&(String, String)>) -> String {
-    let (kind, id) = match &h.it.action {
-        Action::App { .. } => ("app", Some(h.it.key.strip_prefix("app:").unwrap_or(&h.it.key))),
-        _ => ("cmd", None),
+    let kind = h.kind;
+    let id = match &h.it.action {
+        Action::App { .. } => Some(h.it.key.strip_prefix("app:").unwrap_or(&h.it.key)),
+        _ => None,
     };
     let f = [Some(&h.it.name[..]), h.path.as_deref(), owner.map(|o| &o.0[..]), owner.map(|o| &o.1[..]), id].map(tsv);
     format!("{}\t{kind}\t{}", u8::from(h.exact), f.join("\t"))
@@ -99,8 +105,31 @@ fn json_line(h: &Hit, owner: Option<&(String, String)>) -> String {
             esc(e),
             esc(file)
         ),
-        _ => format!("{{\"kind\":\"cmd\",{common},\"path\":{}}}", opt(h.path.as_deref())),
+        _ => format!("{{\"kind\":\"{}\",{common},\"path\":{}}}", h.kind, opt(h.path.as_deref())),
     }
+}
+
+/// The files named `w` that the ranked `hits` left out: the other copies in `PATH`, shadowed or not runnable by this
+/// user, and when nothing has that name, the programs of a package of that name (`ripgrep` finds `rg`).
+fn same_name(w: &str, dirs: &[String], hits: &[Hit], has_exact: bool) -> Vec<(String, &'static str)> {
+    let shown: Vec<&str> = hits.iter().filter_map(|h| h.path.as_deref()).collect();
+    let copies = cmds::copies(w, dirs);
+    let first = copies.iter().position(|c| c.1);
+    let kind = |i, run| match (run, Some(i) == first) {
+        (false, _) => "noexec",
+        (true, true) => "cmd",
+        (true, false) => "shadowed",
+    };
+    let e: Vec<_> = copies
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (p, _))| !shown.contains(&p.as_str()))
+        .map(|(i, (p, run))| (p, kind(i, run)))
+        .collect();
+    if has_exact || !e.is_empty() {
+        return e;
+    }
+    pkg::provides(w).into_iter().filter(|p| cmds::which(p).is_some()).map(|p| (p, "cmd")).collect()
 }
 
 fn has_ignoring_case(hay: &[u8], t: &[u8]) -> bool {
@@ -114,10 +143,13 @@ usage: lanza query [-a] [--json] [--] [words...]
 Installed apps (.desktop files) and PATH programs matching every word (any case, any part of the name, generic name
 or keywords, translated or not), exact names first. Paths are checked live. No display needed.
 output: a header, then one tab-separated line per match, at most 20, then '# N more: ...' if cut:
-  exact(1|0) kind(app|cmd) name path package version id    '-' marks an empty field
+  exact(1|0) kind name path package version id    '-' marks an empty field
+  kind: app | cmd | shadowed (runs, but an earlier PATH entry of that name is what runs) | noexec (there, not
+  runnable by this user)
+  one word also matches a package name (ripgrep finds rg); with an exact match, only exact lines are printed
   -a, --all   every match
   --json      one JSON object per line, all fields, null for an empty one
-exit: 0 found, 1 nothing matched, 2 bad usage";
+exit: 0 something runnable matched, 1 nothing did, 2 bad usage";
 
 pub fn run(args: &[String]) -> io::Result<i32> {
     let (mut all, mut json, mut words, mut flags) = (false, false, Vec::new(), true);
@@ -151,14 +183,44 @@ pub fn run(args: &[String]) -> io::Result<i32> {
     // Exact names first: "is X installed" is answered by the first line.
     found.sort_by_key(|&i| items[i as usize].fname() != whole);
     let dirs = cmds::path_dirs();
-    let cap = if all { usize::MAX } else { CAP };
+    // An exact name answers the question: then only exact lines, unless -a.
+    let exact = found.iter().take_while(|&&i| items[i as usize].fname() == whole).count();
+    let cap = if all {
+        usize::MAX
+    } else if exact > 0 {
+        exact
+    } else {
+        CAP
+    };
     let mut rest = found.iter().map(|&i| &items[i as usize]);
     // filter only returns matches, so tier is Some.
-    let hits: Vec<Hit> = rest
+    let mut hits: Vec<Hit> = rest
         .by_ref()
         .filter_map(|it| rank::tier(it, &toks).and_then(|t| hit(it, &dirs, t, it.fname() == whole)))
         .take(cap)
         .collect();
+    let extra = match words[..] {
+        [w] if !w.contains('/') => same_name(w, &dirs, &hits, exact > 0),
+        _ => Vec::new(),
+    };
+    // Lines about the exact name make the partial matches noise, as an exact match does.
+    let mut dropped = 0;
+    if !extra.is_empty() && exact == 0 && !all {
+        dropped = hits.len();
+        hits.clear();
+    }
+    let extra: Vec<(Item, String, &str)> = extra
+        .into_iter()
+        .map(|(p, kind)| {
+            let name = p.rsplit('/').next().unwrap_or(&p).to_owned();
+            (Item::new(name, String::new(), "", String::new(), Action::Line), p, kind)
+        })
+        .collect();
+    hits.extend(extra.iter().map(|(it, p, kind)| Hit { it, exact: true, tier: 0, path: Some(p.clone()), kind }));
+    if !all && hits.len() > CAP {
+        dropped += hits.len() - CAP;
+        hits.truncate(CAP);
+    }
     let owners = pkg::owners(&hits.iter().filter_map(|h| h.path.as_deref()).collect::<Vec<_>>());
     let mut owners = owners.iter();
     let mut out = BufWriter::new(io::stdout().lock());
@@ -169,12 +231,12 @@ pub fn run(args: &[String]) -> io::Result<i32> {
         let owner = h.path.as_ref().and_then(|_| owners.next()?.as_ref());
         writeln!(out, "{}", if json { json_line(h, owner) } else { tsv_line(h, owner) })?;
     }
-    let more = rest.count();
+    let more = rest.count() + dropped;
     if more > 0 && !json {
         writeln!(out, "# {more} more: lanza query -a {}", words.join(" "))?;
     }
     out.flush()?;
-    Ok(i32::from(hits.is_empty()))
+    Ok(i32::from(hits.iter().all(|h| h.kind == "noexec")))
 }
 
 #[cfg(test)]

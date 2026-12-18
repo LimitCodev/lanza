@@ -1,15 +1,18 @@
 # `lanza query`: what is installed, for agents and scripts
 
 ```sh
-lanza query [-a] [--json] [words...]     # or: lanza q ...
+lanza query [-a] [--json] [--] [words...]     # or: lanza q ...
 ```
 
 Prints the installed apps (`.desktop` files) and `PATH` programs that match `words`, with the package and version
-that own each program. Exact names come first, then the rest ranked the way the launcher ranks them. It opens no window
+that own each program. When something has exactly the name asked for, only the exact lines are printed; otherwise
+the matches come ranked the way the launcher ranks them. One word is also looked up as a package name (`ripgrep`
+finds `rg`), and every file of that name in `PATH` is shown, including copies an earlier directory shadows and files
+this user cannot run. It opens no window
 and needs no X server, display or font, so it works over ssh, in a container, in CI and in an agent's sandbox. With no
 words it lists everything installed.
 
-Exit status: `0` when something matched, `1` when nothing did, `2` on an error or an unknown option. `lanza query
+Exit status: `0` when something runnable matched, `1` when nothing did (`noexec` lines alone are still printed), `2` on an error or an unknown option. `lanza query
 --help` prints the usage, in English whatever the locale. A reader that stops early (`| head -1`) ends lanza by
 SIGPIPE, quietly, as with any Unix tool. `tests/query.sh` checks all of this.
 
@@ -22,6 +25,9 @@ Four processes, four output formats, and each answers part of the question:
 | question | `which` | package manager | lanza query |
 |---|---|---|---|
 | a program on `PATH` by exact name | yes | indirectly | yes, first line, `exact` = 1 |
+| by package name (`ripgrep` for `rg`) | no | yes | yes |
+| a copy shadowed by an earlier `PATH` entry | `type -a` | no | yes, `shadowed` |
+| there but not runnable by this user (`cupsd`, 0700 root) | no | yes, without saying so | yes, `noexec` |
 | which package owns it, which version | no | yes, one more call each | yes, same line |
 | a GUI app by its display name ("Brave", "LibreOffice Calc") | no | no | yes |
 | by generic name or keyword ("browser", "hoja de cálculo") | no | partly | yes |
@@ -29,7 +35,7 @@ Four processes, four output formats, and each answers part of the question:
 | apps from Flatpak, AppImage launchers, `~/.local/share/applications` | no | no | yes |
 | only what this user can run | yes | no | yes |
 | same answer on pacman and dpkg systems | yes | no | yes |
-| time per call (see below) | 0.85 ms | 15-24 ms | 1.95 ms |
+| time per call (see below) | 0.85 ms | 15-24 ms | 1.5-1.8 ms |
 
 lanza follows the freedesktop rules for which apps are shown (`NoDisplay`, `Hidden`, `OnlyShowIn`, `NotShowIn`,
 `TryExec`), and its list is checked against GLib's in `scripts/apps-vs-glib.sh`. Its package answers are checked
@@ -48,8 +54,8 @@ exact	kind	name	path	package	version	id
 
 | column | meaning |
 |---|---|
-| `exact` | `1` when the name equals the query, case and accents aside. `lanza query cupsd` also matches `cupsdisable` (`0`): an agent must read this before concluding that something is installed |
-| `kind` | `app`: a `.desktop` entry; `cmd`: a program on `PATH` |
+| `exact` | `1` when the name equals the query, case and accents aside, or the package does. With no exact line, every line is a partial match (`lanza query code` matches `opencode`, `0`): an agent must read this before concluding that something is installed |
+| `kind` | `app`: a `.desktop` entry; `cmd`: a program on `PATH`, what the name runs; `shadowed`: a runnable file of the same name in a later `PATH` directory, which does not run; `noexec`: a file of that name this user cannot run |
 | `name` | the app's name in the current locale, or the program's file name. Words match the untranslated name, generic name and keywords too: `browser` finds the same apps under `LANG=es_PE` as under `LANG=C` |
 | `path` | the file that runs: for a program, the first one in `PATH` order; for an app, the program its `Exec` line starts, looked up in `PATH` (`-` when it is not there) |
 | `package`, `version` | the package that owns `path`, from pacman's or dpkg's database; `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with neither |
