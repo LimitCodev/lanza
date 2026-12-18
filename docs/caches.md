@@ -47,14 +47,19 @@ rejected entry that runs now is the one case that sorts again.
 ## `pkgs`: which package owns each program
 
 Used by `lanza query` only. Saves reading every package's file list: 1345 packages and 380 000 lines on a desktop
-Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, or in a
-`PATH` directory named otherwise (`/usr/bin/core_perl`), each with its directory resolved through symlinks (`/bin/ls`
-on a merged `/usr` is `/usr/bin/ls`), and the package and version that own it. A query reads the file in one pass and
-keeps only the paths it prints.
+Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, in a
+`PATH` directory named otherwise (`/usr/bin/core_perl`), or in the directory of an app binary a query printed
+(`/usr/lib/firefox`), each with its directory resolved through symlinks (`/bin/ls` on a merged `/usr` is
+`/usr/bin/ls`), and the package and version that own it. A query reads the file in one pass and keeps only the paths
+it prints.
+
+The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
+listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
+directories apps keep their binaries in: the first `lanza query firefox` costs 54 ms, every later one 2 ms.
 
 Stamped: pacman's `var/lib/pacman/local` (one directory per installed package, named with its version: installing,
 removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list` file per package) and
-`var/lib/dpkg/status`, and the `PATH` directories not named `bin` or `sbin`. Nothing is written on a machine where
+`var/lib/dpkg/status`. Nothing is written on a machine where
 no package owns a program.
 
 ## `glyphs`: rasterized glyphs

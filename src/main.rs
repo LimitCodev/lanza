@@ -5,8 +5,9 @@
 //! the stack's guard page, maps a signal stack and installs overflow handlers, ignores SIGPIPE and polls fds 0-2).
 //! lanza keeps only what it needs from that: fds 0-2 open, in `stdio_open`. SIGPIPE stays the default, so
 //! `lanza query | head -1` ends quietly like any Unix tool, instead of printing "Broken pipe" and exiting 2.
-// Tests keep std's entry: the harness needs its own `main`.
+// Tests keep std's entry: the harness needs its own `main`, and the C one, with all it calls, is left out.
 #![cfg_attr(not(test), no_main)]
+#![cfg_attr(test, allow(dead_code))]
 
 use lanza::{
     cmds, desktop, draw, exec, font, history,

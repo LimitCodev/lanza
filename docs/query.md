@@ -48,7 +48,7 @@ exact	kind	name	path	package	version	id
 |---|---|
 | `exact` | `1` when the name equals the query, case and accents aside. `lanza query cupsd` also matches `cupsdisable` (`0`): an agent must read this before concluding that something is installed |
 | `kind` | `app`: a `.desktop` entry; `cmd`: a program on `PATH` |
-| `name` | the app's name in the current locale, or the program's file name |
+| `name` | the app's name in the current locale, or the program's file name. Words match the untranslated name, generic name and keywords too: `browser` finds the same apps under `LANG=es_PE` as under `LANG=C` |
 | `path` | the file that runs: for a program, the first one in `PATH` order; for an app, the program its `Exec` line starts, looked up in `PATH` (`-` when it is not there) |
 | `package`, `version` | the package that owns `path`, from pacman's or dpkg's database; `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with neither |
 | `id` | the desktop file id of an app; `-` for a program |

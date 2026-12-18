@@ -1,6 +1,7 @@
 //! Which package owns a program, and its version, read straight from the package manager's own database: pacman's
 //! `var/lib/pacman/local` and dpkg's `var/lib/dpkg`. `pacman -Qo` costs 15 ms per file; reading every package's file
-//! list costs tens of ms, so the owners of programs (files in a `bin` or `sbin` directory) are cached in
+//! list costs tens of ms, so the owners of programs (files in a `bin` or `sbin` directory, in a `PATH` directory, or
+//! in the directory of an app's binary once one was asked for, such as `/usr/lib/firefox`) are cached in
 //! `$XDG_CACHE_HOME/lanza/pkgs` until a package is installed, removed or upgraded: both databases add or remove an
 //! entry in a directory then, which moves its mtime.
 
@@ -11,7 +12,7 @@ use std::{
     path::Path,
 };
 
-const MAGIC: &str = "lanza-pkgs 1";
+const MAGIC: &str = "lanza-pkgs 2";
 const SEP: char = '\x1f';
 const PACMAN: &str = "var/lib/pacman/local";
 const DPKG_INFO: &str = "var/lib/dpkg/info";
@@ -24,7 +25,22 @@ type Owners = HashMap<String, (String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Option<(String, String)>> {
-    let root = Path::new("/");
+    let text = crate::cache::path("pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let (found, new) = owners_at(Path::new("/"), paths, &crate::cmds::path_dirs(), &text);
+    if let Some(t) = new {
+        crate::cache::save("pkgs", t.as_bytes());
+    }
+    found
+}
+
+/// `owners` under `root`, with `PATH` directories `path` and the cache's `text`; also the new cache text when it had
+/// to be rebuilt.
+fn owners_at(
+    root: &Path,
+    paths: &[&str],
+    path: &[String],
+    text: &str,
+) -> (Vec<Option<(String, String)>>, Option<String>) {
     let mut dirs: HashMap<&Path, Option<String>> = HashMap::new();
     let keys: Vec<Option<String>> = paths
         .iter()
@@ -36,20 +52,32 @@ pub fn owners(paths: &[&str]) -> Vec<Option<(String, String)>> {
         .collect();
     let want: HashSet<&str> = keys.iter().flatten().map(String::as_str).collect();
     if want.is_empty() {
-        return vec![None; paths.len()];
+        return (vec![None; paths.len()], None);
     }
-    let extra: Vec<String> =
-        crate::cmds::path_dirs().into_iter().filter(|d| !d.ends_with("/bin") && !d.ends_with("/sbin")).collect();
-    let st = format!("{}{SEP}{}", stamps(root), extra.join(":"));
-    let text = crate::cache::path("pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    let table = lookup(&text, &st, &want).unwrap_or_else(|| {
-        let o = scan(root, &extra);
-        if !o.is_empty() {
-            crate::cache::save("pkgs", render(&st, &o).as_bytes());
-        }
-        o
-    });
-    keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect()
+    // Directories to index besides those named `bin` or `sbin`: `PATH`'s (`/usr/bin/core_perl`) and those of the
+    // paths asked for (`/usr/lib/firefox`).
+    let parents =
+        paths.iter().filter_map(|p| Some(format!("/{}", Path::new(p).parent()?.strip_prefix(root).ok()?.to_str()?)));
+    let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
+    let mut extra: Vec<String> =
+        path.iter().cloned().chain(parents).filter(|d| !named(d) && !d.contains([':', '\n', '\r'])).collect();
+    let cached: Vec<&str> = match text.lines().take(3).collect::<Vec<_>>()[..] {
+        [MAGIC, _, d] => d.split(':').filter(|d| !d.is_empty()).collect(),
+        _ => Vec::new(),
+    };
+    let st = stamps(root);
+    let covered = extra.iter().all(|e| cached.contains(&e.as_str()));
+    if let Some(t) = covered.then(|| lookup(text, &st, &want)).flatten() {
+        return (keys.iter().map(|k| t.get(k.as_deref()?).cloned()).collect(), None);
+    }
+    // The cached directories are kept: asking for one app's directory never drops another's, so the list only grows,
+    // to the few directories apps keep their binaries in.
+    extra.extend(cached.into_iter().map(str::to_owned));
+    extra.sort();
+    extra.dedup();
+    let table = scan(root, &extra);
+    let new = (!table.is_empty()).then(|| render(&st, &extra, &table));
+    (keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect(), new)
 }
 
 fn stamps(root: &Path) -> String {
@@ -69,6 +97,7 @@ fn lookup(text: &str, st: &str, want: &HashSet<&str>) -> Option<Owners> {
     if lines.next()? != MAGIC || lines.next()? != st {
         return None;
     }
+    lines.next()?; // the directories, checked by the caller
     let mut o = Owners::new();
     for l in lines {
         if l == "E" {
@@ -83,8 +112,8 @@ fn lookup(text: &str, st: &str, want: &HashSet<&str>) -> Option<Owners> {
     None
 }
 
-fn render(st: &str, o: &Owners) -> String {
-    let mut t = format!("{MAGIC}\n{st}\n");
+fn render(st: &str, extra: &[String], o: &Owners) -> String {
+    let mut t = format!("{MAGIC}\n{st}\n{}\n", extra.join(":"));
     for (p, (n, v)) in o {
         if ![p, n, v].iter().any(|s| s.contains([SEP, '\n', '\r'])) {
             let _ = writeln!(t, "{p}{SEP}{n}{SEP}{v}");
@@ -94,7 +123,7 @@ fn render(st: &str, o: &Owners) -> String {
 }
 
 /// Reads both databases under `root`; a machine has one, or none (then nothing is owned). Programs are the files in a
-/// `bin` or `sbin` directory, or in one of `extra` (`PATH` directories named otherwise, such as `/usr/bin/core_perl`).
+/// `bin` or `sbin` directory, or in one of `extra` (directories named otherwise, such as `/usr/bin/core_perl`).
 fn scan(root: &Path, extra: &[String]) -> Owners {
     let mut o = Owners::new();
     // Each directory that holds programs resolved once; `None` for one that does not exist. Lines are tested as text
@@ -189,12 +218,34 @@ mod tests {
         assert_eq!(o.len(), 4, "{o:?}: no docs, no %BACKUP%, no package that is not installed, no other dir");
         let st = stamps(&root);
         let all: HashSet<&str> = o.keys().map(String::as_str).collect();
-        assert_eq!(lookup(&render(&st, &o), &st, &all).as_ref(), Some(&o));
+        assert_eq!(lookup(&render(&st, &[], &o), &st, &all).as_ref(), Some(&o));
         let one = HashSet::from(["/usr/bin/ls"]);
-        assert_eq!(lookup(&render(&st, &o), &st, &one).map(|t| t.len()), Some(1), "keeps only what was asked");
+        assert_eq!(lookup(&render(&st, &[], &o), &st, &one).map(|t| t.len()), Some(1), "keeps only what was asked");
         w("var/lib/pacman/local/new-1-1/files", "%FILES%\nusr/bin/new\n");
         assert_ne!(stamps(&root), st, "installing a package changes the stamp");
-        assert_eq!(lookup(&render(&st, &o), &stamps(&root), &all), None);
+        assert_eq!(lookup(&render(&st, &[], &o), &stamps(&root), &all), None);
+
+        // An app binary outside every indexed directory is indexed once asked for, and stays.
+        w("var/lib/pacman/local/firefox-146.0-1/files", "%FILES%\nusr/lib/firefox/firefox\n");
+        fs::create_dir_all(root.join("usr/lib/firefox")).unwrap();
+        let (ff, rg) = ("/usr/lib/firefox/firefox", "/usr/bin/rga");
+        let fake = |p: &str| root.join(p.trim_start_matches('/')).to_string_lossy().into_owned();
+        let (ff, rg) = (fake(ff), fake(rg));
+        let got = |r: Vec<Option<(String, String)>>| r.into_iter().map(|o| o.map(|(n, _)| n)).collect::<Vec<_>>();
+        let (r, c1) = owners_at(&root, &[&rg], &[], "");
+        assert_eq!(got(r), [Some("ripgrep-all".into())]);
+        let c1 = c1.expect("built");
+        let (r, c2) = owners_at(&root, &[&ff, &rg], &[], &c1);
+        assert_eq!(got(r), [Some("firefox".into()), Some("ripgrep-all".into())]);
+        let c2 = c2.expect("rebuilt: a new directory");
+        let (r, c3) = owners_at(&root, &[&rg], &[], &c2);
+        assert_eq!((got(r), c3), (vec![Some("ripgrep-all".into())], None), "the cache answers");
+        let (r, c4) = owners_at(&root, &[&ff], &[], &c2);
+        assert_eq!((got(r), c4), (vec![Some("firefox".into())], None), "the app directory stayed");
+        fs::create_dir_all(root.join("usr/lib/other")).unwrap();
+        let (_, c5) = owners_at(&root, &[&fake("/usr/lib/other/x")], &[], &c2);
+        let (r, c6) = owners_at(&root, &[&ff], &[], &c5.expect("rebuilt: another directory"));
+        assert_eq!((got(r), c6), (vec![Some("firefox".into())], None), "a second app directory kept the first");
         fs::remove_dir_all(&root).unwrap();
     }
 }
