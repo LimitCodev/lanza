@@ -34,7 +34,7 @@ What makes it fast, each step measured on its own ([docs/research.md](docs/resea
 - the font file is mapped, not read, and glyphs come from a cache;
 - glibc is linked statically: no dynamic loader before `main`;
 - the `.desktop` files and `PATH` are cached, and the caches can't go stale ([docs/caches.md](docs/caches.md));
-- each key redraws only the rows that changed, through XRender, MIT-SHM or plain PutImage.
+- each key redraws only the rows that changed, through XRender (plain PutImage on a server without it).
 
 ## For agents and scripts: `lanza query`
 
@@ -90,7 +90,7 @@ fade-exclude = [ "class_g = 'lanza'" ];
 |---|---|
 | `LANZA_FONT=/path/font.ttf` | the font; by default the first of JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono found. `--font PATH` does the same |
 | `LANZA_SCALE=1.5` | the scale, 0.5 to 4; by default `Xft.dpi / 96`, else 1 |
-| `LANZA_BACKEND=cpu\|shm\|xrender` | how to draw; cpu by default, and the others fall back to it when the server lacks them |
+| `LANZA_BACKEND=xrender\|cpu` | how to draw; xrender by default, cpu when the server has no RENDER |
 | `LANG`, `LC_MESSAGES`, `LC_ALL` | `es_*` shows lanza in Spanish; app names follow the locale too |
 
 ## Development

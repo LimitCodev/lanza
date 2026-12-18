@@ -38,6 +38,11 @@ What the numbers say:
 - xrender sends glyph ids and rectangles; its cost barely moves with scale. Its extra syscalls are one `ppoll` per
   request inside x11rb, about 15 µs of the 125.
 
+Decision: xrender is the default, the cheapest in total at every scale; cpu is kept as the fallback for an X server
+without RENDER (`tests/e2e.sh` starts Xvfb with `-extension RENDER` and checks that lanza warns and still works). shm
+was removed: never the cheapest per key, the slowest to open, and with cpu as the fallback it had no case left. The
+binary lost 10 KB and x11rb's `shm` feature.
+
 ## Startup
 
 `bench/startup.sh <bin> 15`: from fork to the first MapNotify ("mapped"), and to the last drawing on the launcher's
@@ -50,6 +55,10 @@ windows before 200 ms without any, seen through XDamage ("drawn"). Median of 15,
 | lanza shm | 1.0 | 3.4 | 3140 | < 10 | 1 |
 | lanza xrender | 1.0 | 3.0 | 3180 | < 10 | 1 |
 | rofi -show drun | 50.4 | 94.6 | 36400 | 130 | 24 |
+
+With xrender as the default, measured again after the scale changes (10 runs): default 3.3 ms drawn, cpu 2.9 ms,
+rofi 93 ms; RSS 3.5 MB against 36 MB. xrender's 0.4 ms more to open is paid back by the second key at scale 1 and by
+the first at scale 2.
 
 CPU time comes from `/proc/PID/stat` in clock ticks (10 ms): lanza's startup is below one tick.
 

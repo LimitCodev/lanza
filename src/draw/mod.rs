@@ -63,7 +63,6 @@ impl Damage {
 }
 
 pub mod cpu;
-pub mod shm;
 pub mod xrender;
 
 use crate::{
@@ -79,19 +78,16 @@ pub trait Backend<'a> {
     fn frame(&mut self, x: &'a Xwin, f: &mut Fonts, st: &State, l: &Layout, all: bool) -> Res<()>;
 }
 
-/// The backend `LANZA_BACKEND` names; `cpu` when unset or when the one named cannot run here.
+/// The backend `LANZA_BACKEND` names: xrender by default, the cheapest per key at every scale
+/// (docs/measurements.md); cpu when asked, or when the X server has no RENDER.
 pub fn choose<'a>(name: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
     match name {
-        None | Some("cpu") => {}
-        Some("shm") => match shm::Shm::new(x, l) {
-            Some(s) => return Box::new(s),
-            None => eprintln!("lanza: {}; {}", msg().no_shm, msg().using_cpu),
-        },
-        Some("xrender") => match xrender::Render::new(x, l) {
+        Some("cpu") => {}
+        None | Some("xrender") => match xrender::Render::new(x, l) {
             Ok(r) => return Box::new(r),
             Err(e) => eprintln!("lanza: {} ({e}); {}", msg().no_xrender, msg().using_cpu),
         },
-        Some(otro) => eprintln!("lanza: {}: LANZA_BACKEND={otro}; {}", msg().no_backend, msg().using_cpu),
+        Some(other) => eprintln!("lanza: {}: LANZA_BACKEND={other}; {}", msg().no_backend, msg().using_cpu),
     }
     Box::new(cpu::Cpu::new(l))
 }

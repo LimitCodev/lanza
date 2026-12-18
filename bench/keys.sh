@@ -2,7 +2,7 @@
 # Cost of one keystroke: lanza opens, 60 keys are typed (15 × "f i r BackSpace"), and the CPU time each process spent
 # (ns from /proc/PID/schedstat) is divided by 60. Prints one line, the median of the runs:
 #   scale backend lanza_us xorg_us picom_us gpu_% gpu_idle_% rss_kb syscalls_per_key paint_us put_us
-# Usage: bench/keys.sh <lanza binary> <scale> <cpu|shm|xrender> [runs=5]
+# Usage: bench/keys.sh <lanza binary> <scale> <cpu|xrender> [runs=5]
 # Needs xdotool and a running X server; picom and the amdgpu busy counter are optional (printed as -).
 set -eu
 bin=$1 scale=$2 backend=$3 n=${4:-5}

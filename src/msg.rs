@@ -17,7 +17,6 @@ pub struct Msg {
     pub loader_failed: &'static str,
     pub empty_exec: &'static str,
     pub no_keyboard: &'static str,
-    pub no_shm: &'static str,
     pub no_xrender: &'static str,
     pub no_backend: &'static str,
     pub using_cpu: &'static str,
@@ -37,7 +36,7 @@ keys: type to filter · ↑↓ Ctrl+j/k move · Enter open · Ctrl+Enter in a te
       Shift+Enter runs what was typed (commands, dmenu) · Tab next mode · Esc close
 
 environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
-             LANZA_BACKEND=cpu|shm|xrender · LANG=es_* for Spanish",
+             LANZA_BACKEND=xrender|cpu · LANG=es_* for Spanish",
     unknown_arg: "unknown argument",
     see_help: "see lanza --help",
     font_needs_path: "--font needs a path",
@@ -47,7 +46,6 @@ environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
     loader_failed: "the thread reading the list failed",
     empty_exec: "empty Exec",
     no_keyboard: "could not grab the keyboard (another program holds it)",
-    no_shm: "the X server has no MIT-SHM",
     no_xrender: "XRender unavailable",
     no_backend: "no such backend",
     using_cpu: "using cpu",
@@ -67,7 +65,7 @@ teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en
         Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
 
 entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
-         LANZA_BACKEND=cpu|shm|xrender · LANG=en_* para inglés",
+         LANZA_BACKEND=xrender|cpu · LANG=en_* para inglés",
     unknown_arg: "argumento desconocido",
     see_help: "ver lanza --help",
     font_needs_path: "--font necesita una ruta",
@@ -77,7 +75,6 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     loader_failed: "el hilo que lee la lista falló",
     empty_exec: "Exec vacío",
     no_keyboard: "no se pudo tomar el teclado (otro programa lo tiene)",
-    no_shm: "el servidor X no da MIT-SHM",
     no_xrender: "XRender no disponible",
     no_backend: "no existe ese backend",
     using_cpu: "uso cpu",

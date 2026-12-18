@@ -64,13 +64,13 @@ fn run() -> Result<i32, Box<dyn Error>> {
         return Ok(0);
     }
     // The font is found before the window opens, so a missing one never flashes an empty window.
-    let font = font::find(font_arg.as_deref(), std::env::var("LANZA_FONT").ok().as_deref())?;
+    let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
     let disp = xwin::connect()?;
     let (_, _, mw, mh) = disp.monitor;
     let dpi = layout::dpi_from_resources(&disp.resources);
-    let l = layout::Layout::new(layout::scale(dpi, std::env::var("LANZA_SCALE").ok().as_deref()), mw, mh);
+    let l = layout::Layout::new(layout::scale(dpi, env("LANZA_SCALE").as_deref()), mw, mh);
     let x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     fonts.load_cache();
@@ -83,7 +83,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let mut st = State::new(mode, items, prompt);
     st.msg = m;
     st.rows = l.rows;
-    let mut backend = draw::choose(std::env::var("LANZA_BACKEND").ok().as_deref(), &x, &l);
+    let mut backend = draw::choose(env("LANZA_BACKEND").as_deref(), &x, &l);
 
     let code = loop {
         let out = match x.conn.wait_for_event()? {
@@ -127,6 +127,11 @@ fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out 
         (1, view::Hit::Tab(m)) if m != st.mode => Out::Switch(m),
         _ => Out::Same,
     }
+}
+
+/// A setting from the environment; set but empty counts as unset, as `VAR= lanza` means.
+fn env(k: &str) -> Option<String> {
+    std::env::var(k).ok().filter(|v| !v.is_empty())
 }
 
 fn load(mode: Mode) -> Vec<Item> {

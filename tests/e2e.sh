@@ -66,17 +66,15 @@ run dmenu_empty_stdin '' hola 0 dmenu -- type:hola Return
 run dmenu_moves 'uno\ndos\ntres\n' tres 0 dmenu -- Down Down Return
 run dmenu_no_match 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
 run dmenu_shift_enter 'uno\ndos\n' un 0 dmenu -- type:un shift+Return
-for backend in shm xrender; do
-    for scale in 1 2; do
-        if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" $backend $scale 2>&1); then ok "parity $backend x$scale"
-        else fail "parity $backend x$scale" "$out"; fi
-    done
+for scale in 1 2; do
+    if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" xrender $scale 2>&1); then ok "parity xrender x$scale"
+    else fail "parity xrender x$scale" "$out"; fi
 done
 
-xstart -extension MIT-SHM
-LANZA_BACKEND=shm run shm_without_extension 'uno\n' uno 0 dmenu -- Return
-if grep -q 'MIT-SHM; using cpu' "$tmp/err"; then ok "shm_without_extension_warns"
-else fail "shm_without_extension_warns" "no warning: $(cat "$tmp/err")"; fi
+xstart -extension RENDER
+run xrender_without_extension 'uno\n' uno 0 dmenu -- Return
+if grep -q 'using cpu' "$tmp/err"; then ok "xrender_without_extension_warns"
+else fail "xrender_without_extension_warns" "no warning: $(cat "$tmp/err")"; fi
 
 [ $fails = 0 ] && echo "e2e: all passed" || echo "e2e: $fails failed"
 exit $((fails > 0))

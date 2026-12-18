@@ -76,7 +76,7 @@ picom, para que el desvanecido no retrase la ventana unos 0,36 s: `fade-exclude 
 |---|---|
 | `LANZA_FONT=/ruta/fuente.ttf` | la fuente; si no, la primera que encuentre de JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono. `--font RUTA` hace lo mismo |
 | `LANZA_SCALE=1.5` | la escala, de 0,5 a 4; si no, `Xft.dpi / 96`, y si no hay, 1 |
-| `LANZA_BACKEND=cpu\|shm\|xrender` | cómo dibujar; cpu por defecto, y los otros vuelven a cpu si el servidor no los tiene |
+| `LANZA_BACKEND=xrender\|cpu` | cómo dibujar; xrender por defecto, cpu si el servidor no tiene RENDER |
 
 ## Desarrollo
 
