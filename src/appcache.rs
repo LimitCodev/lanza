@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAGIC: &str = "lanza-apps 1";
+const MAGIC: &str = "lanza-apps 2";
 const SEP: char = '\x1f';
 
 /// Everything besides the files themselves that changes what a scan returns.

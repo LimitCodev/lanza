@@ -74,6 +74,8 @@ fn unescape(v: &str) -> String {
 pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
     let mut a = App::default();
     let (mut name, mut generic, mut keywords) = ((usize::MAX, ""), (usize::MAX, ""), (usize::MAX, ""));
+    // The untranslated values, kept searchable under another locale: agents and scripts ask in English.
+    let mut untranslated = ["", "", ""];
     let (mut in_group, mut is_app, mut hidden) = (false, false, false);
     let (mut only, mut not) = (None, None);
     for line in text.lines() {
@@ -98,10 +100,20 @@ pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
                 None => continue,
             },
         };
+        let slot = match key {
+            "Name" => Some((0, &mut name)),
+            "GenericName" => Some((1, &mut generic)),
+            "Keywords" => Some((2, &mut keywords)),
+            _ => None,
+        };
+        if let Some((i, slot)) = slot {
+            if loc.is_none() {
+                untranslated[i] = v;
+            }
+            better(slot, rank, v);
+            continue;
+        }
         match key {
-            "Name" => better(&mut name, rank, v),
-            "GenericName" => better(&mut generic, rank, v),
-            "Keywords" => better(&mut keywords, rank, v),
             _ if loc.is_some() => {}
             "Type" => is_app = v == "Application",
             "Exec" => a.exec = unescape(v),
@@ -126,6 +138,12 @@ pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
     }
     (a.name, a.generic) = (unescape(name.1), unescape(generic.1));
     a.keywords = unescape(keywords.1).replace(';', " ");
+    for (c, shown) in untranslated.into_iter().zip([name.1, generic.1, keywords.1]) {
+        if c != shown {
+            a.keywords.push(' ');
+            a.keywords.push_str(&unescape(c).replace(';', " "));
+        }
+    }
     Some(a)
 }
 
@@ -241,8 +259,10 @@ mod tests {
     fn picks_best_locale_and_ignores_later_groups() {
         let a = parse(BRAVE, &locales("es_PE.UTF-8"), &[]).unwrap();
         assert_eq!((a.name.as_str(), a.generic.as_str()), ("Navegador Brave", "Navegador web"));
-        assert_eq!((a.exec.as_str(), a.keywords.as_str()), ("brave %U", "internet www "));
-        assert_eq!(parse(BRAVE, &[], &[]).unwrap().name, "Brave Web Browser");
+        // The untranslated name and generic name stay searchable: agents and scripts ask in English.
+        assert_eq!((a.exec.as_str(), a.keywords.as_str()), ("brave %U", "internet www  Brave Web Browser Web Browser"));
+        let c = parse(BRAVE, &[], &[]).unwrap();
+        assert_eq!((c.name.as_str(), c.keywords.as_str()), ("Brave Web Browser", "internet www "));
     }
 
     #[test]
