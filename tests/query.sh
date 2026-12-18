@@ -31,6 +31,7 @@ check noexec "$(fake zzdenied | cut -f2,4 | sed -n 2p)" "noexec	$tmp/b/zzdenied"
 fake zzdenied > /dev/null; check noexec_status $? 1
 check partial "$(fake zz | cut -f1,3 | tail -n +3 | tr '\t\n' ' ')" "0 zzdeniedx 0 zzlanza "
 check says_partial "$(fake zz | head -1)" '# nothing is named "zz"; partial matches:'
+check says_partial_hidden "$(fake zzdenied | tail -1)" "# 1 partial matches not shown: lanza query -a zzdenied"
 check noexec_drops_partial "$(fake zzdenied | grep -c zzdeniedx)" 0
 rm -rf "$tmp"
 # Closed stdin and stdout: /dev/null takes their place, no write lands on another file.

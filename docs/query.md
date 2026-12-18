@@ -67,7 +67,8 @@ At most 20 lines are printed; when more matched, a last line says how many and h
 # 1455 more: lanza query -a a
 ```
 
-Two more comment lines say what an agent would otherwise have to infer: `# no match: vscode` when nothing matched
+After exact lines, the last line reads `# 22 partial matches not shown: lanza query -a rg`: nothing hidden has the
+exact name. Two more comment lines say what an agent would otherwise have to infer: `# no match: vscode` when nothing matched
 (instead of an empty output), and `# nothing is named "code"; partial matches:` above a list with no exact line.
 
 Fields are escaped: a tab, newline, carriage return or backslash inside a name comes out as `\t`, `\n`, `\r`, `\\`.
@@ -147,6 +148,10 @@ Both answered all eight correctly. With lanza: 4 commands, 50 598 tokens, **19.4
 blocks, needing `getcap`, `getent`, `readlink -f`, `pacman -Qo`), 50 064 tokens, 26.5 s. The tokens are mostly the
 agents' own fixed context. The lanza agent's third command reran three queries with `-a` to be sure a partial list
 meant "not installed", and its fourth read the `docker` wrapper script; the comment lines above come from that run.
+
+Round 3, with those comment lines, lanza only, the eight questions: all correct, 4 commands, 50 734 tokens, **17.5 s**
+(26.5 s without lanza). Its third command still reran queries with `-a`, because `# 22 more` did not say the hidden
+lines were all partial matches; after exact lines it now says `partial matches not shown`.
 
 Not answered yet: what a script wrapper finally runs (`~/.local/bin/docker` runs podman; lanza shows it as an
 unpackaged `cmd`).

@@ -242,7 +242,9 @@ pub fn run(args: &[String]) -> io::Result<i32> {
     }
     let more = rest.count() + dropped;
     if more > 0 && !json {
-        writeln!(out, "# {more} more: lanza query -a {asked}")?;
+        // After exact lines, what is left out can only be partial matches: said, so no one reruns with -a to check.
+        let what = if hits.iter().any(|h| h.exact) { "partial matches not shown" } else { "more" };
+        writeln!(out, "# {more} {what}: lanza query -a {asked}")?;
     }
     out.flush()?;
     Ok(i32::from(hits.iter().all(|h| h.kind == "noexec")))
