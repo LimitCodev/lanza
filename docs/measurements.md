@@ -122,7 +122,7 @@ Each row was measured against the binary of the row above it, in alternating rou
 
 | change | drawn ms | RSS KB | how it was found |
 |---|---|---|---|
-| base (task 7) | 5.7-5.9 | 6732 | |
+| base | 5.7-5.9 | 6732 | |
 | map the font file instead of reading it | 4.9 | 4672 | timing each startup phase: `fs::read` of the 2.5 MB font took 2.1 of 4.5 ms |
 | link glibc statically | 4.4-4.6 | 3400 | no dynamic loader before `main` |
 | rasterize common glyphs while the list loads | 4.1-4.3 | 3450 | the main thread waited 0.8 ms for the scan thread |

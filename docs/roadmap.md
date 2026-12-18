@@ -21,9 +21,8 @@ still ran.
 
 5. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-6. **Other launchers.** rlaunch and gmenu, named in the plan, are not reviewed yet ([research.md](research.md)).
+6. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-7. A public remote, and merging `escala-dibujo` into `main`.
-8. The weekly update routine (dependencies, `cargo deny`, the agent test of `query.md` run again).
+7. The weekly update routine (dependencies, `cargo deny`, the agent test of `query.md` run again).
