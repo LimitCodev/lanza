@@ -9,7 +9,9 @@ that own each program. Exact names come first, then the rest ranked the way the 
 and needs no X server, display or font, so it works over ssh, in a container, in CI and in an agent's sandbox. With no
 words it lists everything installed.
 
-Exit status: `0` when something matched, `1` when nothing did, `2` on an error.
+Exit status: `0` when something matched, `1` when nothing did, `2` on an error or an unknown option. `lanza query
+--help` prints the usage, in English whatever the locale. A reader that stops early (`| head -1`) ends lanza by
+SIGPIPE, quietly, as with any Unix tool. `tests/query.sh` checks all of this.
 
 ## Why an agent should ask lanza
 

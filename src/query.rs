@@ -1,4 +1,4 @@
-//! `lanza query [-a] [--json] [words]`: what is installed, for agents and scripts. No window, no X connection, no
+//! `lanza query [-a] [--json] [--] [words]`: what is installed, for agents and scripts. No window, no X connection, no
 //! font: it runs over ssh, in a container or in an agent's sandbox. It ranks apps and `PATH` programs together, the
 //! way the launcher does, exact names first, and prints one line per match: tab-separated by default, the fewest bytes
 //! (and tokens) that answer "is it installed, where, from which package and version"; every field with `--json`.
@@ -108,11 +108,35 @@ fn has_ignoring_case(hay: &[u8], t: &[u8]) -> bool {
 }
 
 /// Prints the matches for `args` (flags and words) and returns the exit status.
+/// English only, whatever the locale: its readers are agents and scripts.
+const HELP: &str = "\
+usage: lanza query [-a] [--json] [--] [words...]
+Installed apps (.desktop files) and PATH programs matching every word (any case, any part of the name, generic name
+or keywords, translated or not), exact names first. Paths are checked live. No display needed.
+output: a header, then one tab-separated line per match, at most 20, then '# N more: ...' if cut:
+  exact(1|0) kind(app|cmd) name path package version id    '-' marks an empty field
+  -a, --all   every match
+  --json      one JSON object per line, all fields, null for an empty one
+exit: 0 found, 1 nothing matched, 2 bad usage";
+
 pub fn run(args: &[String]) -> io::Result<i32> {
-    let all = args.iter().any(|a| a == "-a" || a == "--all");
-    let json = args.iter().any(|a| a == "--json");
-    let words: Vec<&str> =
-        args.iter().map(String::as_str).filter(|a| !matches!(*a, "-a" | "--all" | "--json")).collect();
+    let (mut all, mut json, mut words, mut flags) = (false, false, Vec::new(), true);
+    for a in args {
+        match a.as_str() {
+            "-a" | "--all" if flags => all = true,
+            "--json" if flags => json = true,
+            "--" if flags => flags = false,
+            "-h" | "--help" if flags => {
+                println!("{HELP}");
+                return Ok(0);
+            }
+            f if flags && f.starts_with('-') && f.len() > 1 => {
+                eprintln!("lanza query: unknown option {f} (lanza query --help)");
+                return Ok(2);
+            }
+            w => words.push(w),
+        }
+    }
     let toks = rank::tokens(&words.join(" "));
     // A program matches by its name alone: most names cannot, so no item is built for them. Folding an ASCII name is
     // lowercasing it; other names go to `rank::tier` as they are.

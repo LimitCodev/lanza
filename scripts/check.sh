@@ -1,7 +1,8 @@
 #!/bin/bash
-# Everything that must pass before a commit: format, lints, tests, the release build, the bench tools, the app list
-# against GLib, cargo-deny and the X end-to-end tests. Shellcheck and Xvfb run in the lab container (lab/run.sh) when
-# the host lacks them and podman is there. Tools that are missing anyway are reported as skipped, not passed.
+# Everything that must pass before a commit: format, lints, tests, the release build, `lanza query`'s command line,
+# the bench tools, the app list against GLib, cargo-deny and the X end-to-end tests. Shellcheck and Xvfb run in the
+# lab container (lab/run.sh) when the host lacks them and podman is there. Tools that are missing anyway are reported
+# as skipped, not passed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 step() { printf '\n== %s\n' "$1"; }
@@ -17,6 +18,7 @@ step "rustfmt"; cargo fmt --check
 step "clippy";  $nice cargo clippy --release --all-targets -- -D warnings
 step "tests";   $nice cargo test --release
 step "build";   $nice cargo build --release
+step "query";   tests/query.sh
 step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh; do bash -n "$f"; done
 host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lab/*.sh
 step "bench tools"
