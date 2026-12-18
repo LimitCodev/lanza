@@ -67,11 +67,12 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
     // The list is read on a second thread while the window opens; it ends before the first frame.
     let loader = thread::spawn(move || load(mode));
-    let disp = xwin::connect()?;
+    let backend_name = env("LANZA_BACKEND");
+    let disp = xwin::connect(matches!(backend_name.as_deref(), None | Some("xrender")))?;
     let (_, _, mw, mh) = disp.monitor;
     let dpi = layout::dpi_from_resources(&disp.resources);
     let l = layout::Layout::new(layout::scale(dpi, env("LANZA_SCALE").as_deref()), mw, mh);
-    let x = xwin::create(disp, l.w as u16, l.h as u16)?;
+    let mut x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     fonts.load_cache();
     let items = if mode == Mode::Wins {
@@ -83,12 +84,17 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let mut st = State::new(mode, items, prompt);
     st.msg = m;
     st.rows = l.rows;
-    let mut backend = draw::choose(env("LANZA_BACKEND").as_deref(), &x, &l);
+    let render = x.render.take();
+    let mut grab = x.take_grab();
+    let mut backend = draw::choose(backend_name.as_deref(), render, &x, &l);
 
     let code = loop {
         let out = match x.conn.wait_for_event()? {
             Event::Expose(e) if e.count == 0 => {
                 backend.frame(&x, &mut fonts, &st, &l, true)?;
+                // Only now: started from a key binding, the keyboard stays the window manager's until that key is
+                // released (80 ms or more), and the window must not wait for it to be drawn.
+                x.grabbed(&mut grab)?;
                 Out::Same
             }
             Event::KeyPress(k) => match keys::key(x.keymap.sym(k.detail, k.state.into()), k.state.into()) {

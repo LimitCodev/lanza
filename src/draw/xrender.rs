@@ -8,7 +8,7 @@ use crate::{
     layout::Layout,
     state::State,
     view,
-    xwin::{Res, Xwin},
+    xwin::{RenderAsk, Res, Xwin},
 };
 use std::{collections::HashMap, time::Instant};
 use x11rb::{
@@ -46,9 +46,10 @@ fn color(rgb: u32, alpha: u16) -> Color {
 
 impl<'a> Render<'a> {
     /// Fails when the server has no RENDER or no picture format for the window.
-    pub fn new(x: &'a Xwin, l: &Layout) -> Res<Render<'a>> {
-        x.conn.render_query_version(0, 11)?.reply()?;
-        let f = x.conn.render_query_pict_formats()?.reply()?;
+    pub fn new(ask: RenderAsk, x: &'a Xwin, l: &Layout) -> Res<Render<'a>> {
+        let (version, formats) = ask?;
+        version.reply(&x.conn)?;
+        let f = formats.reply(&x.conn)?;
         let a8 = f.formats.iter().find(|p| p.type_ == PictType::DIRECT && p.depth == 8 && p.direct.alpha_mask == 0xff);
         let a8 = a8.ok_or("RENDER has no A8 format")?.id;
         let visuals = f.screens.iter().flat_map(|s| &s.depths).flat_map(|d| &d.visuals);

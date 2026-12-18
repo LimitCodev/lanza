@@ -68,7 +68,7 @@ pub mod xrender;
 use crate::{
     font::Fonts,
     msg::get as msg,
-    xwin::{Res, Xwin},
+    xwin::{RenderAsk, Res, Xwin},
 };
 use std::{sync::LazyLock, time::Duration};
 
@@ -80,13 +80,15 @@ pub trait Backend<'a> {
 
 /// The backend `LANZA_BACKEND` names: xrender by default, the cheapest per key at every scale
 /// (docs/measurements.md); cpu when asked, or when the X server has no RENDER.
-pub fn choose<'a>(name: Option<&str>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
+pub fn choose<'a>(name: Option<&str>, ask: Option<RenderAsk>, x: &'a Xwin, l: &Layout) -> Box<dyn Backend<'a> + 'a> {
     match name {
         Some("cpu") => {}
-        None | Some("xrender") => match xrender::Render::new(x, l) {
-            Ok(r) => return Box::new(r),
-            Err(e) => eprintln!("lanza: {} ({e}); {}", msg().no_xrender, msg().using_cpu),
-        },
+        None | Some("xrender") => {
+            match ask.ok_or_else(|| "not asked".into()).and_then(|a| xrender::Render::new(a, x, l)) {
+                Ok(r) => return Box::new(r),
+                Err(e) => eprintln!("lanza: {} ({e}); {}", msg().no_xrender, msg().using_cpu),
+            }
+        }
         Some(other) => eprintln!("lanza: {}: LANZA_BACKEND={other}; {}", msg().no_backend, msg().using_cpu),
     }
     Box::new(cpu::Cpu::new(l))

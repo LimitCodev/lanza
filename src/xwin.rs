@@ -2,13 +2,42 @@
 //! pointer grab, and putting a frame on screen.
 
 use crate::{canvas::Canvas, keys::Keymap, theme::BG};
-use std::{error::Error, thread, time::Duration};
+use std::{error::Error, marker::PhantomData, thread, time::Duration};
 use x11rb::{
-    connection::{Connection, RequestConnection as _},
-    protocol::{randr::ConnectionExt as _, xproto::*},
+    connection::{Connection, RequestConnection as _, SequenceNumber},
+    cookie::Cookie,
+    protocol::{
+        randr::ConnectionExt as _,
+        render::{self, ConnectionExt as _, QueryPictFormatsReply, QueryVersionReply},
+        xproto::*,
+    },
     rust_connection::RustConnection,
     wrapper::ConnectionExt as _,
+    x11_utils::TryParse,
 };
+
+/// A reply read later, after other work: a cookie borrows the connection, which moves into `Xwin`, so only its
+/// sequence number is kept. `forget` keeps the cookie's drop from discarding the reply.
+pub struct Later<R>(SequenceNumber, PhantomData<R>);
+
+impl<R: TryParse> Later<R> {
+    fn new(c: Cookie<'_, RustConnection, R>) -> Self {
+        let s = c.sequence_number();
+        std::mem::forget(c);
+        Later(s, PhantomData)
+    }
+
+    pub fn reply(self, c: &RustConnection) -> Res<R> {
+        Ok(R::try_parse(&c.wait_for_reply_or_error(self.0)?)?.0)
+    }
+}
+
+/// RENDER's version and picture formats, asked with everything else at connect time; `Err` when the server has no
+/// RENDER.
+/// The keyboard and pointer grabs asked for at connect time.
+pub type Grab = (Later<GrabKeyboardReply>, Later<GrabPointerReply>);
+
+pub type RenderAsk = Res<(Later<QueryVersionReply>, Later<QueryPictFormatsReply>)>;
 
 pub struct Xwin {
     pub conn: RustConnection,
@@ -22,6 +51,9 @@ pub struct Xwin {
     pub(crate) w: u16,
     pub(crate) h: u16,
     pub keymap: Keymap,
+    /// Taken by the xrender backend; `None` when another backend was asked for.
+    pub render: Option<RenderAsk>,
+    grab: Option<Grab>,
 }
 
 pub type Res<T> = Result<T, Box<dyn Error>>;
@@ -39,19 +71,44 @@ pub struct Display {
     pub(crate) depth: u8,
     visual: Visualid,
     argb: bool,
+    render: Option<RenderAsk>,
+    grab: Option<Grab>,
 }
 
-pub fn connect() -> Res<Display> {
+/// `render`: ask for RENDER's formats too, for the xrender backend.
+pub fn connect(render: bool) -> Res<Display> {
     let (conn, n) = RustConnection::connect(None)?;
     let setup = conn.setup();
     let screen = &setup.roots[n];
     let (root, (min, max)) = (screen.root, (setup.min_keycode, setup.max_keycode));
-    // Everything asked at once; the replies are read after: a few round trips in all.
+    // Everything asked at once; the replies are read after: a few round trips in all. An extension's requests wait
+    // for its opcode, so both are asked for first.
+    conn.prefetch_extension_information(x11rb::protocol::randr::X11_EXTENSION_NAME)?;
+    if render {
+        conn.prefetch_extension_information(render::X11_EXTENSION_NAME)?;
+    }
     conn.prefetch_maximum_request_bytes();
+    // The keyboard is grabbed on the root, which is always viewable, so it needs no window: asked first, its reply is
+    // read in `Xwin::grabbed`, after the window, the font and the list.
+    let ptr = conn.grab_pointer(
+        false,
+        root,
+        EventMask::BUTTON_PRESS,
+        GrabMode::ASYNC,
+        GrabMode::ASYNC,
+        x11rb::NONE,
+        x11rb::NONE,
+        x11rb::CURRENT_TIME,
+    )?;
+    let grab = Some((Later::new(grab_keyboard(&conn, root)?), Later::new(ptr)));
     let pointer = conn.query_pointer(root)?;
     let monitors = conn.randr_get_monitors(root, true)?;
     let kb = conn.get_keyboard_mapping(min, max - min + 1)?;
     let rm = conn.get_property(false, root, AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING, 0, 1 << 16)?;
+    let ask = |c: &RustConnection| -> RenderAsk {
+        Ok((Later::new(c.render_query_version(0, 11)?), Later::new(c.render_query_pict_formats()?)))
+    };
+    let render = render.then(|| ask(&conn));
     let argb = screen
         .allowed_depths
         .iter()
@@ -83,12 +140,14 @@ pub fn connect() -> Res<Display> {
         depth,
         visual,
         argb: depth == 32,
+        render,
+        grab,
     })
 }
 
 /// Opens the window, `w` × `h`, centered on the monitor, and grabs the keyboard.
 pub fn create(p: Display, w: u16, h: u16) -> Res<Xwin> {
-    let Display { conn, root, monitor: (mx, my, mw, mh), keymap, depth, visual, argb, .. } = p;
+    let Display { conn, root, monitor: (mx, my, mw, mh), keymap, depth, visual, argb, render, grab, .. } = p;
     let x = mx + (mw.saturating_sub(w) / 2) as i16;
     let y = my + (mh.saturating_sub(h) / 2) as i16;
     // A 32-bit visual lets a compositor show the round corners as clear; without one the corners show black.
@@ -107,36 +166,37 @@ pub fn create(p: Display, w: u16, h: u16) -> Res<Xwin> {
     let gc = conn.generate_id()?;
     conn.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
     conn.map_window(win)?;
-    grab(&conn, root)?;
-    Ok(Xwin { conn, root, win, gc, depth, visual, x, y, w, h, keymap })
+    // Sent now, so the server works while lanza loads the font: x11rb would hold them until the first wait.
+    conn.flush()?;
+    Ok(Xwin { conn, root, win, gc, depth, visual, x, y, w, h, keymap, render, grab })
 }
 
-/// The keyboard is grabbed on the root, which is always viewable, so it does not wait for the map. The key that
-/// started lanza may still hold i3's grab for a moment: try for up to 200 ms, as rofi does, then give up.
-fn grab(c: &RustConnection, root: Window) -> Res<()> {
-    let ptr = c.grab_pointer(
-        false,
-        root,
-        EventMask::BUTTON_PRESS,
-        GrabMode::ASYNC,
-        GrabMode::ASYNC,
-        x11rb::NONE,
-        x11rb::NONE,
-        x11rb::CURRENT_TIME,
-    )?;
-    for _ in 0..200 {
-        let r = c.grab_keyboard(false, root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?.reply()?;
-        if r.status == GrabStatus::SUCCESS {
-            // The pointer grab only lets a click outside close lanza: not getting it is fine.
-            let _ = ptr.reply();
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(1));
-    }
-    Err(crate::msg::get().no_keyboard.into())
+fn grab_keyboard(c: &RustConnection, root: Window) -> Res<Cookie<'_, RustConnection, GrabKeyboardReply>> {
+    Ok(c.grab_keyboard(false, root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?)
 }
 
 impl Xwin {
+    /// The grabs asked for in `connect`, for `grabbed`.
+    pub fn take_grab(&mut self) -> Option<Grab> {
+        self.grab.take()
+    }
+
+    /// Waits for the keyboard grab in `g`; does nothing once it holds. The key binding that started lanza holds the
+    /// keyboard until its key is released: try for up to a second, then give up.
+    pub fn grabbed(&self, g: &mut Option<Grab>) -> Res<()> {
+        let Some((mut kb, ptr)) = g.take() else { return Ok(()) };
+        for _ in 0..1000 {
+            if kb.reply(&self.conn)?.status == GrabStatus::SUCCESS {
+                // The pointer grab only lets a click outside close lanza: not getting it is fine.
+                let _ = ptr.reply(&self.conn);
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(1));
+            kb = Later::new(grab_keyboard(&self.conn, self.root)?);
+        }
+        Err(crate::msg::get().no_keyboard.into())
+    }
+
     /// Sends the full-width band of `h` rows starting at row `y`: contiguous in the canvas, so nothing is copied.
     pub fn put(&self, cv: &Canvas, y: i32, h: i32) -> Res<()> {
         // shortcut: pixels are sent in the host's byte order; a server of the other order (none on x86/ARM) shows wrong colors.

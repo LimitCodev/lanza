@@ -60,6 +60,41 @@ With xrender as the default, measured again after the scale changes (10 runs): d
 rofi 93 ms; RSS 3.5 MB against 36 MB. xrender's 0.4 ms more to open is paid back by the second key at scale 1 and by
 the first at scale 2.
 
+### Round trips before the first frame
+
+Timing each phase inside the process (median of 10, ms from the start of `main`) showed xrender's extra 0.4 ms was
+`Render::new`: two round trips (RENDER's version, then its picture formats) plus a third, hidden one for RENDER's
+opcode, since x11rb only asks for an extension's opcode on its first request. Three changes:
+
+- RENDER's and RandR's opcodes are asked for first in `connect`, and RENDER's version and formats go with the other
+  connect requests; their replies are read when the backend is built.
+- The keyboard and pointer grabs are sent in `connect` too, before the window exists, and `create` flushes, so the
+  server answers while lanza loads the font and the list.
+- The keyboard grab's reply is read only after the first frame is on screen.
+
+| phase (xrender) | before | after |
+|---|---|---|
+| backend built | 1.37 | 0.75 |
+| first frame sent | 2.28 | 1.72 |
+
+`bench/startup.sh`, 15 runs, alternating with the old binary: default **2.6 ms** drawn (was 3.2), cpu 2.9 ms. xrender
+now opens faster than cpu as well as costing less per key.
+
+The last change matters most in real use, which `bench/startup.sh` cannot see: started from i3's `Mod+d`, the
+keyboard stays i3's until the `d` is released, and lanza used to wait for its grab before drawing. With an 80 ms key
+press sent through xdotool and i3 (5 runs, ms from the key press):
+
+| | lanza starts | first frame | keyboard grabbed |
+|---|---|---|---|
+| grab, then draw | 21 | 115-116 | 114-115 |
+| draw, then grab | 21 | **22.5-23.5** | 114-115 |
+
+So the window shows about 92 ms sooner, a whole key press. Keys typed before the grab holds were never lanza's either
+way; the 21 ms before lanza starts are xdotool, i3 and `sh -c`.
+
+RSS of the binary's own mapped text varies between 0.8 and 1.6 MB from run to run with the state of the page cache
+(the same file copied again maps twice the pages); the process's anonymous memory, 1.2 MB, is the stable number.
+
 CPU time comes from `/proc/PID/stat` in clock ticks (10 ms): lanza's startup is below one tick.
 
 ### What each change bought
