@@ -13,8 +13,8 @@ as skipped has not passed.
 ## Code
 
 - Every source file under 300 lines, starting with a `//!` comment that says what it is for.
-- `unsafe` is denied crate-wide. The two exceptions (`Canvas::bytes`, `font::map`) carry a `SAFETY` comment; a new one
-  needs the same and a measured reason.
+- `unsafe` is denied crate-wide. The three exceptions (`Canvas::bytes`, `font::map`, the `no_mangle` C `main`) carry
+  a `SAFETY` comment; a new one needs the same and a measured reason.
 - No new dependency for what a few lines do. `cargo deny check` allows MIT and Apache-2.0 only, one version of each
   crate, crates.io only.
 - Comments, identifiers and docs in English. Text the user reads goes through `src/msg.rs`, in English and Spanish.

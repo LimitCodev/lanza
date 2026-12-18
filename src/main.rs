@@ -1,5 +1,11 @@
 //! lanza: opens over the monitor under the pointer, takes a few keys, starts what was picked and exits. Nothing stays
 //! running between uses.
+//!
+//! `no_main`: std's own entry point costs 60 µs of a 430 µs process (19 syscalls: it reads `/proc/self/maps` to find
+//! the stack's guard page, maps a signal stack and installs overflow handlers, ignores SIGPIPE and polls fds 0-2).
+//! lanza keeps only what it needs from that: fds 0-2 open, in `stdio_open`. SIGPIPE stays the default, so
+//! `lanza query | head -1` ends quietly like any Unix tool, instead of printing "Broken pipe" and exiting 2.
+#![no_main]
 
 use lanza::{
     cmds, desktop, draw, exec, font, history,
@@ -15,13 +21,30 @@ use std::{
 };
 use x11rb::{connection::Connection, protocol::Event};
 
-fn main() {
+/// The C `main`, called by glibc's start code; `std::env::args` still works, as std reads them in `.init_array`.
+// SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
+    stdio_open();
     match run() {
         Ok(code) => std::process::exit(code),
         Err(e) => {
             eprintln!("lanza: {e}");
             std::process::exit(2)
         }
+    }
+}
+
+/// Opens /dev/null on whichever of fds 0-2 is closed, as std's entry point did: else the X socket could become fd 1
+/// and a print would go into it. Usually one open and one close.
+fn stdio_open() {
+    use std::os::fd::{AsRawFd as _, IntoRawFd as _};
+    while let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/null") {
+        if f.as_raw_fd() > 2 {
+            break;
+        }
+        let _ = f.into_raw_fd();
     }
 }
 

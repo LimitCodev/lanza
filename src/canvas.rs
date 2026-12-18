@@ -55,7 +55,7 @@ impl Canvas {
         out
     }
 
-    /// The pixels as bytes, in the host's order, for the X server. One of the two unsafe blocks, with `font::map`:
+    /// The pixels as bytes, in the host's order, for the X server. One of the three unsafe exceptions, with `font::map` and `main`:
     /// copying instead would cost a pass over every pixel sent.
     #[allow(unsafe_code)]
     pub fn bytes(&self) -> &[u8] {

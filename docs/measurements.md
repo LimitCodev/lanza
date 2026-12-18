@@ -92,6 +92,25 @@ press sent through xdotool and i3 (5 runs, ms from the key press):
 So the window shows about 92 ms sooner, a whole key press. Keys typed before the grab holds were never lanza's either
 way; the 21 ms before lanza starts are xdotool, i3 and `sh -c`.
 
+### Before `main`
+
+std's own entry point ran 19 syscalls before lanza's first line: it reads `/proc/self/maps` (through glibc's
+`pthread_getattr_np`, to find the main stack's guard page), asks for the CPU affinity, maps an 8 KB signal stack and
+installs SIGSEGV and SIGBUS handlers for its "stack overflow" message, ignores SIGPIPE, and polls fds 0-2.
+`#![no_main]` with a C `main` keeps only the fd check (`stdio_open`: one open, one close). Timed with a loop of
+`posix_spawn` and `waitpid` (`lanza --version`, 3000 runs, 3 alternating rounds):
+
+| entry | µs per process | syscalls |
+|---|---|---|
+| std `main` | 434-445 | 35 |
+| C `main` | **380-382** | 16 |
+
+`lanza query brave` (300 runs): 1.69 → 1.54 ms. Every start, with or without a window, saves the same.
+
+Two behaviours change, both for the better: `lanza query ... | head -1` used to print "lanza: Broken pipe" and exit
+2, and now ends on SIGPIPE (status 141) like any Unix tool; a stack overflow, which lanza's code has no recursion to
+cause, is a plain SIGSEGV instead of std's message.
+
 RSS of the binary's own mapped text varies between 0.8 and 1.6 MB from run to run with the state of the page cache
 (the same file copied again maps twice the pages); the process's anonymous memory, 1.2 MB, is the stable number.
 
