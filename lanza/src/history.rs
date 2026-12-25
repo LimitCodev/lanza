@@ -34,11 +34,26 @@ fn set(h: &HashMap<String, u32>, items: &mut [Item]) {
     }
 }
 
+/// The sum of picks at which the history forgets: every count is halved and the zeros go. A favorite of years would else
+/// need as many picks of another to lose its place, and the file would only grow. No dates are kept.
+const CAP: u32 = 1000;
+
+fn forget(h: &mut HashMap<String, u32>) {
+    if h.values().fold(0, |s: u32, &n| s.saturating_add(n)) > CAP {
+        h.retain(|_, n| {
+            *n /= 2;
+            *n > 0
+        });
+    }
+}
+
 /// Adds one pick of `key`. Written to a temporary file and renamed, so a crash never leaves half a file.
 pub fn bump(key: &str) -> io::Result<()> {
     let Some(p) = path() else { return Ok(()) };
     let mut h = load();
-    *h.entry(key.to_owned()).or_default() += 1;
+    let n = h.entry(key.to_owned()).or_default();
+    *n = n.saturating_add(1);
+    forget(&mut h);
     let mut rows: Vec<_> = h.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let text: String = rows.iter().fold(String::new(), |mut s, (k, n)| {
@@ -55,6 +70,17 @@ mod tests {
         let h = super::parse("3\tapp:brave.desktop\njunk\nx\tcmd:ls\n1\tcmd:htop\n");
         assert_eq!(h.len(), 2);
         assert_eq!(h["app:brave.desktop"], 3);
+    }
+
+    #[test]
+    fn forgets_old_favorites_and_keeps_their_order() {
+        let mut h = super::parse("600\ta\n399\tb\n1\tc\n");
+        super::forget(&mut h);
+        assert_eq!(h["a"], 600, "1000 in all: kept");
+        h.insert("d".into(), 1);
+        super::forget(&mut h);
+        assert_eq!((h["a"], h["b"], h.len()), (300, 199, 2), "one pick each: gone");
+        super::forget(&mut super::parse("4294967295\ta\n4294967295\tb\n"));
     }
 
     #[test]
