@@ -1,0 +1,185 @@
+//! As much of SQLite's file format as reading one table takes (<https://www.sqlite.org/fileformat2.html>): rpm keeps its
+//! packages in such a file. Pages are read one at a time, never the whole file (100 MB on a desktop), and nothing in it is
+//! trusted: every number is checked, and a damaged file ends in `None`.
+
+use std::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Path};
+
+pub struct Sqlite {
+    file: fs::File,
+    page: usize,
+    /// Bytes of a page in use: some files keep a few at its end for extensions.
+    used: usize,
+    pages: u32,
+    /// Pages written since the last checkpoint, by number: where each is in the write-ahead log.
+    newer: HashMap<u32, u64>,
+    wal: Option<fs::File>,
+}
+
+fn be(b: &[u8], at: usize, n: usize) -> Option<usize> {
+    Some(b.get(at..at + n)?.iter().fold(0, |a, x| a << 8 | usize::from(*x)))
+}
+
+/// SQLite's own integers: 7 bits a byte, high first, up to 9 bytes. The value and how many bytes it took.
+fn varint(b: &[u8], at: usize) -> Option<(usize, usize)> {
+    let mut v = 0u64;
+    for i in 0..9 {
+        let x = u64::from(*b.get(at + i)?);
+        if i == 8 {
+            return Some((usize::try_from(v << 8 | x).ok()?, 9));
+        }
+        v = v << 7 | x & 0x7f;
+        if x < 0x80 {
+            return Some((usize::try_from(v).ok()?, i + 1));
+        }
+    }
+    None
+}
+
+impl Sqlite {
+    pub fn open(p: &Path) -> Option<Self> {
+        let file = fs::File::open(p).ok()?;
+        let mut h = [0; 100];
+        file.read_exact_at(&mut h, 0).ok()?;
+        let page = match be(&h, 16, 2)? {
+            1 => 65536,
+            n => n,
+        };
+        if !h.starts_with(b"SQLite format 3\0") || !page.is_power_of_two() || page < 512 {
+            return None;
+        }
+        let used = page - usize::from(h[20]);
+        let mut wal_path = p.as_os_str().to_owned();
+        wal_path.push("-wal");
+        let wal = fs::File::open(wal_path).ok();
+        let mut s = Sqlite { file, page, used, pages: 0, newer: HashMap::new(), wal };
+        s.log();
+        let pages = s.file.metadata().ok()?.len() / page as u64;
+        s.pages = u32::try_from(pages).ok()?.max(s.newer.keys().copied().max().unwrap_or(0));
+        Some(s)
+    }
+
+    /// Whether changes wait in the log: something is writing, or was killed at it.
+    pub fn at_work(&self) -> bool {
+        !self.newer.is_empty()
+    }
+
+    /// Finds the pages in the write-ahead log, up to its last whole transaction: frames with the header's salt, the last
+    /// of each transaction marked with the size of the file.
+    fn log(&mut self) -> Option<()> {
+        let wal = self.wal.as_ref()?;
+        let mut h = [0; 32];
+        wal.read_exact_at(&mut h, 0).ok()?;
+        if be(&h, 8, 4)? != self.page {
+            return None;
+        }
+        let (mut at, mut open, mut f) = (32, Vec::new(), [0; 24]);
+        while wal.read_exact_at(&mut f, at).is_ok() && f[8..16] == h[16..24] {
+            open.push((u32::try_from(be(&f, 0, 4)?).ok()?, at + 24));
+            if be(&f, 4, 4)? != 0 {
+                self.newer.extend(open.drain(..));
+            }
+            at += 24 + self.page as u64;
+        }
+        Some(())
+    }
+
+    fn page(&self, n: usize) -> Option<Vec<u8>> {
+        let n = u32::try_from(n).ok().filter(|n| (1..=self.pages).contains(n))?;
+        let mut b = vec![0; self.page];
+        match (self.newer.get(&n), &self.wal) {
+            (Some(at), Some(wal)) => wal.read_exact_at(&mut b, *at).ok()?,
+            _ => self.file.read_exact_at(&mut b, u64::from(n - 1) * self.page as u64).ok()?,
+        }
+        Some(b)
+    }
+
+    /// Calls `row` with each record of the table `name`.
+    pub fn table(&self, name: &str, row: &mut impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
+        let mut root = None;
+        // The first page holds the list of tables: type, name, table, root page, text.
+        self.walk(1, &mut |r| {
+            let c = columns(r)?;
+            if c.first()? == b"table" && c.get(1)? == &name.as_bytes() {
+                root = be(c.get(3)?, 0, c[3].len());
+            }
+            Some(())
+        })?;
+        self.walk(root?, row)
+    }
+
+    /// Calls `row` with each record of the tree at page `root`.
+    fn walk(&self, root: usize, row: &mut impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
+        let mut todo = vec![root];
+        // No tree has more pages than the file: a damaged one that leads back to itself ends here.
+        let mut left = self.pages;
+        while let Some(n) = todo.pop() {
+            left = left.checked_sub(1)?;
+            let b = self.page(n)?;
+            let at = if n == 1 { 100 } else { 0 };
+            // Inner pages lead to others, leaves hold the records.
+            let cells = match b[at] {
+                5 => {
+                    todo.push(be(&b, at + 8, 4)?);
+                    at + 12
+                }
+                13 => at + 8,
+                _ => return None,
+            };
+            for i in 0..be(&b, at + 3, 2)? {
+                let c = be(&b, cells + 2 * i, 2)?;
+                if b[at] == 5 {
+                    todo.push(be(&b, c, 4)?);
+                } else {
+                    row(&self.record(&b, c)?)?;
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// The record of the cell at `at` in page `b`, gathered from the pages it continues in.
+    fn record(&self, b: &[u8], at: usize) -> Option<Vec<u8>> {
+        let (len, n) = varint(b, at)?;
+        let (_, m) = varint(b, at + n)?;
+        if len > self.pages as usize * self.page {
+            return None;
+        }
+        // What stays in the first page, by the format's own rule.
+        let (most, least) = (self.used - 35, (self.used - 12) * 32 / 255 - 23);
+        let here = if len <= most {
+            len
+        } else {
+            let k = least + (len - least) % (self.used - 4);
+            if k <= most { k } else { least }
+        };
+        let at = at + n + m;
+        let mut r = b.get(at..at + here)?.to_vec();
+        let mut next = if len > here { be(b, at + here, 4)? } else { 0 };
+        while r.len() < len {
+            let p = self.page(next)?;
+            next = be(&p, 0, 4)?;
+            r.extend_from_slice(&p[4..self.used.min(4 + len - r.len())]);
+        }
+        Some(r)
+    }
+}
+
+/// The columns of a record, as bytes.
+pub fn columns(r: &[u8]) -> Option<Vec<&[u8]>> {
+    let (head, mut h) = varint(r, 0)?;
+    let (mut at, mut out) = (head, Vec::new());
+    while h < head {
+        let (kind, n) = varint(r, h)?;
+        h += n;
+        let len = match kind {
+            0 | 8 | 9 => 0,
+            1..=4 => kind,
+            5 => 6,
+            6 | 7 => 8,
+            _ => kind.checked_sub(12)? / 2,
+        };
+        out.push(r.get(at..at.checked_add(len)?)?);
+        at += len;
+    }
+    Some(out)
+}

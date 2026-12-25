@@ -284,5 +284,6 @@ fn says_which_package_manager_is_not_read() {
     assert_eq!(unread(&d.0), Some("rpm"));
 }
 
+mod rpm;
 mod spelling;
 mod text;
