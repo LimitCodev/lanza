@@ -299,3 +299,15 @@ same alternating rounds:
 | `lsinstalled ripgrep` (a package name) | 1.89 | 1.90 |
 | `lsinstalled --all` | 12.81 | 12.89 |
 | the package cache rebuilt | 42.2 | 40.7 |
+
+## The launcher: whole names first, a history that forgets, stdin before the window
+
+Against the binary before, alternating, medians of 24 starts on Xvfb in a container (4 CPUs), so not comparable with the
+laptop's own numbers above:
+
+| | before | after |
+|---|---|---|
+| `lanza apps`, start to drawn | 3.0 ms | 2.9 ms |
+| `lanza commands`, start to drawn | 2.8 ms | 2.8 ms |
+| ordering 1248 matches of 3000 names | 5-6 µs | 8 µs |
+| ordering 122 222 matches of 300 000 names | 0.9-1.1 ms | 2.3-2.5 ms |

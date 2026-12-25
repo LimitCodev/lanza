@@ -69,6 +69,13 @@ fade-exclude = [ "class_g = 'Lanza'" ];
 | Tab | next mode |
 | Esc, Ctrl+c, a click outside | close |
 
+A name typed whole comes first: `git` and Enter starts `git`, however often `github-desktop` was picked. Then come names
+that start with the words, and among equals the ones picked most. At 1000 picks in all every count is halved, so an old
+favorite makes room; no dates are kept.
+
+`lanza dmenu` opens once stdin ends, so a slow command before the pipe never holds the keyboard. dmenu's other flags are
+accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
+
 | environment | |
 |---|---|
 | `LANZA_FONT=/path/font.ttf` | the font; by default the first of JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono found. `--font PATH` does the same |

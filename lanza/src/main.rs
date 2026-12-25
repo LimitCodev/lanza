@@ -14,7 +14,7 @@ use lsinstalled::{
 use state::{Mode, Out, State};
 use std::{
     error::Error,
-    io::{self, BufRead, Write},
+    io::{self, IsTerminal as _, Read as _, Write},
     os::unix::process::CommandExt,
     process::{Command, Stdio},
 };
@@ -50,11 +50,17 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 println!("lanza {}", env!("CARGO_PKG_VERSION"));
                 return Ok(0);
             }
+            // Ignored as the rest are, it would show the password on the screen.
+            "-P" | "-password" | "--password" if mode == Mode::Dmenu => return Err(m.no_password.into()),
             // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
             _ if mode == Mode::Dmenu => {}
             _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help).into()),
         }
     }
+
+    // All of stdin before the window: lanza takes the keyboard with the window, and a slow producer would leave the
+    // whole desktop without one until it ended.
+    let lines = if mode == Mode::Dmenu { Some(lines(m)?) } else { None };
 
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
@@ -68,7 +74,11 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let mut x = xwin::create(disp, l.w as u16, l.h as u16)?;
     let mut fonts = font::Fonts::load(&font)?;
     fonts.load_cache();
-    let items = if mode == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(mode) };
+    let items = match lines {
+        Some(l) => l,
+        None if mode == Mode::Wins => wm::list(&x.conn, x.root)?,
+        None => load(mode),
+    };
     let mut st = State::new(mode, items, prompt);
     st.msg = m;
     st.rows = l.rows;
@@ -135,18 +145,22 @@ fn load(mode: Mode) -> Vec<Item> {
             .into_iter()
             .map(|(c, dir)| Item::new(c, String::new(), "", String::new(), Action::Cmd { dir }))
             .collect(),
-        Mode::Dmenu => io::stdin()
-            .lock()
-            .lines()
-            .map_while(Result::ok)
-            .map(|l| Item::new(l, String::new(), "", String::new(), Action::Line))
-            .collect(),
-        Mode::Wins => Vec::new(),
+        Mode::Dmenu | Mode::Wins => return Vec::new(),
     };
-    if matches!(mode, Mode::Apps | Mode::Cmds) {
-        history::apply(&mut items);
-    }
+    history::apply(&mut items);
     items
+}
+
+/// The lines on stdin, one item each. One that is not UTF-8 loses only its odd bytes; it used to end the list.
+fn lines(m: &msg::Msg) -> Result<Vec<Item>, Box<dyn Error>> {
+    let mut stdin = io::stdin().lock();
+    if stdin.is_terminal() {
+        return Err(m.no_lines.into());
+    }
+    let mut b = Vec::new();
+    stdin.read_to_end(&mut b)?;
+    let text = String::from_utf8_lossy(&b);
+    Ok(text.lines().map(|l| Item::new(l.into(), String::new(), "", String::new(), Action::Line)).collect())
 }
 
 fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
