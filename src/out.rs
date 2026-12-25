@@ -1,7 +1,8 @@
 //! One record as a line: tab-separated fields, or a JSON object. Names come from files on disk, so control characters
 //! are escaped in both: no name can break a line or reach the terminal as an escape sequence.
 
-use std::fmt::Write as _;
+use crate::sys::fmt::Write as _;
+use crate::sys::prelude::*;
 
 /// Characters a reader cannot see and that change what it sees: C1 controls, which some terminals obey as escape sequences;
 /// line separators; marks that reorder text; zero-width and blank ones; tags and variation selectors, which spell text

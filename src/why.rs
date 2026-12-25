@@ -5,8 +5,9 @@
 mod binfmt;
 
 use crate::cmds;
-use std::{
-    fs,
+use crate::sys::prelude::*;
+use crate::sys::{
+    call, fs,
     os::unix::fs::{FileExt as _, MetadataExt as _, PermissionsExt as _},
     path::Path,
 };
@@ -18,13 +19,12 @@ const ELF: &[u8] = b"\x7fELF";
 
 /// Why this user may not run `p`, which is there.
 pub fn denied(p: &str) -> String {
-    let noexec = |v: rustix::fs::StatVfs| v.f_flag.contains(rustix::fs::StatVfsMountFlags::NOEXEC);
     let Ok(m) = fs::metadata(p) else { return "there, but this user cannot run it".into() };
     let mode = m.permissions().mode() & 0o7777;
     if mode & 0o111 == 0 {
         return format!("there, but not executable: mode {mode:04o}");
     }
-    if rustix::fs::statvfs(p).is_ok_and(noexec) {
+    if call::mounted_noexec(p.as_ref()) {
         return "there, but on a file system mounted noexec".into();
     }
     let owner = name("/etc/passwd", m.uid());
@@ -168,13 +168,13 @@ fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
 
 /// This machine's name when it does not run code for `machine`; `None` when it does, or may (32-bit code on 64 bits).
 fn foreign(machine: u64, big: bool) -> Option<&'static str> {
-    let runs: &[u64] = match std::env::consts::ARCH {
+    let runs: &[u64] = match crate::sys::env::consts::ARCH {
         "x86_64" => &[62, 3],
         "x86" => &[3],
         "aarch64" => &[183, 40],
         _ => return None,
     };
-    (big != cfg!(target_endian = "big") || !runs.contains(&machine)).then_some(std::env::consts::ARCH)
+    (big != cfg!(target_endian = "big") || !runs.contains(&machine)).then_some(crate::sys::env::consts::ARCH)
 }
 
 fn arch(machine: u64) -> String {

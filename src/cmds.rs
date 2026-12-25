@@ -9,7 +9,9 @@
 mod lists;
 
 use crate::needle::{ALL, Asked};
-use std::{
+use crate::sys::prelude::*;
+use crate::sys::{
+    call,
     collections::HashSet,
     env, fs,
     os::unix::fs::{MetadataExt, PermissionsExt},
@@ -46,16 +48,14 @@ fn split_path() -> Vec<String> {
 fn runnable(p: &Path) -> bool {
     fs::metadata(p).is_ok_and(|m| {
         let mode = m.permissions().mode();
-        m.is_file()
-            && (mode & 0o111 == 0o111
-                || mode & 0o111 != 0 && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
+        m.is_file() && (mode & 0o111 == 0o111 || mode & 0o111 != 0 && call::may_run(p))
     })
 }
 
 /// The same for a file about to be named in an answer: the kernel is always asked, as a file with every bit may still be
 /// on a mount that runs nothing.
 fn runs(p: &Path) -> bool {
-    fs::metadata(p).is_ok_and(|m| m.is_file()) && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok()
+    fs::metadata(p).is_ok_and(|m| m.is_file()) && call::may_run(p)
 }
 
 /// Every program in `PATH` as (name, index in `path_dirs()`), once each and from the first directory that has it,
@@ -148,7 +148,7 @@ mod tests {
         };
         // Group x but not owner x: the owner cannot run it, though "some x bit" would say so. Root can: the kernel lets
         // root run a file with any x bit (CI containers run as root).
-        let root = rustix::process::geteuid().is_root();
+        let root = call::geteuid() == 0;
         assert_eq!((runs(0o610), runs(0o605)), (root, root), "others may run it, its owner may not");
         assert!(runs(0o700) && runs(0o755) && !runs(0o644));
         assert!(!runnable(&d), "a directory");

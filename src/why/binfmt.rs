@@ -1,7 +1,8 @@
 //! The formats this machine's kernel hands to other programs (`binfmt_misc`): qemu for another machine's code, Wine for
 //! `.exe` files.
 
-use std::{fs, path::Path};
+use crate::sys::prelude::*;
+use crate::sys::{fs, path::Path};
 
 /// Whether the kernel may start `p`, a file with these first bytes, through one of them: an entry takes it, or, as in a
 /// container, the entries cannot be seen.

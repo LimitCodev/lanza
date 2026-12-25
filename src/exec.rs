@@ -1,5 +1,7 @@
 //! The `Exec` key of a `.desktop` file turned into argv: quoting, escapes and field codes as the Desktop Entry spec says.
 
+use crate::sys::prelude::*;
+
 /// Splits `exec` into arguments. `%c` is the app's name, `%k` its file, `%%` a percent sign; the file and URL codes
 /// (`%f %F %u %U` and the deprecated ones) are dropped, since lsinstalled opens an app without files.
 pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
@@ -13,7 +15,7 @@ pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
             '\\' if in_quotes => cur.extend(it.next()),
             ' ' | '\t' if !in_quotes => {
                 if !cur.is_empty() || quoted {
-                    out.push(std::mem::take(&mut cur));
+                    out.push(crate::sys::mem::take(&mut cur));
                 }
                 quoted = false;
             }
@@ -50,7 +52,7 @@ pub fn program(argv: &[String]) -> Option<&str> {
         if a == "PATH" || a.starts_with("PATH=") || a.starts_with("--s") || short && a.contains(['S', 'P']) {
             break;
         }
-        let skip = std::mem::replace(&mut value, matches!(a.as_str(), "-u" | "--unset" | "-C" | "--chdir"));
+        let skip = crate::sys::mem::replace(&mut value, matches!(a.as_str(), "-u" | "--unset" | "-C" | "--chdir"));
         if !skip && !a.starts_with('-') && !a.contains('=') {
             return Some(a);
         }

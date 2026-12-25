@@ -18,7 +18,14 @@ categories = ["command-line-utilities"]
 [lints]
 workspace = true
 
+[[bin]]
+name = "lsinstalled"
+path = "src/main.rs"
+# Without std there is no test harness: the same modules are tested in the library, and the command by tests/*.sh.
+test = false
+
 [dependencies]
+# For the library only; the command makes its own system calls (src/sys/call.rs).
 # access(X_OK): whether this user can run a file, as the kernel decides it. geteuid: whose cache is trusted.
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
@@ -33,8 +40,13 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# A program without std cannot unwind.
+[profile.dev]
+panic = "abort"
+
 [workspace.lints.rust]
-# Denied everywhere; the two exceptions, Canvas::bytes and font::map, say why next to their SAFETY comments.
+# Denied everywhere; the exceptions (Canvas::bytes, font::map, the C mains, the system layer in src/sys) say why next to
+# their SAFETY comments.
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

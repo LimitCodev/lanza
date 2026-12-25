@@ -443,3 +443,39 @@ several words, accents, two languages, `TryExec` there or not. A version broken 
 in 26 of 80 systems.
 
 Tried and left out: `opt-level` `s` and `z` make the binary 6 and 10 % smaller, not faster.
+
+## Without std or a C library
+
+A static program that does nothing took 425 us where one without a C library took 253, and `lsinstalled git` 610. The
+command is now built without either ([no-libc.md](no-libc.md)). Medians of 2000 alternating rounds on a busy machine:
+compare the columns, not the tables.
+
+| | wall us, before | after | | page faults, before | after |
+|---|---|---|---|---|---|
+| `/bin/true` | 922 | | | 64 | |
+| `lsinstalled --version` | 623 | 397 | -36 % | 36 | 14 |
+| `lsinstalled git` | 824 | 547 | -34 % | 49 | 21 |
+| eight programs | 1180 | 897 | -24 % | 53 | 22 |
+| `lsinstalled ripgrep` (a package name) | 1333 | 1047 | -21 % | 62 | 38 |
+| `lsinstalled zzz` (missing) | 1307 | 1029 | -21 % | 62 | 37 |
+| `lsinstalled --search firefox` | 1281 | 1011 | -21 % | 61 | 40 |
+| 200 names that are missing, in one call | 5974 | 5288 | -11 % | 73 | 53 |
+| `lsinstalled --all` | 12981 | 12512 | -4 % | 847 | 988 |
+| `lsinstalled zzz`, making the package cache again | 49436 | 47022 | -5 % | 1700 | 2503 |
+
+With less running beside it (`/bin/true` at 670 us) `git` took 391 us instead of 525. System calls: `git` 61 -> 47, `zzz` 201 -> 185. The
+binary: 1462 KB -> 617 KB.
+
+The answers are the same in 5404 calls on this machine and in 149 760 on 2340 made-up systems. The caches the two write are the
+same, byte by byte.
+
+An independent review of the first version found what those calls could not: a directory that opens and cannot be read made it ask for
+ever, running out of memory ended without a word, and two of the new checks could not fail. All are now tests that were
+seen to fail.
+
+Two mistakes that only measuring showed: reading a file reserved twice its size when one byte of room was left, and freeing the
+larger file lists gave their pages back to the kernel to ask for them again. Together they made a new package cache cost 20 % more
+than before, with every answer right.
+
+Tried and left out: the first 64 KB of the heap mapped in one go (+70 us: most calls touch 6 pages of it), and no index of unwind
+tables (no difference).

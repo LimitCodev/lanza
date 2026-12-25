@@ -4,7 +4,8 @@
 
 use super::runnable;
 use crate::needle::{self, Asked};
-use std::{borrow::Cow, collections::HashSet, fmt::Write as _, fs, os::unix::fs::MetadataExt as _, path::Path};
+use crate::sys::prelude::*;
+use crate::sys::{borrow::Cow, collections::HashSet, fmt::Write as _, fs, os::unix::fs::MetadataExt as _, path::Path};
 
 const MAGIC: &str = "lsinstalled-cmds 4";
 const SEP: char = '\x1f';
@@ -239,7 +240,7 @@ mod tests {
         t.file("b/y", 0o755);
         fs::set_permissions(&dirs[1], fs::Permissions::from_mode(0o311)).unwrap();
         settle();
-        let root = rustix::process::geteuid().is_root();
+        let root = crate::sys::call::geteuid() == 0;
         let (names, text) = list(&dirs, "");
         assert_eq!(names, if root { "0:x 1:y" } else { "0:x" });
         assert_eq!(list(&dirs, text.as_ref().unwrap()).1, None, "nothing new to write each time");

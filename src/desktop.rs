@@ -1,15 +1,17 @@
 //! Apps from `.desktop` files (Desktop Entry spec 1.5): where they live, which to show, their name in the user's language.
 
+use crate::sys::prelude::*;
+use crate::sys::{
+    collections::HashSet,
+    env, fs,
+    io::ErrorKind::{InvalidData, NotFound, PermissionDenied},
+    path::{Path, PathBuf},
+};
 use crate::{
     cmds,
     item::{Action, Item},
     locale::{locale, locales},
     needle::{ALL, Asked, fit},
-};
-use std::{
-    collections::HashSet,
-    env, fs,
-    path::{Path, PathBuf},
 };
 
 #[derive(Default, Debug, PartialEq)]
@@ -151,7 +153,7 @@ pub struct Entry {
 pub struct Scan {
     pub entries: Vec<Entry>,
     pub stamps: Vec<(String, String)>,
-    /// A directory is there and could not be listed (a sandbox): good for this answer, not for a cache.
+    /// A directory or a file is there and could not be read (a sandbox, a failing disk): good for this answer, not for a cache.
     pub unlisted: bool,
     seen: HashSet<String>,
 }
@@ -202,7 +204,11 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
         s.unlisted |= dir.is_dir();
         return;
     };
-    for e in rd.flatten() {
+    for e in rd {
+        let Ok(e) = e else {
+            s.unlisted = true;
+            continue;
+        };
         let p = e.path();
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             walk(base, &p, locs, desk, s);
@@ -218,7 +224,11 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
         }
         let file = p.to_string_lossy().into_owned();
         s.stamps.push((file.clone(), crate::cache::stamp(&p)));
-        let text = crate::cache::bytes(&p, 1 << 20).unwrap_or_default();
+        let text = crate::cache::try_bytes(&p, 1 << 20).unwrap_or_else(|e| {
+            // Not there, not for this user, not a file: its stamp tells when that changes. A disk that fails has none.
+            s.unlisted |= !matches!(e.kind(), NotFound | PermissionDenied | InvalidData);
+            Vec::new()
+        });
         let app = parse(&String::from_utf8_lossy(&text), locs, desk);
         s.entries.extend(app.map(|app| Entry { id, file, app }));
     }

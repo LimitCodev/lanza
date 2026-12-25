@@ -14,8 +14,8 @@ and `cp -p` put mtime back. Five rules keep a stamp from vouching for something 
 1. It is taken **before** reading what it stands for, so a change during the read moves it.
 2. When the change it saw is less than 20 ms old (2 s on a file system that keeps whole seconds), another change could
    leave the same stamp: the answer is given and nothing is saved.
-3. When a directory or a database is there and cannot be read (a sandbox, mode 0711), or a package manager is at work,
-   what was read is an answer and not a cache.
+3. When a directory or a database is there and cannot be read (a sandbox, mode 0711), or only in part (a disk or a network
+   mount that fails halfway), or a package manager is at work, what was read is an answer and not a cache.
 4. The package databases are stamped again **after** reading: one that changed meanwhile is read again, twice at most, and a name
    not found in one that never stood still says that it may be installed.
 5. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.

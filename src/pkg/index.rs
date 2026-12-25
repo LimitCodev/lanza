@@ -7,7 +7,8 @@
 //! the guide has the size and the first key of each; the sizes add up to the end of the file, or it was cut short.
 
 use super::{Owners, SEP, db::Db};
-use std::{
+use crate::sys::prelude::*;
+use crate::sys::{
     collections::{BTreeMap, HashSet},
     fs,
     os::unix::fs::FileExt as _,

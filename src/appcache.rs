@@ -9,13 +9,14 @@
 //!
 //! It is written to a temporary file and renamed, so two lsinstalled processes starting at once never read half a cache.
 
+use crate::sys::prelude::*;
+use crate::sys::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use crate::{
     cache,
     desktop::{App, Entry, Scan},
-};
-use std::{
-    path::{Path, PathBuf},
-    time::Duration,
 };
 
 const MAGIC: &str = "lsinstalled-apps 3";
@@ -23,7 +24,7 @@ const SEP: char = '\x1f';
 
 /// Everything besides the files themselves that changes what a scan returns.
 pub fn key(dirs: &[PathBuf]) -> String {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let desktop = crate::sys::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let dirs: Vec<_> = dirs.iter().map(|d| d.to_string_lossy()).collect();
     clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::locale::locale(), dirs.join(":")))
 }
