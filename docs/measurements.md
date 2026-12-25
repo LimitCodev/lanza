@@ -311,3 +311,19 @@ laptop's own numbers above:
 | `lanza commands`, start to drawn | 2.8 ms | 2.8 ms |
 | ordering 1248 matches of 3000 names | 5-6 µs | 8 µs |
 | ordering 122 222 matches of 300 000 names | 0.9-1.1 ms | 2.3-2.5 ms |
+
+## Looking inside the program of an answer
+
+Reading the first bytes of each program named, and asking the kernel about its permissions, in alternating rounds:
+
+| command | before ms | after ms |
+|---|---|---|
+| `lsinstalled brave` | 1.00 | 1.03 |
+| eight programs | 1.16 | 1.25 |
+| `lsinstalled ripgrep` (a package name) | 1.94 | 1.96 |
+| `lsinstalled --all` | 12.74 | 12.90 |
+
+`--all` does not look inside: asking the kernel about each of 3304 programs alone took it to 16.1 ms.
+
+Every program on `PATH` asked by name, on Arch (3304), Debian 13 (336), Alpine (318) and Ubuntu 24.04 (595): none was said
+not to run. Nine files made to fail or to run, started for real in the last three: each answer matched the kernel's.

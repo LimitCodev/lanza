@@ -40,6 +40,12 @@ fn runnable(p: &Path) -> bool {
     })
 }
 
+/// The same for a file about to be named in an answer: the kernel is always asked, as a file with every bit may still be
+/// on a mount that runs nothing.
+fn runs(p: &Path) -> bool {
+    fs::metadata(p).is_ok_and(|m| m.is_file()) && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok()
+}
+
 /// What a scan saw, as (index in `PATH`, name): entries that run, and entries that did not, to test again later.
 #[derive(Default, Debug, PartialEq)]
 struct Found {
@@ -167,9 +173,9 @@ pub fn verify(name: &str, dirs: &[String], dir: usize) -> Option<String> {
 /// test and the answer to "is it installed".
 pub fn which(prog: &str) -> Option<String> {
     if prog.contains('/') {
-        return runnable(prog.as_ref()).then(|| prog.to_owned());
+        return runs(prog.as_ref()).then(|| prog.to_owned());
     }
-    path_dirs().into_iter().map(|d| format!("{d}/{prog}")).find(|p| runnable(Path::new(p)))
+    path_dirs().into_iter().map(|d| format!("{d}/{prog}")).find(|p| runs(Path::new(p)))
 }
 
 /// Every file named `name` in `dirs`, in order, and whether this user can run it: the first that runs is what
@@ -180,7 +186,7 @@ pub fn copies(name: &str, dirs: &[String]) -> Vec<(String, bool)> {
     let mut seen = HashSet::new();
     paths
         .filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && seen.insert((m.dev(), m.ino()))))
-        .map(|p| (runnable(Path::new(&p)), p))
+        .map(|p| (runs(Path::new(&p)), p))
         .map(|(r, p)| (p, r))
         .collect()
 }
