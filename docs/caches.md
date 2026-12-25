@@ -104,6 +104,7 @@ A cache is believed when its stamps match, and anyone can read a stamp. So it ma
 - The temporary file must not exist before, so a link planted under its name is not followed. In a directory of another
   user nothing is written: root running with a user's `HOME` scans on every call instead.
 - Only regular files are read, up to 64 MB, and `.desktop` files up to 1 MB: a FIFO would never answer, `/dev/zero` never
+- A temporary file whose writer was killed goes when the same cache is next written, once it is a minute old.
   end.
 
 This cannot tell apart two programs of the same user. **Do not let a sandbox write to the cache directory of the user

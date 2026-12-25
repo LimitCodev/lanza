@@ -1,19 +1,24 @@
 //! How often each item was picked, in `$XDG_STATE_HOME/lanza/history`: one `count<TAB>key` line per item.
 
 use lsinstalled::item::{Action, Item};
-use std::{collections::HashMap, env, fmt::Write, io, path::PathBuf};
+use std::{
+    collections::HashMap,
+    fmt::Write,
+    io,
+    path::{Path, PathBuf},
+};
 
 fn path() -> Option<PathBuf> {
-    let base = match env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None => PathBuf::from(env::var_os("HOME")?).join(".local/state"),
-    };
-    Some(base.join("lanza/history"))
+    Some(lsinstalled::cache::base("XDG_STATE_HOME", ".local/state")?.join("lanza/history"))
 }
 
-fn load() -> HashMap<String, u32> {
-    let text = path().and_then(|p| lsinstalled::cache::own(&p)).unwrap_or_default();
-    parse(&String::from_utf8_lossy(&text))
+/// Empty when there is none yet. One that is there and cannot be read is an error: written over, it would be lost.
+fn load(p: &Path) -> io::Result<HashMap<String, u32>> {
+    match lsinstalled::cache::mine(p) {
+        Ok((b, _)) => Ok(parse(&String::from_utf8_lossy(&b))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(HashMap::new()),
+        Err(e) => Err(e),
+    }
 }
 
 fn parse(text: &str) -> HashMap<String, u32> {
@@ -23,7 +28,7 @@ fn parse(text: &str) -> HashMap<String, u32> {
 /// Sets each item's pick count. Programs carry no key of their own (one allocation fewer per program, which counts
 /// with 300 000 of them): they are found by name.
 pub fn apply(items: &mut [Item]) {
-    set(&load(), items);
+    set(&path().and_then(|p| load(&p).ok()).unwrap_or_default(), items);
 }
 
 fn set(h: &HashMap<String, u32>, items: &mut [Item]) {
@@ -49,8 +54,11 @@ fn forget(h: &mut HashMap<String, u32>) {
 
 /// Adds one pick of `key`. Written to a temporary file and renamed, so a crash never leaves half a file.
 pub fn bump(key: &str) -> io::Result<()> {
-    let Some(p) = path() else { return Ok(()) };
-    let mut h = load();
+    path().map_or(Ok(()), |p| bump_in(&p, key))
+}
+
+fn bump_in(p: &Path, key: &str) -> io::Result<()> {
+    let mut h = load(p)?;
     let n = h.entry(key.to_owned()).or_default();
     *n = n.saturating_add(1);
     forget(&mut h);
@@ -60,7 +68,7 @@ pub fn bump(key: &str) -> io::Result<()> {
         let _ = writeln!(s, "{n}\t{k}");
         s
     });
-    lsinstalled::cache::replace(&p, text.as_bytes())
+    lsinstalled::cache::replace(p, text.as_bytes())
 }
 
 #[cfg(test)]
@@ -70,6 +78,23 @@ mod tests {
         let h = super::parse("3\tapp:brave.desktop\njunk\nx\tcmd:ls\n1\tcmd:htop\n");
         assert_eq!(h.len(), 2);
         assert_eq!(h["app:brave.desktop"], 3);
+    }
+
+    #[test]
+    fn a_pick_never_loses_the_others() {
+        use std::{fs, os::unix::fs::PermissionsExt as _};
+        let d = std::env::temp_dir().join(format!("lanza-history-{}", std::process::id()));
+        let p = d.join("history");
+        fs::create_dir(&d).unwrap();
+        fs::write(&p, "300\tapp:firefox.desktop\n").unwrap();
+        // As versions before the first release left it under Debian's and Fedora's umask, 002.
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o664)).unwrap();
+        super::bump_in(&p, "cmd:vi").unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "300\tapp:firefox.desktop\n1\tcmd:vi\n");
+        fs::remove_file(&p).unwrap();
+        std::os::unix::fs::symlink(&d, &p).unwrap();
+        assert!(super::bump_in(&p, "cmd:vi").is_err() && p.is_symlink(), "there and not readable: not written over");
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

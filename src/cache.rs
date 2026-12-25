@@ -7,6 +7,7 @@ use std::{
     io::{self, Read as _, Write as _},
     os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     thread::sleep,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -14,13 +15,16 @@ use std::{
 /// The most a cache may hold; the largest known, 300 000 programs, takes 6 MB.
 const MAX: u64 = 64 << 20;
 
+/// The directory in the variable `xdg`, or `~/<under>`. One that is not absolute counts as not set, as the XDG rules say:
+/// with an empty `HOME`, files would go wherever the caller stood.
+pub fn base(xdg: &str, under: &str) -> Option<PathBuf> {
+    let dir = |v| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute());
+    dir(xdg).or_else(|| Some(dir("HOME")?.join(under)))
+}
+
 /// `$XDG_CACHE_HOME/<name>`, or `~/.cache/<name>`; `name` starts with the program's own directory.
 pub fn path(name: &str) -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None => PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
-    };
-    Some(base.join(name))
+    Some(base("XDG_CACHE_HOME", ".cache")?.join(name))
 }
 
 /// What identifies the state of a file or directory: inode, ctime in ns and size; `-` when it does not exist. ctime
@@ -62,18 +66,25 @@ fn read(f: fs::File, m: &fs::Metadata, max: u64) -> io::Result<Vec<u8>> {
     Ok(b)
 }
 
-/// The text of `p`, a file anyone may have written, when it is a regular one of at most `max` bytes.
-pub fn text(p: &Path, max: u64) -> Option<String> {
+/// The bytes of `p`, a file anyone may have written, when it is a regular one of at most `max` bytes.
+pub fn bytes(p: &Path, max: u64) -> Option<Vec<u8>> {
     let (f, m) = open(p, max).ok()?;
-    String::from_utf8(read(f, &m, max).ok()?).ok()
+    read(f, &m, max).ok()
 }
 
-/// The bytes of `p`, a file of this program's own: a cache, the launcher's history. Only when this user or root wrote it
-/// and nobody else can: its stamps prove nothing against another user, who can read them too.
+/// The bytes of `p`, a file of this program's own, when this user or root owns it, and its mode.
+pub fn mine(p: &Path) -> io::Result<(Vec<u8>, u32)> {
+    let (f, m) = open(p, MAX)?;
+    if m.uid() != 0 && m.uid() != rustix::process::geteuid().as_raw() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok((read(f, &m, MAX)?, m.mode()))
+}
+
+/// The bytes of the cache `p`, only when nobody else can write it: its stamps prove nothing against another user, who can
+/// read them too.
 pub fn own(p: &Path) -> Option<Vec<u8>> {
-    let (f, m) = open(p, MAX).ok()?;
-    let trusted = (m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw()) && m.mode() & 0o022 == 0;
-    trusted.then(|| read(f, &m, MAX).ok())?
+    mine(p).ok().filter(|(_, mode)| mode & 0o022 == 0).map(|(b, _)| b)
 }
 
 /// The text of the cache `name`, or nothing.
@@ -98,6 +109,11 @@ const TURN: Duration = Duration::from_secs(1);
 /// wait took too long, means going on without: the answer never depends on the turn.
 pub fn turn(name: &str) -> Option<fs::File> {
     use rustix::fs::{FlockOperation as Op, OFlags, flock};
+    // Asked for again after waiting in vain: once is enough for one process.
+    static GAVE_UP: AtomicBool = AtomicBool::new(false);
+    if GAVE_UP.load(Ordering::Relaxed) {
+        return None;
+    }
     let p = path(name)?.with_extension("lock");
     private_dir(&p).ok()?;
     let flags = (OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32;
@@ -116,6 +132,7 @@ pub fn turn(name: &str) -> Option<fs::File> {
         }
         nap = (nap * 2).min(16);
     }
+    GAVE_UP.store(true, Ordering::Relaxed);
     None
 }
 
@@ -133,6 +150,7 @@ fn private_dir(p: &Path) -> io::Result<()> {
 /// nothing is written.
 pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
     private_dir(p)?;
+    sweep(p);
     // The time too: containers that share a cache directory have the same process ids.
     let tmp = p.with_extension(format!("tmp{}.{}", std::process::id(), now().as_nanos()));
     let mut f = fs::File::options().write(true).create_new(true).mode(0o600).open(&tmp)?;
@@ -143,60 +161,17 @@ pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
     done
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::PermissionsExt as _;
-
-    #[test]
-    fn a_stamp_moves_with_what_mtime_hides_and_says_when_it_is_too_fresh() {
-        let p = std::env::temp_dir().join(format!("lsinstalled-stamp-{}", std::process::id()));
-        fs::write(&p, "a").unwrap();
-        assert!(fresh(&stamp(&p), now()), "just written");
-        sleep(Duration::from_millis(30));
-        let (began, old) = (now(), stamp(&p));
-        assert!(!fresh(&old, began));
-        assert!(fresh("1.100.0.5", Duration::new(101, 0)), "whole seconds: a wider margin");
-        assert!(!fresh("1.100.5.5", Duration::new(101, 0)));
-        assert_eq!(stamp(&p), old);
-        let mtime = fs::metadata(&p).unwrap().modified().unwrap();
-        fs::write(&p, "b").unwrap();
-        fs::File::options().write(true).open(&p).unwrap().set_modified(mtime).unwrap();
-        sleep(Duration::from_millis(30));
-        let back = stamp(&p);
-        assert_ne!(back, old, "same size, mtime put back, as tar and rsync do");
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
-        sleep(Duration::from_millis(30));
-        assert_ne!(stamp(&p), back, "chmod");
-        fs::remove_file(&p).unwrap();
-        assert_eq!(stamp(&p), "-");
-        assert!(!fresh("-", now()), "a missing directory can be cached: creating it moves the stamp");
-    }
-
-    #[test]
-    fn reads_only_regular_files_of_a_sane_size_and_trusts_only_its_own() {
-        let d = std::env::temp_dir().join(format!("lsinstalled-own-{}", std::process::id()));
-        let (f, fifo, link) = (d.join("sub/f"), d.join("sub/fifo"), d.join("sub/zero"));
-        replace(&f, b"hello").unwrap();
-        let mode = |p: &Path| fs::metadata(p).unwrap().mode() & 0o777;
-        assert_eq!((mode(&d.join("sub")), mode(&f)), (0o700, 0o600));
-        assert_eq!(own(&f).as_deref(), Some(&b"hello"[..]));
-        assert_eq!((text(&f, 5).as_deref(), text(&f, 4)), (Some("hello"), None), "too long");
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
-            &fifo,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
-            0,
-        )
-        .unwrap();
-        std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
-        assert_eq!((text(&fifo, 9), text(&link, 9), own(&fifo)), (None, None, None), "neither waits nor fills memory");
-        fs::set_permissions(&f, fs::Permissions::from_mode(0o620)).unwrap();
-        assert_eq!(own(&f), None, "others can write it");
-        replace(&f, b"new").unwrap();
-        assert_eq!(own(&f).as_deref(), Some(&b"new"[..]), "replaced, private again");
-        assert_eq!(fs::read_dir(d.join("sub")).unwrap().count(), 3, "no temporary file left");
-        fs::remove_dir_all(&d).unwrap();
+/// Removes the temporary files of `p` that writers killed halfway left, a minute after their last change.
+fn sweep(p: &Path) {
+    let (Some(dir), Some(name)) = (p.parent(), p.file_stem()) else { return };
+    let start = format!("{}.tmp", name.display());
+    let old = |m: fs::Metadata| m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 60));
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with(&start) && e.metadata().is_ok_and(old) {
+            let _ = fs::remove_file(e.path());
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;
