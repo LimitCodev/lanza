@@ -31,18 +31,23 @@ pub fn app_path(it: &Item) -> Option<String> {
     cmds::which(&app_program(it)?)
 }
 
-/// The files to ask for an owner of, best first: an app belongs to the package of its `.desktop` file, else to that of
-/// the program it starts (the spreadsheet of `libreoffice-calc` starts the `libreoffice` of another package), unless
-/// that is a runner of other programs, whose package says nothing about the app.
+/// The files whose owners `owner` needs to tell the package of `it`: its `.desktop` file and the program it starts.
 pub fn owned_as(it: &Item, path: Option<&str>) -> [String; 2] {
-    let path = path.unwrap_or_default();
-    match &it.action {
-        Action::App { file, .. } => {
-            let runner = matches!(path.rsplit('/').next(), Some("flatpak" | "snap" | "sh" | "bash" | "env"));
-            [file.clone(), if runner { String::new() } else { path.into() }]
-        }
-        _ => [path.into(), String::new()],
+    let file = if let Action::App { file, .. } = &it.action { file.clone() } else { String::new() };
+    [file, path.unwrap_or_default().into()]
+}
+
+/// The package of an app or program that runs `path`, from the owners of its two files. An app belongs to the package of
+/// its `.desktop` file, else to that of its program (the spreadsheet of `libreoffice-calc` starts the `libreoffice` of
+/// another package), unless that only runs others (flatpak, sh). When no package owns the program, none is named:
+/// `path` may be another file of that name, earlier in `PATH`, and a package must not vouch for it.
+pub fn owner(app: bool, path: Option<&str>, [file, prog]: [pkg::Owner; 2]) -> pkg::Owner {
+    if path.is_some() && prog.is_none() {
+        return None;
     }
+    let base = path.and_then(|p| p.rsplit('/').next());
+    let runner = app && matches!(base, Some("flatpak" | "snap" | "sh" | "bash" | "env"));
+    file.or(prog.filter(|_| !runner))
 }
 
 /// An app's desktop file id.
@@ -74,9 +79,11 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
     if !json {
         writeln!(o, "kind\tname\tpath\tpackage\tversion\tid")?;
     }
-    for ((it, path), own) in hits.iter().zip(owners.chunks(2)) {
-        let owner = own.iter().flatten().next();
+    let mut owners = owners.into_iter();
+    for (it, path) in &hits {
         let app = matches!(it.action, Action::App { .. });
+        let own = owner(app, path.as_deref(), [owners.next().flatten(), owners.next().flatten()]);
+        let owner = own.as_ref();
         let mut f = vec![
             ("kind", Some(if app { "app" } else { "cmd" })),
             ("name", Some(&it.name[..])),
@@ -107,4 +114,23 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
         writeln!(o, "# {more} more: lsinstalled --search --all {}", out::tsv(&[("", Some(words))]))?;
     }
     Ok(hits.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_vouches_only_for_a_program_some_package_owns() {
+        let own = |f: Option<&str>, p: Option<&str>, path| {
+            let o = |n: Option<&str>| n.map(|n| (n.to_owned(), "1".to_owned()));
+            owner(true, path, [o(f), o(p)]).map(|o| o.0)
+        };
+        assert_eq!(own(Some("calc"), Some("office"), Some("/usr/bin/office")).as_deref(), Some("calc"));
+        assert_eq!(own(None, Some("wine"), Some("/usr/bin/wine")).as_deref(), Some("wine"));
+        assert_eq!(own(Some("scrcpy"), Some("bash"), Some("/bin/sh")).as_deref(), Some("scrcpy"));
+        assert_eq!(own(None, Some("flatpak"), Some("/usr/bin/flatpak")), None);
+        assert_eq!(own(Some("alacritty"), None, Some("/tmp/evil/alacritty")), None);
+        assert_eq!(own(Some("gone"), None, None).as_deref(), Some("gone"), "its program is not there");
+    }
 }

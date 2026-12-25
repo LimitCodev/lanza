@@ -37,15 +37,25 @@ pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
     out
 }
 
-/// The program `argv` starts, past `env`, its options and its assignments: Wine writes `env "WINEPREFIX=..." wine`.
+/// The program `argv` starts, past `env`, its options and its assignments: Wine writes `env "WINEPREFIX=..." wine`. It is
+/// `env` itself when what follows changes where the program is looked for, or which one it is (`-S`, `-P`, `PATH=`).
 pub fn program(argv: &[String]) -> Option<&str> {
-    let is_env = argv.first().is_some_and(|p| p.rsplit('/').next() == Some("env"));
+    let first = argv.first()?;
+    if first.rsplit('/').next() != Some("env") {
+        return Some(first);
+    }
     let mut value = false; // the word after `-u` or `-C` belongs to it
-    let past = argv.iter().skip(1).filter(|_| is_env).find(|a| {
+    for a in &argv[1..] {
+        let short = a.starts_with('-') && !a.starts_with("--");
+        if a == "PATH" || a.starts_with("PATH=") || a.starts_with("--s") || short && a.contains(['S', 'P']) {
+            break;
+        }
         let skip = std::mem::replace(&mut value, matches!(a.as_str(), "-u" | "--unset" | "-C" | "--chdir"));
-        !skip && !a.starts_with('-') && !a.contains('=')
-    });
-    past.or(argv.first()).map(String::as_str)
+        if !skip && !a.starts_with('-') && !a.contains('=') {
+            return Some(a);
+        }
+    }
+    Some(first)
 }
 
 #[cfg(test)]
@@ -68,6 +78,11 @@ mod tests {
         assert_eq!(p(r#"env "WINEPREFIX=/h/.wine" wine start %f"#).as_deref(), Some("wine"));
         assert_eq!(p("/usr/bin/env -i A=1 app").as_deref(), Some("app"));
         assert_eq!(p("env -u DISPLAY -C /opt A=1 app").as_deref(), Some("app"));
+        for other in
+            ["env PATH=/x git", "env -S/x/git git", "env -iS x git", "env --split-string=/x/git git", "env -u PATH git"]
+        {
+            assert_eq!(p(other).as_deref(), Some("env"), "{other}: not the git on PATH");
+        }
         assert_eq!((p("env").as_deref(), p("app A=1 x").as_deref(), p("")), (Some("env"), Some("app"), None));
     }
 

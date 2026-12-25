@@ -12,7 +12,7 @@ pub struct Answer {
     pub path: Option<String>,
     /// The package that owns `path`, or that has the name asked, and its version.
     pub package: Option<(String, String)>,
-    /// The files whose owner is asked for, best first, while `package` is not known.
+    /// The files whose owner is asked for (for an app, see `search::owner`), while `package` is not known.
     files: Vec<String>,
     /// For a reader: other copies, the program that runs, why it does not.
     pub note: Option<String>,
@@ -60,12 +60,22 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         }
     }
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
-    let mut owners = pkg::owners(&files).into_iter();
-    for a in &mut out {
-        let own = owners.by_ref().take(a.files.len()).flatten().next();
+    let owners = pkg::owners(&files);
+    assign(&mut out, owners);
+    out
+}
+
+/// Gives each answer its package, from the `owners` of all their files in order. Every owner is taken, needed or not:
+/// one left behind would go to the next name.
+fn assign(out: &mut [Answer], owners: Vec<pkg::Owner>) {
+    let mut owners = owners.into_iter();
+    for a in out {
+        let mut own: Vec<pkg::Owner> = owners.by_ref().take(a.files.len()).collect();
+        let last = own.pop().flatten();
+        let own =
+            if a.kind == "app" { search::owner(true, a.path.as_deref(), [own.pop().flatten(), last]) } else { last };
         a.package = a.package.take().or(own);
     }
-    out
 }
 
 /// A name nothing has answered yet. A file that is not there is settled: only that file was asked about.
@@ -169,4 +179,28 @@ fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<Stri
     let hit = |it: &Item| rank::tier(it, &toks).is_some();
     let n = apps.iter().filter(|it| hit(it)).count() + search::programs(progs, &toks).filter(hit).count();
     (n > 0).then(|| format!("partial matches: {n}, see lsinstalled --search {query}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_name_gets_the_owner_of_its_own_files() {
+        let answer = |kind, files: &[&str]| Answer {
+            files: files.iter().map(|&f| f.into()).collect(),
+            ..Answer::new("x", kind, files.last().map(|&f| f.into()), None)
+        };
+        let mut out = [
+            answer("app", &["/a.desktop", "/usr/bin/a"]),
+            answer("missing", &[]),
+            answer("cmd", &["/home/u/mine"]),
+            answer("app", &["/home/u/b.desktop", "/usr/bin/b"]),
+            answer("cmd", &["/usr/bin/git"]),
+        ];
+        let o = |n: &str| Some((n.to_owned(), "1".to_owned()));
+        assign(&mut out, vec![o("a"), o("a-cli"), None, None, o("b"), o("git")]);
+        let got = out.map(|a| a.package.map_or("-".into(), |p| p.0));
+        assert_eq!(got, ["a", "-", "-", "b", "git"]);
+    }
 }

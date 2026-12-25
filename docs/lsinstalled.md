@@ -26,7 +26,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's or apk's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the three. The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's or apk's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the three. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 A name is tried in this order, and the first that fits answers:
@@ -95,7 +95,8 @@ answer follows its journal and nothing is cached.
 ## Known limits
 
 - Packages are read from pacman, dpkg and apk only; on rpm, Nix or Flatpak systems `package` is `-`.
-- An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past.
+- An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its
+  options change which program runs (`-S`, `PATH=`).
 - What a script wrapper finally runs is not said: `~/.local/bin/docker` may run podman.
 
 ## Cost
