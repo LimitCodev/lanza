@@ -35,7 +35,7 @@ pub fn owners(paths: &[&str]) -> Vec<Owner> {
     if paths.iter().all(|p| p.is_empty()) {
         return vec![None; paths.len()];
     }
-    cached(|text| owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), text))
+    cached(|text| owners_or_targets(Path::new("/"), paths, crate::cmds::path_dirs(), text))
 }
 
 /// What `f` finds with the cache's text, and the cache saved when `f` made it again. When a package changed, one process
@@ -127,7 +127,7 @@ pub fn named(names: &[&str]) -> (Vec<Option<Package>>, bool) {
     if names.is_empty() {
         return (Vec::new(), true);
     }
-    cached(|text| named_at(Path::new("/"), names, &crate::cmds::path_dirs(), text))
+    cached(|text| named_at(Path::new("/"), names, crate::cmds::path_dirs(), text))
 }
 
 type Named = (Vec<Option<Package>>, bool);

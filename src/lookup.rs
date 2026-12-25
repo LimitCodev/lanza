@@ -37,17 +37,19 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     let dirs = cmds::path_dirs();
     let mut out: Vec<Answer> = names
         .iter()
-        .map(|n| if n.contains('/') { file(n) } else { program(n, n, &dirs) })
+        .map(|n| if n.contains('/') { file(n) } else { program(n, n, dirs) })
         .map(|(n, a)| a.unwrap_or_else(|| Answer::new(n, "missing", None, None)))
         .collect();
     // Most calls ask for programs that are there and stop here, without reading the app and program lists.
     if out.iter().any(open) {
         let apps = desktop::scan();
-        let progs = cmds::scan();
+        // Of the thousands of programs, only those that some open name is, in another case, or is part of.
+        let asked: Vec<_> = out.iter().filter(|a| open(a)).map(|a| rank::tokens(&a.query)).collect();
+        let progs = cmds::matching(&|n| asked.iter().any(|toks| search::may(n, toks)));
         for a in out.iter_mut().filter(|a| open(a)) {
             let other_case = || {
                 let (n, _) = progs.iter().find(|(n, _)| n.eq_ignore_ascii_case(&a.query))?;
-                program(&a.query, n, &dirs).1
+                program(&a.query, n, dirs).1
             };
             if let Some(b) = app(&a.query, &apps).or_else(other_case) {
                 *a = b;

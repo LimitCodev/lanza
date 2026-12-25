@@ -13,18 +13,29 @@ use std::{
     env, fs,
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::Path,
+    sync::OnceLock,
 };
 
-/// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
-pub fn path_dirs() -> Vec<String> {
+/// The directories of `PATH` in order, each once: session scripts often prepend the same ones again. Split once per
+/// process: every `TryExec` line asks for them.
+pub fn path_dirs() -> &'static [String] {
+    static DIRS: OnceLock<Vec<String>> = OnceLock::new();
+    DIRS.get_or_init(split_path)
+}
+
+fn split_path() -> Vec<String> {
     // Lossy: an entry that is not UTF-8 is lost alone; `env::var` would fail for the whole of PATH.
     // Not set, the C library looks in these two.
     let path = env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
     let path = path.to_string_lossy();
-    let mut seen = HashSet::new();
+    let mut dirs: Vec<String> = Vec::new();
     // An empty entry is the current directory.
-    let dirs = path.split(':').map(|d| if d.is_empty() { "." } else { d });
-    dirs.filter(|d| seen.insert(*d)).map(str::to_owned).collect()
+    for d in path.split(':').map(|d| if d.is_empty() { "." } else { d }) {
+        if !dirs.iter().any(|x| x == d) {
+            dirs.push(d.to_owned());
+        }
+    }
+    dirs
 }
 
 /// A file this user can run, following links (/usr/bin is full of them), as `command -v` decides. Executable by owner,
@@ -49,8 +60,13 @@ fn runs(p: &Path) -> bool {
 /// Every program in `PATH` as (name, index in `path_dirs()`), once each and from the first directory that has it,
 /// sorted by name. The index, not the path: the launcher never needs the path, and 3300 of them cost 0.1 ms.
 pub fn scan() -> Vec<(String, usize)> {
+    matching(&|_| true)
+}
+
+/// The same for the names `want` accepts, without a copy of the thousands it does not.
+pub fn matching(want: &dyn Fn(&str) -> bool) -> Vec<(String, usize)> {
     let text = crate::cache::load("lsinstalled/cmds").unwrap_or_default();
-    let (names, new) = lists::scan(&path_dirs(), &text);
+    let (names, new) = lists::scan(path_dirs(), &text, want);
     if let Some(t) = new {
         crate::cache::save("lsinstalled/cmds", t.as_bytes());
     }
@@ -70,7 +86,7 @@ pub fn which(prog: &str) -> Option<String> {
     if prog.contains('/') {
         return runs(prog.as_ref()).then(|| prog.to_owned());
     }
-    path_dirs().into_iter().map(|d| format!("{d}/{prog}")).find(|p| runs(Path::new(p)))
+    path_dirs().iter().map(|d| format!("{d}/{prog}")).find(|p| runs(Path::new(p)))
 }
 
 /// Every file named `name` in `dirs`, in order, and whether this user can run it: the first that runs is what

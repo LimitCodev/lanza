@@ -13,11 +13,19 @@ const CAP: usize = 20;
 /// The programs of `list` whose name can match `toks`. A program matches by its name alone and most names cannot, so no
 /// item is built for them. Folding an ASCII name is lowercasing it; other names go to `rank::tier` as they are.
 pub fn programs(list: &[(String, usize)], toks: &[String]) -> impl Iterator<Item = Item> {
-    let has = |hay: &[u8], t: &[u8]| t.is_empty() || hay.windows(t.len()).any(|w| w.eq_ignore_ascii_case(t));
-    let may = move |n: &str| !n.is_ascii() || toks.iter().all(|t| has(n.as_bytes(), t.as_bytes()));
     let item =
         |(c, dir): &(String, usize)| Item::new(c.clone(), String::new(), "", String::new(), Action::Cmd { dir: *dir });
-    list.iter().filter(move |(c, _)| may(c)).map(item)
+    list.iter().filter(move |(c, _)| may(c, toks)).map(item)
+}
+
+/// Whether a program called `name` can match every one of `toks`: a first look, that rules out nearly all.
+pub fn may(name: &str, toks: &[String]) -> bool {
+    let has = |t: &[u8]| {
+        let (Some(first), hay) = (t.first(), name.as_bytes()) else { return true };
+        let ends = hay.len().saturating_sub(t.len() - 1);
+        (0..ends).any(|i| hay[i].to_ascii_lowercase() == *first && hay[i..i + t.len()].eq_ignore_ascii_case(t))
+    };
+    toks.iter().all(|t| has(t.as_bytes())) || !name.is_ascii()
 }
 
 /// The program an app's `Exec` line names, there or not.
@@ -58,7 +66,8 @@ pub fn app_id(it: &Item) -> Option<&str> {
 /// Prints the matches for `words` (all of them when empty), at most `CAP` unless `all`, and returns how many matched.
 pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result<usize> {
     let toks = rank::tokens(words);
-    let items: Vec<Item> = desktop::scan().into_iter().chain(programs(&cmds::scan(), &toks)).collect();
+    let items: Vec<Item> =
+        desktop::scan().into_iter().chain(programs(&cmds::matching(&|n| may(n, &toks)), &toks)).collect();
     let found = rank::filter(&items, &toks);
     let dirs = cmds::path_dirs();
     let mut rest = found.iter().map(|&i| &items[i as usize]);
@@ -66,7 +75,7 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
         .by_ref()
         .filter_map(|it| match it.action {
             // Gone since the list was cached: not shown.
-            Action::Cmd { dir } => Some((it, Some(cmds::verify(&it.name, &dirs, dir)?))),
+            Action::Cmd { dir } => Some((it, Some(cmds::verify(&it.name, dirs, dir)?))),
             _ => Some((it, app_path(it))),
         })
         .take(if all { usize::MAX } else { CAP })
@@ -117,6 +126,14 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_look_drops_no_name_that_could_match() {
+        let may = |n: &str, w: &str| may(n, &rank::tokens(w));
+        assert!(may("Ripgrep", "rip") && may("ripgrep", "GREP") && may("rg", "rg") && may("rg", ""));
+        assert!(may("Éditor", "editor"), "accents are for the search itself");
+        assert!(!may("rg", "rgx") && !may("ripgrep", "rip zz") && !may("ab", "ba"));
+    }
 
     #[test]
     fn a_package_vouches_only_for_a_program_some_package_owns() {
