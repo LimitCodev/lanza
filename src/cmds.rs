@@ -27,14 +27,16 @@ pub fn path_dirs() -> Vec<String> {
     path.split(':').filter(|d| !d.is_empty() && seen.insert(*d)).map(str::to_owned).collect()
 }
 
-/// A file this user can run, following links (/usr/bin is full of them), as `command -v` decides. Executable by
-/// everyone settles it in one stat; otherwise the kernel answers for this user and its groups (`cupsd` is 0700 root,
-/// `dumpcap` 0750 root:wireshark: there, but not runnable).
+/// A file this user can run, following links (/usr/bin is full of them), as `command -v` decides. Executable by owner,
+/// group and others settles it in one stat (an owner without the bit cannot run a file that others can); otherwise the
+/// kernel answers for this user and its groups (`cupsd` is 0700 root, `dumpcap` 0750 root:wireshark: there, but not
+/// runnable).
 fn runnable(p: &Path) -> bool {
     fs::metadata(p).is_ok_and(|m| {
         let mode = m.permissions().mode();
         m.is_file()
-            && (mode & 0o001 != 0 || mode & 0o110 != 0 && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
+            && (mode & 0o111 == 0o111
+                || mode & 0o111 != 0 && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
     })
 }
 
@@ -270,6 +272,8 @@ mod tests {
         let root = std::os::unix::fs::MetadataExt::uid(&fs::metadata(a.join("own")).unwrap()) == 0;
         assert_eq!(runnable(&a.join("grp")), root);
         assert!(runnable(&a.join("own")));
+        mk(&a.join("oth"), 0o605);
+        assert_eq!(runnable(&a.join("oth")), root, "others may run it, its owner may not");
         // A program installed during the scan: the stamps, taken before it, no longer hold.
         std::thread::sleep(std::time::Duration::from_millis(30));
         let (before, f) = (stamps(&dirs), scan_dirs(&dirs));

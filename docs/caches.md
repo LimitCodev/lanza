@@ -50,7 +50,7 @@ the entries that failed the test (not runnable, dangling links) are stored apart
 there are about 20. The opposite, a program losing its x bit in place, is caught where it matters: `lsinstalled`
 checks every path it prints.
 
-"Runnable" means this user can run it: a file executable by everyone passes in one `stat`; anything else is asked of
+"Runnable" means this user can run it: a file executable by owner, group and others passes in one `stat`; anything else is asked of
 the kernel with `access(X_OK)`, as `command -v` does. The list equals `find -L $PATH -maxdepth 1 -type f -executable`
 and Python's `shutil.which` for every program.
 
