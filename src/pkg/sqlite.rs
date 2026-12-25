@@ -35,6 +35,16 @@ fn varint(b: &[u8], at: usize) -> Option<(usize, usize)> {
     None
 }
 
+/// The log's checksum of `b`, going on from `s`; its header says which way round it read the words.
+fn checksum(mut s: [u32; 2], b: &[u8], little: bool) -> [u32; 2] {
+    let word = |w: &[u8; 4]| if little { u32::from_le_bytes(*w) } else { u32::from_be_bytes(*w) };
+    for [x, y] in b.as_chunks::<4>().0.as_chunks().0 {
+        s[0] = s[0].wrapping_add(word(x)).wrapping_add(s[1]);
+        s[1] = s[1].wrapping_add(word(y)).wrapping_add(s[0]);
+    }
+    s
+}
+
 impl Sqlite {
     pub fn open(p: &Path) -> Option<Self> {
         let file = fs::File::open(p).ok()?;
@@ -63,8 +73,9 @@ impl Sqlite {
         !self.newer.is_empty()
     }
 
-    /// Finds the pages in the write-ahead log, up to its last whole transaction: frames with the header's salt, the last
-    /// of each transaction marked with the size of the file.
+    /// Finds the pages in the write-ahead log, up to its last whole transaction: frames with the header's salt and the
+    /// right running checksum (a crash can leave a frame written in part), the last of each transaction marked with the
+    /// size of the file.
     fn log(&mut self) -> Option<()> {
         let wal = self.wal.as_ref()?;
         let mut h = [0; 32];
@@ -72,8 +83,14 @@ impl Sqlite {
         if be(&h, 8, 4)? != self.page {
             return None;
         }
-        let (mut at, mut open, mut f) = (32, Vec::new(), [0; 24]);
+        let little = be(&h, 0, 4)? == 0x377f_0682;
+        let mut sum = checksum([0; 2], &h[..24], little);
+        let (mut at, mut open, mut f) = (32, Vec::new(), vec![0; 24 + self.page]);
         while wal.read_exact_at(&mut f, at).is_ok() && f[8..16] == h[16..24] {
+            sum = checksum(checksum(sum, &f[..8], little), &f[24..], little);
+            if f[16..24] != sum.map(u32::to_be_bytes).concat() {
+                break;
+            }
             open.push((u32::try_from(be(&f, 0, 4)?).ok()?, at + 24));
             if be(&f, 4, 4)? != 0 {
                 self.newer.extend(open.drain(..));

@@ -30,6 +30,17 @@ fn reads_rpm_with_and_without_changes_in_the_log() {
 }
 
 #[test]
+fn a_change_written_in_part_to_the_log_is_not_read() {
+    let d = Root::new("rpm-torn");
+    d.write(PLACE, DB);
+    // The last byte of the first page of vim's update: only the checksum tells.
+    let mut log = LOG.to_vec();
+    log[32 + 24 + 511] ^= 1;
+    d.write(&format!("{PLACE}-wal"), log);
+    assert_eq!(d.named(&["vim"], "").0, ["vim 2:9.2-1.fc45 /usr/bin/vim"]);
+}
+
+#[test]
 fn a_damaged_rpm_database_never_panics_or_hangs_and_is_not_kept() {
     let d = Root::new("rpm-bad");
     let mut b = DB.to_vec();
