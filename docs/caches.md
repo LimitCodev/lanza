@@ -1,10 +1,10 @@
 # Caches
 
-lanza keeps three files under `$XDG_CACHE_HOME/lanza` (`~/.cache/lanza`). They exist only to skip work at startup.
-The rule for all three: **a cache is used only when nothing it was built from changed**. Any doubt means scanning
-again, never showing something stale. Deleting the directory is always safe.
+`lsinstalled` keeps three files under `$XDG_CACHE_HOME/lsinstalled` (`~/.cache/lsinstalled`), which the `lanza` launcher
+shares, and `lanza` one more, `glyphs`, in its own directory. They exist only to skip work at startup. The rule for all: **a cache is used only when nothing it was built from changed**. Any doubt means scanning
+again, never showing something stale. Deleting them is always safe.
 
-All three are written to a temporary file and renamed into place, so a lanza starting while another writes reads
+They are written to a temporary file and renamed into place, so one process starting while another writes reads
 the old file or the new one, never half of one. Each ends with a marker line, so a file cut short is never used.
 
 A stamp is `inode.mtime_seconds.mtime_nanoseconds.size` of a file or directory, or `-` when it does not exist.
@@ -34,7 +34,7 @@ Stamped: each `PATH` directory. Installing, removing or upgrading a package rena
 
 What a directory stamp cannot see is a file changing mode in place (`chmod +x`) or a symlink's target appearing. So
 the entries that failed the test (not runnable, dangling links) are stored apart and tested again on every start;
-there are about 20. The opposite, a program losing its x bit in place, is caught where it matters: `lanza query`
+there are about 20. The opposite, a program losing its x bit in place, is caught where it matters: `lsinstalled`
 checks every path it prints.
 
 "Runnable" means this user can run it: a file executable by everyone passes in one `stat`; anything else is asked of
@@ -46,21 +46,22 @@ rejected entry that runs now is the one case that sorts again.
 
 ## `pkgs`: which package owns each program
 
-Used by `lanza query` only. Saves reading every package's file list: 1345 packages and 380 000 lines on a desktop
+Used by `lsinstalled` only. Saves reading every package's file list: 1345 packages and 380 000 lines on a desktop
 Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, in a
 `PATH` directory named otherwise (`/usr/bin/core_perl`), or in the directory of an app binary a query printed
 (`/usr/lib/firefox`), each with its directory resolved through symlinks (`/bin/ls` on a merged `/usr` is
-`/usr/bin/ls`), and the package and version that own it. A query reads the file in one pass and keeps only the paths
+`/usr/bin/ls`), and the package and version that own it; then the name and version of each installed
+package that owns no program (`zlib`). A lookup reads the file in one pass and keeps only the paths
 it prints.
 
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
 listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
-directories apps keep their binaries in: the first `lanza query firefox` costs 54 ms, every later one 2 ms.
+directories apps keep their binaries in: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
 
 Stamped: pacman's `var/lib/pacman/local` (one directory per installed package, named with its version: installing,
 removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list` file per package) and
-`var/lib/dpkg/status`. Nothing is written on a machine where
-no package owns a program.
+`var/lib/dpkg/status`. Nothing is written on a machine
+without either database.
 
 ## `glyphs`: rasterized glyphs
 
@@ -70,7 +71,7 @@ only when the run drew new glyphs.
 
 ## Checks
 
-- Unit tests in `src/appcache.rs`, `src/cmds.rs`, `src/pkg.rs` and `src/glyphcache.rs`: round trip, every kind of
+- Unit tests in `src/appcache.rs`, `src/cmds.rs`, `src/pkg/tests.rs` and `lanza/src/glyphcache.rs`: round trip, every kind of
   invalidation, a file cut short.
 - The owners were compared with `pacman -Qo` for all 3302 programs on the development machine and with `dpkg -S` for
   all 486 in the Ubuntu lab container: all equal.

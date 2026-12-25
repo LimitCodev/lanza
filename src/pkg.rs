@@ -12,7 +12,9 @@ use std::{
     path::Path,
 };
 
-const MAGIC: &str = "lsinstalled-pkgs 2";
+const MAGIC: &str = "lsinstalled-pkgs 3";
+/// In place of a program's path, for a package without programs.
+const BARE: &str = "P";
 const SEP: char = '\x1f';
 const PACMAN: &str = "var/lib/pacman/local";
 const DPKG_INFO: &str = "var/lib/dpkg/info";
@@ -21,6 +23,8 @@ const DPKG_STATUS: &str = "var/lib/dpkg/status";
 /// Program path, its directory resolved (`/bin/ls` and `/usr/bin/ls` are one file on a merged `/usr`) ->
 /// (package, version).
 type Owners = HashMap<String, (String, String)>;
+/// (package, version) of the installed packages that own no program.
+type Bare = Vec<(String, String)>;
 
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
@@ -69,31 +73,52 @@ fn owners_at(
     (keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect(), new)
 }
 
-/// The programs package `name` owns, as indexed (directories resolved), sorted: how `lsinstalled ripgrep` finds `rg`.
-pub fn provides(name: &str) -> Vec<String> {
+/// An installed package.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    /// Its programs, as indexed (directories resolved), sorted; empty for a library, a font or a metapackage.
+    pub programs: Vec<String>,
+}
+
+/// The installed package of each name, case aside, in order: how `ripgrep` finds `rg`, and how `zlib`, which has no
+/// program, is known to be there.
+pub fn named(names: &[&str]) -> Vec<Option<Package>> {
+    if names.is_empty() {
+        return Vec::new();
+    }
     let text = crate::cache::path("lsinstalled/pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    let (found, new) = provides_at(Path::new("/"), name, &crate::cmds::path_dirs(), &text);
+    let (found, new) = named_at(Path::new("/"), names, &crate::cmds::path_dirs(), &text);
     if let Some(t) = new {
         crate::cache::save("lsinstalled/pkgs", t.as_bytes());
     }
     found
 }
 
-fn provides_at(root: &Path, name: &str, path: &[String], text: &str) -> (Vec<String>, Option<String>) {
+fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Option<Package>>, Option<String>) {
     let st = stamps(root);
     let mut new = None;
-    let text = if text.lines().take(2).eq([MAGIC, st.as_str()]) {
+    let whole = text.lines().take(2).eq([MAGIC, st.as_str()]) && text.ends_with("\nE\n");
+    let text = if whole {
         text
     } else {
         new = rebuild(root, others(path.iter().cloned()), &cached_dirs(text), &st).1;
         new.as_deref().unwrap_or_default()
     };
-    let owned = |l: &str| {
-        let (p, rest) = l.split_once(SEP)?;
-        (rest.split_once(SEP)?.0 == name).then(|| p.to_owned())
-    };
-    let mut found: Vec<String> = text.lines().skip(3).filter_map(owned).collect();
-    found.sort();
+    let mut found: Vec<Option<Package>> = vec![None; names.len()];
+    for l in text.lines().skip(3) {
+        let mut f = l.split(SEP);
+        let (Some(p), Some(n), Some(v)) = (f.next(), f.next(), f.next()) else { continue };
+        for i in (0..names.len()).filter(|&i| names[i].eq_ignore_ascii_case(n)) {
+            let new = || Package { name: n.into(), version: v.into(), programs: Vec::new() };
+            let e = found[i].get_or_insert_with(new);
+            if p != BARE {
+                e.programs.push(p.into());
+            }
+        }
+    }
+    found.iter_mut().flatten().for_each(|p| p.programs.sort());
     (found, new)
 }
 
@@ -110,15 +135,15 @@ fn cached_dirs(text: &str) -> Vec<&str> {
     }
 }
 
-/// Scans for `extra` and the `cached` directories, and renders the new cache unless nothing is owned. The cached
+/// Scans for `extra` and the `cached` directories, and renders the new cache unless nothing is installed. The cached
 /// directories are kept: asking for one app's directory never drops another's, so the list only grows, to the few
 /// directories apps keep their binaries in.
 fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str) -> (Owners, Option<String>) {
     extra.extend(cached.iter().map(|d| (*d).to_owned()));
     extra.sort();
     extra.dedup();
-    let table = scan(root, &extra);
-    let new = (!table.is_empty()).then(|| render(st, &extra, &table));
+    let (table, bare) = scan(root, &extra);
+    let new = (!table.is_empty() || !bare.is_empty()).then(|| render(st, &extra, &table, &bare));
     (table, new)
 }
 
@@ -154,9 +179,10 @@ fn lookup(text: &str, st: &str, want: &HashSet<&str>) -> Option<Owners> {
     None
 }
 
-fn render(st: &str, extra: &[String], o: &Owners) -> String {
+fn render(st: &str, extra: &[String], o: &Owners, bare: &Bare) -> String {
     let mut t = format!("{MAGIC}\n{st}\n{}\n", extra.join(":"));
-    for (p, (n, v)) in o {
+    let bare = bare.iter().map(|(n, v)| (BARE, n, v));
+    for (p, n, v) in o.iter().map(|(p, (n, v))| (&p[..], n, v)).chain(bare) {
         if ![p, n, v].iter().any(|s| s.contains([SEP, '\n', '\r'])) {
             let _ = writeln!(t, "{p}{SEP}{n}{SEP}{v}");
         }
@@ -166,8 +192,9 @@ fn render(st: &str, extra: &[String], o: &Owners) -> String {
 
 /// Reads both databases under `root`; a machine has one, or none (then nothing is owned). Programs are the files in a
 /// `bin` or `sbin` directory, or in one of `extra` (directories named otherwise, such as `/usr/bin/core_perl`).
-fn scan(root: &Path, extra: &[String]) -> Owners {
+fn scan(root: &Path, extra: &[String]) -> (Owners, Bare) {
     let mut o = Owners::new();
+    let mut all = Bare::new();
     // Each directory that holds programs resolved once; `None` for one that does not exist. Lines are tested as text
     // first: 380 000 of them on a desktop, a few thousand programs.
     let mut dirs: HashMap<String, Option<String>> = HashMap::new();
@@ -194,7 +221,9 @@ fn scan(root: &Path, extra: &[String]) -> Owners {
         let Ok(t) = fs::read_to_string(e.path().join("files")) else { continue };
         let files: Vec<&str> =
             t.lines().skip_while(|l| *l != "%FILES%").skip(1).take_while(|l| !l.is_empty()).collect();
-        add(&files, name, &format!("{ver}-{rel}"));
+        let ver = format!("{ver}-{rel}");
+        add(&files, name, &ver);
+        all.push((name.into(), ver));
     }
     // dpkg: versions in `status`, one stanza per package; files in `info/<package>[:arch].list`.
     let status = fs::read_to_string(root.join(DPKG_STATUS)).unwrap_or_default();
@@ -212,88 +241,12 @@ fn scan(root: &Path, extra: &[String]) -> Owners {
         let Some(pkg) = f.strip_suffix(".list").map(|s| s.split(':').next().unwrap_or(s)) else { continue };
         let (Some(ver), Ok(t)) = (vers.get(pkg), fs::read_to_string(e.path())) else { continue };
         add(&t.lines().collect::<Vec<_>>(), pkg, ver);
+        all.push((pkg.into(), (*ver).into()));
     }
-    o
+    let with: HashSet<&str> = o.values().map(|(n, _)| &n[..]).collect();
+    all.retain(|(n, _)| !with.contains(&n[..]));
+    (o, all)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::symlink;
-
-    #[test]
-    fn reads_pacman_and_dpkg_and_resolves_merged_usr() {
-        let root = std::env::temp_dir().join(format!("lsinstalled-pkg-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let w = |p: &str, t: &str| {
-            let p = root.join(p);
-            fs::create_dir_all(p.parent().unwrap()).unwrap();
-            fs::write(p, t).unwrap();
-        };
-        fs::create_dir_all(root.join("usr/bin")).unwrap();
-        fs::create_dir_all(root.join("usr/sbin")).unwrap();
-        fs::create_dir_all(root.join("usr/lib/perl/x")).unwrap();
-        symlink("usr/bin", root.join("bin")).unwrap();
-        w(
-            "var/lib/pacman/local/ripgrep-all-14.1.0-2/files",
-            "%FILES%\nusr/\nusr/bin/\nusr/bin/rga\nusr/share/doc/x\n\n%BACKUP%\nusr/bin/no\n",
-        );
-        w("var/lib/pacman/local/broken/files", "%FILES%\nusr/bin/zz\n");
-        w(
-            "var/lib/dpkg/status",
-            "Package: coreutils\nStatus: install ok installed\nVersion: 9.4-3\n\n\
-             Package: perl\nVersion: 5.38\nStatus: install ok installed\n\n\
-             Package: gone\nStatus: deinstall ok config-files\nVersion: 1\n",
-        );
-        w("var/lib/dpkg/info/coreutils:amd64.list", "/.\n/bin\n/bin/ls\n/usr/sbin/chroot\n");
-        w("var/lib/dpkg/info/gone.list", "/usr/bin/gone\n");
-        w("var/lib/dpkg/info/perl.list", "/usr/lib/perl/ptar\n/usr/lib/perl/x/no\n");
-        let o = scan(&root, &["/usr/lib/perl".into()]);
-        let at = |p: &str| {
-            let (d, n) = p.rsplit_once('/').unwrap();
-            o.get(&(dir_key(&root, &root.join(d)).unwrap() + n)).map(|(n, v)| format!("{n} {v}"))
-        };
-        assert_eq!(at("usr/bin/rga").as_deref(), Some("ripgrep-all 14.1.0-2"));
-        assert_eq!(at("usr/bin/ls").as_deref(), Some("coreutils 9.4-3"), "dpkg lists /bin/ls; /bin is a link");
-        assert_eq!(at("bin/ls"), at("usr/bin/ls"));
-        assert_eq!(at("usr/lib/perl/ptar").as_deref(), Some("perl 5.38"), "a PATH directory not named bin");
-        assert_eq!(o.len(), 4, "{o:?}: no docs, no %BACKUP%, no package that is not installed, no other dir");
-        let st = stamps(&root);
-        let all: HashSet<&str> = o.keys().map(String::as_str).collect();
-        assert_eq!(lookup(&render(&st, &[], &o), &st, &all).as_ref(), Some(&o));
-        let one = HashSet::from(["/usr/bin/ls"]);
-        assert_eq!(lookup(&render(&st, &[], &o), &st, &one).map(|t| t.len()), Some(1), "keeps only what was asked");
-        w("var/lib/pacman/local/new-1-1/files", "%FILES%\nusr/bin/new\n");
-        assert_ne!(stamps(&root), st, "installing a package changes the stamp");
-        assert_eq!(lookup(&render(&st, &[], &o), &stamps(&root), &all), None);
-
-        // An app binary outside every indexed directory is indexed once asked for, and stays.
-        w("var/lib/pacman/local/firefox-146.0-1/files", "%FILES%\nusr/lib/firefox/firefox\n");
-        fs::create_dir_all(root.join("usr/lib/firefox")).unwrap();
-        let (ff, rg) = ("/usr/lib/firefox/firefox", "/usr/bin/rga");
-        let fake = |p: &str| root.join(p.trim_start_matches('/')).to_string_lossy().into_owned();
-        let (ff, rg) = (fake(ff), fake(rg));
-        let got = |r: Vec<Option<(String, String)>>| r.into_iter().map(|o| o.map(|(n, _)| n)).collect::<Vec<_>>();
-        let (r, c1) = owners_at(&root, &[&rg], &[], "");
-        assert_eq!(got(r), [Some("ripgrep-all".into())]);
-        let c1 = c1.expect("built");
-        let (r, c2) = owners_at(&root, &[&ff, &rg], &[], &c1);
-        assert_eq!(got(r), [Some("firefox".into()), Some("ripgrep-all".into())]);
-        let c2 = c2.expect("rebuilt: a new directory");
-        let (r, c3) = owners_at(&root, &[&rg], &[], &c2);
-        assert_eq!((got(r), c3), (vec![Some("ripgrep-all".into())], None), "the cache answers");
-        let (r, c4) = owners_at(&root, &[&ff], &[], &c2);
-        assert_eq!((got(r), c4), (vec![Some("firefox".into())], None), "the app directory stayed");
-        fs::create_dir_all(root.join("usr/lib/other")).unwrap();
-        let (_, c5) = owners_at(&root, &[&fake("/usr/lib/other/x")], &[], &c2);
-        let (r, c6) = owners_at(&root, &[&ff], &[], &c5.expect("rebuilt: another directory"));
-        assert_eq!((got(r), c6), (vec![Some("firefox".into())], None), "a second app directory kept the first");
-        let (p, fresh) = provides_at(&root, "ripgrep-all", &[], &c2);
-        assert_eq!((p, fresh), (vec!["/usr/bin/rga".to_owned()], None), "by package name, from the cache");
-        let stale = c2.replacen(&stamps(&root), "old", 1);
-        let (p, rebuilt) = provides_at(&root, "firefox", &[], &stale);
-        assert_eq!(p, ["/usr/lib/firefox/firefox"], "rebuilt, keeping the app directory");
-        assert!(rebuilt.is_some());
-        fs::remove_dir_all(&root).unwrap();
-    }
-}
+mod tests;

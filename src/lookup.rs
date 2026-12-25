@@ -1,0 +1,168 @@
+//! Is each of these names installed: one answer per name, in the order asked, the missing ones included. A name is a
+//! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
+
+use crate::{
+    cmds, desktop, exec,
+    fold::fold,
+    item::{Action, Item},
+    pkg, rank, search,
+};
+use std::fs;
+
+pub struct Answer {
+    pub query: String,
+    /// `cmd`, `app`, `pkg`, `noexec` or `missing`; the command's help says what each means.
+    pub kind: &'static str,
+    /// The file that runs.
+    pub path: Option<String>,
+    /// The package that owns `path`, or that has the name asked, and its version.
+    pub package: Option<(String, String)>,
+    /// For a reader: other copies, the program that runs, why it does not.
+    pub note: Option<String>,
+}
+
+impl Answer {
+    fn new(query: &str, kind: &'static str, path: Option<String>, note: Option<String>) -> Self {
+        Answer { query: query.into(), kind, path, package: None, note }
+    }
+
+    /// Installed and usable: not missing, not forbidden to this user, not an app whose program is gone.
+    pub fn usable(&self) -> bool {
+        matches!((self.kind, &self.path), ("cmd" | "app", Some(_)) | ("pkg", _))
+    }
+}
+
+/// The answers for `names`, in order.
+pub fn find(names: &[String]) -> Vec<Answer> {
+    let dirs = cmds::path_dirs();
+    let mut out: Vec<Answer> = names
+        .iter()
+        .map(|n| if n.contains('/') { file(n) } else { program(n, n, &dirs) })
+        .map(|(n, a)| a.unwrap_or_else(|| Answer::new(n, "missing", None, None)))
+        .collect();
+    // Most calls ask for programs that are there and stop here, without reading the app and program lists.
+    if out.iter().any(open) {
+        let apps = desktop::scan();
+        let progs = cmds::scan();
+        for a in out.iter_mut().filter(|a| open(a)) {
+            let other_case = || {
+                let (n, _) = progs.iter().find(|(n, _)| n.eq_ignore_ascii_case(&a.query))?;
+                program(&a.query, n, &dirs).1
+            };
+            if let Some(b) = app(&a.query, &apps).or_else(other_case) {
+                *a = b;
+            }
+        }
+        packages(&mut out);
+        for a in out.iter_mut().filter(|a| open(a)) {
+            a.note = partial(&a.query, &apps, &progs);
+        }
+    }
+    let paths: Vec<&str> = out.iter().filter(|a| a.package.is_none()).filter_map(|a| a.path.as_deref()).collect();
+    let mut owners = pkg::owners(&paths).into_iter();
+    for a in out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()) {
+        a.package = owners.next().flatten();
+    }
+    out
+}
+
+/// A name nothing has answered yet. A file that is not there is settled: only that file was asked about.
+fn open(a: &Answer) -> bool {
+    a.kind == "missing" && !a.query.contains('/')
+}
+
+fn file(p: &str) -> (&str, Option<Answer>) {
+    let there = fs::metadata(p).is_ok_and(|m| m.is_file());
+    let a = match cmds::which(p) {
+        Some(q) => Some(Answer::new(p, "cmd", Some(q), None)),
+        None if there => Some(Answer::new(p, "noexec", Some(p.into()), Some(NOEXEC.into()))),
+        None => None,
+    };
+    (p, a)
+}
+
+const NOEXEC: &str = "there, but this user cannot run it";
+
+/// The program `name`, asked for as `query`: the first copy in `PATH` that runs, the others in the note.
+fn program<'a>(query: &'a str, name: &str, dirs: &[String]) -> (&'a str, Option<Answer>) {
+    let mut copies = cmds::copies(name, dirs);
+    if copies.is_empty() {
+        return (query, None);
+    }
+    let first = copies.iter().position(|c| c.1);
+    let (path, _) = copies.remove(first.unwrap_or(0));
+    let mut notes = Vec::new();
+    if name != query {
+        notes.push(format!("runs as {name}"));
+    }
+    if first.is_none() {
+        notes.push(NOEXEC.into());
+    }
+    if !copies.is_empty() {
+        let kind = |runs| if runs { "shadowed" } else { "noexec" };
+        let list: Vec<String> = copies.iter().map(|(p, runs)| format!("{p} ({})", kind(*runs))).collect();
+        notes.push(format!("also {}", list.join(", ")));
+    }
+    let note = (!notes.is_empty()).then(|| notes.join("; "));
+    (query, Some(Answer::new(query, if first.is_some() { "cmd" } else { "noexec" }, Some(path), note)))
+}
+
+/// The app shown as `query`, case and accents aside.
+fn app(query: &str, apps: &[Item]) -> Option<Answer> {
+    let q: String = fold(query).into_iter().collect();
+    let it = apps.iter().find(|it| it.fname() == q)?;
+    let path = search::app_path(it);
+    let mut notes = vec![format!("desktop id {}", search::app_id(it).unwrap_or_default())];
+    if path.is_none()
+        && let Action::App { exec: e, file, .. } = &it.action
+    {
+        let prog = exec::argv(e, &it.name, file).into_iter().next().unwrap_or_default();
+        notes.push(format!("its program is not there: {prog}"));
+    }
+    Some(Answer::new(query, "app", path, Some(notes.join("; "))))
+}
+
+/// Answers the names still open that are installed packages, with the programs each one brings.
+fn packages(out: &mut [Answer]) {
+    let names: Vec<&str> = out.iter().filter(|a| open(a)).map(|a| &a.query[..]).collect();
+    let mut found = pkg::named(&names).into_iter();
+    for a in out.iter_mut().filter(|a| open(a)) {
+        let Some(p) = found.next().flatten() else { continue };
+        let (path, note) = brings(&p.programs);
+        *a = Answer { package: Some((p.name, p.version)), ..Answer::new(&a.query, "pkg", path, Some(note)) };
+    }
+}
+
+/// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.
+fn brings(programs: &[String]) -> (Option<String>, String) {
+    if programs.is_empty() {
+        return (None, "no programs".into());
+    }
+    let base = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
+    // Started by name: on `PATH`, runnable, and not hidden by another file of that name.
+    let real = |p: &str| fs::canonicalize(p).ok();
+    let named: Vec<(String, String)> = programs
+        .iter()
+        .filter_map(|p| Some((base(p), cmds::which(&base(p)).filter(|q| real(q) == real(p))?)))
+        .collect();
+    match &named[..] {
+        [] => (None, format!("programs this user cannot start by name: {}", some(programs))),
+        [(n, p)] => (Some(p.clone()), format!("runs as {n}")),
+        _ => (None, format!("programs: {}", some(&named.into_iter().map(|n| n.0).collect::<Vec<_>>()))),
+    }
+}
+
+/// The first of `v`, and how many are left out.
+fn some(v: &[String]) -> String {
+    const N: usize = 12;
+    let more = if v.len() > N { format!(", +{} more", v.len() - N) } else { String::new() };
+    v[..v.len().min(N)].join(", ") + &more
+}
+
+/// For a missing name, whether a search would show anything: without it, a reader has to run one to be sure.
+fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<String> {
+    let toks = rank::tokens(query);
+    let hit = |it: &Item| rank::tier(it, &toks).is_some();
+    let n = apps.iter().filter(|it| hit(it)).count() + search::programs(progs, &toks).filter(hit).count();
+    (n > 0).then(|| format!("partial matches: {n}, see lsinstalled --search {query}"))
+}

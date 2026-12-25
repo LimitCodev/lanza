@@ -18,7 +18,7 @@ step "rustfmt"; cargo fmt --all --check
 step "clippy";  $nice cargo clippy --release --all-targets -- -D warnings
 step "tests";   $nice cargo test --release
 step "build";   $nice cargo build --release
-step "query";   tests/query.sh
+step "cli";     tests/cli.sh
 step "no X11 in lsinstalled"
 if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
 step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done

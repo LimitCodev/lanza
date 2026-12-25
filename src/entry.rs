@@ -1,6 +1,6 @@
 //! What both binaries keep of std's own entry point, which costs 60 µs of a 430 µs process (19 syscalls: it reads
 //! `/proc/self/maps` to find the stack's guard page, maps a signal stack and installs overflow handlers, ignores
-//! SIGPIPE and polls fds 0-2): fds 0-2 open, and exit codes. SIGPIPE stays the default, so `lsinstalled -a | head -1`
+//! SIGPIPE and polls fds 0-2): fds 0-2 open, and exit codes. SIGPIPE stays the default, so `lsinstalled --all | head -1`
 //! ends quietly like any Unix tool; when the parent left it ignored, a broken pipe exits 141 quietly all the same.
 
 use std::{error::Error, io, process::exit};

@@ -6,7 +6,7 @@
 set -eu
 bin=${1:-target/release/lsinstalled}
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
-"$bin" -a | awk -F'\t' '$2 == "app" {print $3}' | sort -u > "$tmp/ours"
+"$bin" --all | awk -F'\t' '$1 == "app" {print $2}' | sort -u > "$tmp/ours"
 python3 -c '
 import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio
 print(*(a.get_name() for a in Gio.AppInfo.get_all() if a.should_show()), sep="\n")' | sort -u > "$tmp/glib"

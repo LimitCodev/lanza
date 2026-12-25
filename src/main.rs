@@ -9,8 +9,5 @@
 #[unsafe(no_mangle)]
 #[cfg(not(test))]
 extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
-    lsinstalled::entry::start("lsinstalled", || {
-        let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-        Ok(lsinstalled::query::run(&args)?)
-    })
+    lsinstalled::entry::start("lsinstalled", || lsinstalled::cli::run(std::env::args_os().skip(1)))
 }
