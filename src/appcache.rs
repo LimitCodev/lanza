@@ -3,9 +3,9 @@
 //!
 //! The cache is used only when nothing it was built from changed:
 //! - the key: locale, `XDG_CURRENT_DESKTOP` and the data directories;
-//! - every directory walked, subdirectories included: inode and mtime in ns, so a file added, removed or renamed in
+//! - every directory walked, subdirectories included: inode and ctime in ns, so a file added, removed or renamed in
 //!   any of them shows; a missing directory is stamped too, so creating it shows;
-//! - every `.desktop` file read: inode, mtime in ns and size, so an edit in place shows.
+//! - every `.desktop` file read: inode, ctime in ns and size, so an edit in place shows.
 //!
 //! It is written to a temporary file and renamed, so two lsinstalled processes starting at once never read half a cache.
 
@@ -16,9 +16,10 @@ use crate::{
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
-const MAGIC: &str = "lsinstalled-apps 2";
+const MAGIC: &str = "lsinstalled-apps 3";
 const SEP: char = '\x1f';
 
 /// Everything besides the files themselves that changes what a scan returns.
@@ -89,9 +90,10 @@ fn clean(s: &str) -> String {
     s.replace(['\n', '\r'], " ")
 }
 
-/// Writes the cache; nothing when a value cannot be stored.
-pub fn save(key: &str, s: &Scan) {
-    if let Some(text) = render(key, s) {
+/// Writes the cache of a scan started at `began`; nothing when a value cannot be stored or a stamp vouches for nothing.
+pub fn save(key: &str, s: &Scan, began: Duration) {
+    let keep = !s.unlisted && !s.stamps.iter().any(|(_, st)| cache::fresh(st, began));
+    if let Some(text) = render(key, s).filter(|_| keep) {
         cache::save("lsinstalled/apps", text.as_bytes());
     }
 }

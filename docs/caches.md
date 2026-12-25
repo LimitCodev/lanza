@@ -7,8 +7,18 @@ again, never showing something stale. Deleting them is always safe.
 They are written to a temporary file and renamed into place, so one process starting while another writes reads
 the old file or the new one, never half of one. Each ends with a marker line, so a file cut short is never used.
 
-A stamp is `inode.mtime_seconds.mtime_nanoseconds.size` of a file or directory, or `-` when it does not exist.
-Nanoseconds matter: a file edited in the same second the cache was written still shows.
+A stamp is `inode.ctime_seconds.ctime_nanoseconds.size` of a file or directory, or `-` when it does not exist. ctime, not
+mtime: it moves with every change mtime sees and with `chmod`, and no program can set it back, while `tar`, `rsync -t`
+and `cp -p` put mtime back. Four rules keep a stamp from vouching for something it did not see:
+
+1. It is taken **before** reading what it stands for, so a change during the read moves it.
+2. When the change it saw is less than 20 ms old (2 s on a file system that keeps whole seconds), another change could
+   leave the same stamp: the answer is given and nothing is saved.
+3. When a directory or a database is there and cannot be read (a sandbox, mode 0711), or a package manager is at work,
+   what was read is an answer and not a cache.
+4. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.
+
+Not covered: two disk images built whole, with every ctime set to the same second, that share one cache directory.
 
 ## `apps`: the parsed `.desktop` files
 
@@ -16,8 +26,8 @@ Saves reading and parsing about 80 files (1.1-1.6 ms). Key: the locale, `XDG_CUR
 `OnlyShowIn`) and the list of data directories (`XDG_DATA_HOME`, `XDG_DATA_DIRS`).
 
 Stamped: every directory walked, subdirectories included (an entry added, removed or renamed moves its directory's
-mtime), and every `.desktop` file read (an edit in place moves its own mtime). A missing directory is stamped too, so
-creating it shows.
+stamp), and every `.desktop` file read (an edit in place moves its own). A missing directory is stamped too, so creating
+it shows. When a directory cannot be listed nothing is saved.
 
 `TryExec` is tested on every start, not cached: installing or removing the program it names changes no `.desktop`
 file.
@@ -30,7 +40,10 @@ place; each of those misses a change. See [research.md](research.md).
 Saves a `stat` of every entry of every `PATH` directory (3400 on a desktop Arch: 11.2 ms to a drawn window in the
 commands mode, 4.5 ms with the cache). Key: the `PATH` directories in order, each once.
 
-Stamped: each `PATH` directory. Installing, removing or upgrading a package renames files in it, which moves its mtime.
+Stamped: each `PATH` directory. Installing, removing or upgrading a package renames files in it, which moves its stamp.
+A directory that is there and cannot be listed is written down as such, and each start tries to list it again: were it
+only left out, a list written inside a sandbox would hide its programs outside too. Not saving at all would cost a scan
+on every call for good, since a `PATH` often holds a directory this user may never list.
 
 What a directory stamp cannot see is a file changing mode in place (`chmod +x`) or a symlink's target appearing. So
 the entries that failed the test (not runnable, dangling links) are stored apart and tested again on every start;

@@ -61,6 +61,14 @@ check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is
 check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
 check partial "$(row zzde)" "missing	-	partial matches: 1, see lsinstalled --search zzde"
 check partial_search "$(fake --search zzde | cut -f2 | tail -n +2 | tr '\n' ' ')" "zzdeniedx "
+# Changes a cache could miss: a directory whose mtime is put back, as tar and rsync do, and one that could not be read.
+mkdir "$tmp/c" && cp "$tmp/a/zzp" "$tmp/c/zzhidden" && chmod 311 "$tmp/c" && touch -d @946684800 "$tmp/b"
+fpath=$fpath:$tmp/c; sleep 0.05
+fake --search zznew > /dev/null; check cached "$(ls "$tmp/cache/lsinstalled/cmds")" "$tmp/cache/lsinstalled/cmds"
+cp "$tmp/a/zzp" "$tmp/b/zznew" && touch -d @946684800 "$tmp/b"; sleep 0.05
+check mtime_put_back "$(fake --search zznew | tail -1 | cut -f2)" zznew
+chmod 755 "$tmp/c"
+check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" zzhidden
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
