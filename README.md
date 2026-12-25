@@ -59,7 +59,7 @@ needs no display, so it works over ssh and in sandboxes. Exit 0 when something r
 
 ## Install
 
-Needs Rust 1.85 or newer and an X server; lanza itself links no X or font library.
+Needs Rust 1.88 or newer and an X server; lanza itself links no X or font library.
 
 ```sh
 cargo build --release

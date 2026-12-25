@@ -2,7 +2,7 @@
 name = "lanza"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "An X11 application launcher on screen in under 3 ms, and a JSON answer to \"is it installed?\" for agents"
 license = "MIT"
 readme = "README.md"
