@@ -214,3 +214,30 @@ fn configuration_that_cannot_be_read_is_no_reason_for_doubt() {
     let want = ["config etc/tool.conf this user cannot read it", "unread usr/bin/tool this user cannot read it"];
     assert_eq!(d.audit(audit, true).0, want);
 }
+
+#[test]
+fn a_directory_with_a_link_in_its_place_is_looked_at_where_it_is() {
+    let d = installed("pacman-moved");
+    let m = fs::metadata(&d.0).unwrap();
+    let t = format!("./usr/share type=dir uid={} gid={} mode=755\n", m.uid(), m.gid());
+    d.write(&format!("{DB}/mtree"), gzip::stored(t.as_bytes()));
+    fs::rename(d.at("usr/share"), d.at("disk")).unwrap();
+    symlink(d.at("disk"), d.at("usr/share")).unwrap();
+    d.chmod("disk", 0o755);
+    assert_eq!(d.audit(audit, false).0, Vec::<String>::new(), "administrators do it to have room");
+    d.chmod("disk", 0o777);
+    let want = format!("altered usr/share a link to {}, mode 0777, was 0755", d.at("disk").display());
+    assert_eq!(d.audit(audit, false).0, [want]);
+}
+
+#[test]
+fn a_link_that_is_configuration_and_leads_elsewhere_is_not_an_edit() {
+    let d = installed("pacman-conf-link");
+    d.write(&format!("{DB}/mtree"), gzip::stored(b"./etc/tool.conf type=link link=tool.d/default\n"));
+    fs::remove_file(d.at("etc/tool.conf")).unwrap();
+    symlink("tool.d/default", d.at("etc/tool.conf")).unwrap();
+    assert_eq!(d.audit(audit, false).0, Vec::<String>::new());
+    fs::remove_file(d.at("etc/tool.conf")).unwrap();
+    symlink("/tmp/evil", d.at("etc/tool.conf")).unwrap();
+    assert_eq!(d.audit(audit, false).0, ["altered etc/tool.conf a link to /tmp/evil, was to tool.d/default"]);
+}

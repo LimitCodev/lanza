@@ -10,6 +10,7 @@
 use super::{
     Kind, Row,
     digest::{Algo, Digest, Hasher, of},
+    dirs::{directory, other},
     times::{Installed, date},
 };
 use crate::sys::prelude::*;
@@ -86,13 +87,13 @@ enum Verdict {
     Unread(&'static str),
 }
 
-fn text(b: &[u8]) -> Cow<'_, str> {
+pub fn text(b: &[u8]) -> Cow<'_, str> {
     String::from_utf8_lossy(b)
 }
 
-/// The user or group `now` and the one recorded, when they are not the same and the kernel tells which it is.
-pub fn other(now: u32, was: Option<u32>, nobody: Option<u32>) -> Option<(u32, u32)> {
-    Some((now, was.filter(|w| *w != now && Some(now) != nobody)?))
+/// Where a link leads.
+pub fn leads(p: &Path) -> Vec<u8> {
+    fs::read_link(p).map(|t| call::as_bytes(&t).to_vec()).unwrap_or_default()
 }
 
 impl<'r> Audit<'r> {
@@ -188,32 +189,11 @@ impl<'r> Audit<'r> {
         }
     }
 
-    /// A directory is told of when it lets someone in: others may bring it too, with other permissions, and its content is
-    /// that of its files. What is under `dev` is mounted when the machine starts.
-    fn directory(&self, f: &File, m: &Metadata) -> Verdict {
-        let mode = m.mode() & 0o7777;
-        let mut notes = Vec::new();
-        if m.is_file() {
-            notes.push("a file, was a directory".into());
-        }
-        if let Some(was) = f.mode.filter(|was| m.is_dir() && (mode & 0o022 & !was | was & 0o1000 & !mode) != 0) {
-            notes.push(format!("mode {mode:04o}, was {was:04o}"));
-        }
-        if let Some((now, was)) = other(m.uid(), f.owner.0, self.nobody) {
-            notes.push(format!("owner {now}, was {was}"));
-        }
-        if notes.is_empty() || f.path.starts_with(b"dev/") {
-            return Verdict::Same;
-        }
-        Verdict::Differs(notes.join(", "), false)
-    }
-
     fn compare(&mut self, f: &File, p: &Path, m: &Metadata) -> Verdict {
         if let Is::Dir = f.is {
-            return self.directory(f, m);
+            return directory(f, p, m, self.nobody).map_or(Verdict::Same, |n| Verdict::Differs(n, false));
         }
         let (link, file, mode) = (m.is_symlink(), m.is_file(), m.mode() & 0o7777);
-        let leads = || fs::read_link(p).map(|t| call::as_bytes(&t).to_vec()).unwrap_or_default();
         let (mut notes, mut edited, mut unread) = (Vec::new(), true, None);
         match &f.is {
             Is::Dir | Is::There if m.is_dir() => {
@@ -222,8 +202,9 @@ impl<'r> Audit<'r> {
             }
             Is::Dir | Is::There => {}
             Is::Link(to) if link => {
-                let now = leads();
+                let now = leads(p);
                 if now != **to {
+                    edited = false;
                     notes.push(format!("a link to {}, was to {}", text(&now), text(to)));
                 }
             }
@@ -232,7 +213,7 @@ impl<'r> Audit<'r> {
                 notes.push(format!("not a link, was one to {}", text(to)));
             }
             Is::Either(d) if link => {
-                let now = leads();
+                let now = leads(p);
                 if !d.is(&of(d.algo(), &now)) {
                     edited = false;
                     notes.push(format!("a link to {}, which is not what was there", text(&now)));
@@ -240,7 +221,7 @@ impl<'r> Audit<'r> {
             }
             _ if !file => {
                 edited = false;
-                let to = if link { format!("a link to {}", text(&leads())) } else { "not a file any more".into() };
+                let to = if link { format!("a link to {}", text(&leads(p))) } else { "not a file any more".into() };
                 notes.push(if link { to + ", was a file" } else { to });
             }
             Is::File(_) | Is::Either(_) | Is::Plain if f.size.is_some_and(|s| s != m.len()) => {

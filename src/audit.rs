@@ -4,6 +4,7 @@
 mod apk;
 mod check;
 mod digest;
+mod dirs;
 mod dpkg;
 mod globs;
 mod inflate;

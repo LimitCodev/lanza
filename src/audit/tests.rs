@@ -8,8 +8,9 @@ mod rpm;
 
 use super::{
     Kind,
-    check::{Audit, other},
+    check::Audit,
     digest::{Algo, of},
+    dirs::other,
     sure,
     times::{Installed, date},
 };

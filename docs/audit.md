@@ -24,7 +24,7 @@ total	-	-	-	13368 files of 172 packages: 4780 compared, 7923 not changed since t
 | `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list |
 | `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user, if anyone can write to it, and what it hides |
 | `noexec` | a program that does not run, and [why](lsinstalled.md#why-it-does-not-run) |
-| `config` | configuration whose content was edited, as it is meant to be, or cannot be read: counted, and listed with `--all`. One with looser permissions, another owner or a link in its place is `altered` |
+| `config` | configuration whose content was edited, as it is meant to be, or cannot be read: counted, and listed with `--all`. One with looser permissions, another owner, a link in its place or a link that leads elsewhere is `altered` |
 | `total` | always the last line: how many files, how many were compared, and what this answer does not cover. Without it the output was cut |
 
 At most 100 lines of a kind are printed, unless `--all`; the last line says how many are left. `altered` is not `attacked`: a
@@ -64,8 +64,9 @@ Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the
 - **dpkg records little:** an MD5, no permissions, no owner, not where a link leads. The last line counts the files with nothing recorded.
 - **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities (`getcap -r /usr`),
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.
-- Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is a file. One
-  replaced by a link is what administrators do to move it to another disk: its files are looked for where it leads.
+- Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
+  directory. One replaced by a link is what administrators do to move it to another disk: it and its files are looked at where the
+  link leads, and the link itself is not told.
 - **A huge file** put in the place of one that dpkg or apk brought is read to its end, as they record no sizes.
 - In a container that does not know a file's user or group, that one is not compared.
 

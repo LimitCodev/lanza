@@ -29,7 +29,7 @@ fn directories_and_owners() {
         format!("altered bin/x owner {}, was 12345, group {}, was 54321", m.uid(), m.gid()),
         "altered tmp mode 0777, was 1777".into(),
         format!("altered usr/lib owner {}, was 12345", m.uid()),
-        "altered usr/libexec a file, was a directory".into(),
+        "altered usr/libexec not a directory any more".into(),
     ];
     assert_eq!(d.audit(audit, false).0, want);
 }
