@@ -26,6 +26,17 @@ for round in cold cached; do
 done
 [ -s "$tmp/cache/lsinstalled/cmds" ] || check caches_were_written "no cache: the cold round tested less than it says"
 
+# Many calls at once after an upgrade: one makes the package cache, the others wait for it. One that is stopped meanwhile
+# holds nobody for long.
+rm -rf "$tmp/cache"
+for i in $(seq 12); do strace -qq -e trace=rename -o "$tmp/turn$i" "$bin" sh > "$tmp/said$i" & done; wait
+check one_makes_the_cache "$([ "$(cat "$tmp"/turn* | grep -c pkgs)" = 1 ] || cat "$tmp"/turn*)"
+check all_say_the_same "$(sort -u "$tmp"/said* | tail -n +3)"
+rm "$tmp/cache/lsinstalled/pkgs"
+flock "$tmp/cache/lsinstalled/pkgs.lock" sleep 6 & holder=$!
+sleep 0.2; check does_not_wait_for_ever "$(timeout 4 "$bin" sh | cmp - "$tmp/said1" 2>&1)"
+kill "$holder"
+
 elf=$(LC_ALL=C readelf -hldW "$bin")
 grep -q 'Type:.*DYN' <<< "$elf" || check position_independent "loaded at a fixed address"
 grep -q GNU_RELRO <<< "$elf" || check read_only_relocations "missing"

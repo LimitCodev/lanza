@@ -327,3 +327,21 @@ Reading the first bytes of each program named, and asking the kernel about its p
 
 Every program on `PATH` asked by name, on Arch (3304), Debian 13 (336), Alpine (318) and Ubuntu 24.04 (595): none was said
 not to run. Nine files made to fail or to run, started for real in the last three: each answer matched the kernel's.
+
+## Rebuilding less, and once
+
+Alternating rounds, each version with its own cache; medians:
+
+| | before | after |
+|---|---|---|
+| `lsinstalled git` | 0.90 ms | 0.62 ms |
+| eight programs | 1.13 ms | 0.87 ms |
+| `lsinstalled ripgrep` (a package name) | 1.80 ms | 1.81 ms |
+| `lsinstalled --search zz` | 1.41 ms | 1.44 ms |
+| the same, from two `PATH`s in turn | 7.90 ms | 1.51 ms |
+| the same, after a change in a small `PATH` directory | 9.09 ms | 2.29 ms |
+| `lsinstalled --all` | 11.63 ms | 11.64 ms |
+| 8 calls at once without the package cache: CPU, last answer | 401 ms, 52 ms | 45 ms, 49 ms |
+| 40 calls at once | 3122 ms, 209 ms | 67 ms, 54 ms |
+
+The launcher, in a container on Xvfb, medians of 24: apps 2.5 and 2.5 ms to drawn, commands 2.5 and 2.5 ms.
