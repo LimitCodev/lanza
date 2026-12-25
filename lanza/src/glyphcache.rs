@@ -7,6 +7,8 @@ use crate::canvas::Glyph;
 
 const MAGIC: &[u8] = b"lanza-glyphs 1\n";
 const END: u32 = u32::MAX;
+/// No glyph is larger, at any size the launcher draws.
+pub const MAX_SIDE: u32 = 4096;
 
 /// The bytes of a cache holding `glyphs`, keyed by `key`. Each glyph: char, em bits, left, top, width, advance bits,
 /// coverage length, coverage; all little-endian u32 or i32.
@@ -44,7 +46,10 @@ pub fn decode(b: &[u8], key: &str) -> Option<Vec<(char, u32, Glyph)>> {
         }
         let [em, left, top, w, adv, len] = v;
         let cov = take(len as usize)?.to_vec();
-        if w != 0 && cov.len() % w as usize != 0 {
+        // Drawing divides by the width and adds the offsets to screen positions: only sizes a glyph can have.
+        let far = |v: u32| (v as i32).unsigned_abs() > MAX_SIDE;
+        let rows = cov.len().checked_div(w as usize).unwrap_or(0);
+        if far(left) || far(top) || w > MAX_SIDE || rows > MAX_SIDE as usize || rows * w as usize != cov.len() {
             return None;
         }
         let g = Glyph { id: 0, left: left as i32, top: top as i32, w: w as i32, adv: f32::from_bits(adv), cov };
@@ -73,5 +78,19 @@ mod tests {
         );
         assert!(decode(&b, "font 1.2.4").is_none(), "another font file");
         assert!(decode(&b[..b.len() - 1], "font 1.2.3").is_none(), "cut short");
+    }
+
+    /// Whatever the file holds, what comes out can be drawn: `w = 0` with coverage divided by zero on every start.
+    #[test]
+    fn refuses_glyphs_no_font_has() {
+        let side = MAX_SIDE as i32;
+        let bad = |x: Glyph| decode(&encode("k", &[('a', 0, &x)]), "k").is_none();
+        assert!(bad(g(0, &[1])), "coverage without a width");
+        assert!(bad(g(2, &[1, 2, 3])), "half a row");
+        assert!(bad(g(-1, &[1])));
+        assert!(bad(g(side + 1, &vec![0; side as usize + 1])), "too wide");
+        assert!(bad(g(1, &vec![0; side as usize + 1])), "too tall");
+        assert!(bad(Glyph { left: i32::MIN, ..g(1, &[1]) }) && bad(Glyph { top: side + 1, ..g(1, &[1]) }));
+        assert!(!bad(g(side, &vec![0; side as usize])));
     }
 }
