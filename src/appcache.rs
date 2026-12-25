@@ -25,15 +25,21 @@ const SEP: char = '\x1f';
 pub fn key(dirs: &[PathBuf]) -> String {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let dirs: Vec<_> = dirs.iter().map(|d| d.to_string_lossy()).collect();
-    clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::desktop::locale(), dirs.join(":")))
+    clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::locale::locale(), dirs.join(":")))
 }
 
-/// The cached entries, when the cache exists, matches `key` and every stamp still holds.
-pub fn load(key: &str) -> Option<Vec<Entry>> {
-    parse(&cache::load("lsinstalled/apps")?, key, |p| cache::stamp(Path::new(p)))
+/// The cached entries that `want` accepts by name, generic name and keywords, when the cache exists, matches `key` and
+/// every stamp still holds.
+pub fn load(key: &str, want: impl Fn([&str; 3]) -> bool) -> Option<Vec<Entry>> {
+    parse(&cache::load("lsinstalled/apps")?, key, want, |p| cache::stamp(Path::new(p)))
 }
 
-fn parse(text: &str, key: &str, stamp: impl Fn(&str) -> String) -> Option<Vec<Entry>> {
+fn parse(
+    text: &str,
+    key: &str,
+    want: impl Fn([&str; 3]) -> bool,
+    stamp: impl Fn(&str) -> String,
+) -> Option<Vec<Entry>> {
     let mut lines = text.lines();
     if lines.next()? != MAGIC || lines.next()? != key {
         return None;
@@ -45,6 +51,7 @@ fn parse(text: &str, key: &str, stamp: impl Fn(&str) -> String) -> Option<Vec<En
             // The last line: without it the file was cut short.
             ["E"] => return Some(out),
             ["S", p, s] if stamp(p) == s => {}
+            ["A", _, _, name, generic, keywords, _, _, _, _] if !want([name, generic, keywords]) => {}
             ["A", id, file, name, generic, keywords, exec, try_exec, dir, terminal] => out.push(Entry {
                 id: id.into(),
                 file: file.into(),
@@ -116,23 +123,30 @@ mod tests {
     #[test]
     fn round_trips_when_nothing_changed() {
         let text = render("k", &scan()).unwrap();
-        let e = parse(&text, "k", stamps).unwrap();
+        let e = parse(&text, "k", |_| true, stamps).unwrap();
         assert_eq!(
             (e[0].id.as_str(), e[0].app.exec.as_str(), e[0].app.dir.as_deref()),
             ("brave.desktop", "brave %U", Some("/tmp"))
         );
         assert_eq!(e[0].app, scan().entries[0].app);
+        assert!(parse(&text, "k", |[name, ..]| name != "Brave", stamps).unwrap().is_empty(), "one not asked for");
     }
 
     #[test]
     fn any_change_invalidates() {
         let text = render("k", &scan()).unwrap();
-        assert!(parse(&text, "other key", stamps).is_none(), "key");
-        assert!(parse(&text, "k", |p| if p == "/a" { "1.2.3.9".into() } else { stamps(p) }).is_none(), "directory");
-        assert!(parse(&text, "k", |p| if p == "/a" { stamps(p) } else { "-".into() }).is_none(), "file removed");
-        assert!(parse(&text.replace(MAGIC, "lsinstalled-apps 0"), "k", stamps).is_none(), "format");
+        assert!(parse(&text, "other key", |_| true, stamps).is_none(), "key");
+        assert!(
+            parse(&text, "k", |_| true, |p| if p == "/a" { "1.2.3.9".into() } else { stamps(p) }).is_none(),
+            "directory"
+        );
+        assert!(
+            parse(&text, "k", |_| true, |p| if p == "/a" { stamps(p) } else { "-".into() }).is_none(),
+            "file removed"
+        );
+        assert!(parse(&text.replace(MAGIC, "lsinstalled-apps 0"), "k", |_| true, stamps).is_none(), "format");
         let cut = text.rfind("A\x1f").unwrap();
-        assert!(parse(&text[..cut], "k", stamps).is_none(), "cut at a line boundary");
+        assert!(parse(&text[..cut], "k", |_| true, stamps).is_none(), "cut at a line boundary");
     }
 
     #[test]

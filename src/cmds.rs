@@ -8,6 +8,7 @@
 
 mod lists;
 
+use crate::needle::{ALL, Asked};
 use std::{
     collections::HashSet,
     env, fs,
@@ -60,13 +61,13 @@ fn runs(p: &Path) -> bool {
 /// Every program in `PATH` as (name, index in `path_dirs()`), once each and from the first directory that has it,
 /// sorted by name. The index, not the path: the launcher never needs the path, and 3300 of them cost 0.1 ms.
 pub fn scan() -> Vec<(String, usize)> {
-    matching(&|_| true)
+    matching(ALL)
 }
 
-/// The same for the names `want` accepts, without a copy of the thousands it does not.
-pub fn matching(want: &dyn Fn(&str) -> bool) -> Vec<(String, usize)> {
+/// The same for the names that may fit `asked`, without a copy of the thousands that cannot.
+pub fn matching(asked: &Asked) -> Vec<(String, usize)> {
     let text = crate::cache::load("lsinstalled/cmds").unwrap_or_default();
-    let (names, new) = lists::scan(path_dirs(), &text, want);
+    let (names, new) = lists::scan(path_dirs(), &text, asked);
     if let Some(t) = new {
         crate::cache::save("lsinstalled/cmds", t.as_bytes());
     }

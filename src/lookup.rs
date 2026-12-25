@@ -42,10 +42,10 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         .collect();
     // Most calls ask for programs that are there and stop here, without reading the app and program lists.
     if out.iter().any(open) {
-        let apps = desktop::scan();
-        // Of the thousands of programs, only those that some open name is, in another case, or is part of.
+        // Of the thousands of programs and apps, only those that some open name is, in another case, or is part of.
         let asked: Vec<_> = out.iter().filter(|a| open(a)).map(|a| rank::tokens(&a.query)).collect();
-        let progs = cmds::matching(&|n| asked.iter().any(|toks| search::may(n, toks)));
+        let apps = desktop::matching(&asked);
+        let progs = cmds::matching(&asked);
         for a in out.iter_mut().filter(|a| open(a)) {
             let other_case = || {
                 let (n, _) = progs.iter().find(|(n, _)| n.eq_ignore_ascii_case(&a.query))?;

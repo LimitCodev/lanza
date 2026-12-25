@@ -56,6 +56,11 @@ check other_case "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
 check file "$(row "$tmp/b/zzp")" "cmd	/b/zzp	-"
 check file_missing "$(row "$tmp/nope/zzp")" "missing	-	-"
 check directory "$(row "$tmp/b")" "missing	-	-"
+printf '[Desktop Entry]\nType=Application\nName=Zz Pad\nGenericName=Zzwriter\nKeywords=zzkey;\nExec=zzp\n' \
+    > "$tmp/applications/pad.desktop"
+by() { fake --search "$@" | cut -f2 | tail -n +2 | tr '\n' ' '; }
+# Twice, the second from the cache: each word may be in the name, the generic name or the keywords.
+sleep 0.1; for from in files cache; do check "app_by_any_text_$from" "$(by ZZKEY pad)$(by zzwriter)" "Zz Pad Zz Pad "; done
 check app "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
 check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is not there: zz-gone"
 check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
