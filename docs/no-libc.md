@@ -10,7 +10,7 @@ Every module says `use crate::sys::...` where it would say `use std::...`. What 
 
 | | `sys` is | for |
 |---|---|---|
-| the library | std, plus four questions to the kernel through rustix (`src/sys/hosted.rs`) | `lanza`, and every unit test |
+| the library | std, plus a few questions to the kernel through rustix (`src/sys/hosted.rs`) | `lanza`, and every unit test |
 | the command on `x86_64` | `src/sys/mod.rs`, with std's names and std's answers | agents and scripts |
 | the command elsewhere, or with `LSINSTALLED_STD=1` | std again, on the C library | other machines, and the comparison below |
 
@@ -43,7 +43,8 @@ after each upgrade.
 
 Rust cannot check a system call, a start address or an allocator, so this layer has the `unsafe` that std and glibc had for
 us: in eight files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
-wrote (databases, `.desktop` files, scripts, ELF headers), has none.
+wrote (databases, `.desktop` files, scripts, ELF headers), has none but the call of the processor's own SHA-256
+(`src/audit/digest/sha256.rs`).
 
 ## What keeps it right
 

@@ -479,3 +479,30 @@ than before, with every answer right.
 
 Tried and left out: the first 64 KB of the heap mapped in one go (+70 us: most calls touch 6 pages of it), and no index of unwind
 tables (no difference).
+
+## What is not as it was installed
+
+`lsinstalled --audit` ([audit.md](audit.md)) on this desktop: 328 660 files of 1344 packages, all looked at, 593 of them read.
+
+| | wall | memory |
+|---|---|---|
+| `lsinstalled --audit` | 0.87 s | 27 MB |
+| `lsinstalled --audit --deep`, which reads 18 GB | 43 s | |
+| `pacman -Qkk` | 73 s | |
+| `lsinstalled --audit` in a Fedora image, every file read | 0.17 s | |
+| in an Alpine image, the same | 0.08 s | |
+
+`--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
+`src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.
+
+What it costs the other answers, medians of 1500 alternating rounds against the binary before it: the binary is 617 KB -> 771 KB.
+
+| | wall us, before | after | page faults, before | after |
+|---|---|---|---|---|
+| `lsinstalled git` | 275 | 284 | 23 | 25 |
+| `lsinstalled zzz` (missing) | 599 | 607 | 40 | 41 |
+
+Two copies of one binary differed by 14 us on `git`: it is of the size of the noise, and the two faults are not.
+
+Tried and left out: the audit marked `#[cold]`, alone and with the linker keeping such code apart (no difference), and asking for all the
+pages of the program at once (+35 to 50 us).

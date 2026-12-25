@@ -4,6 +4,7 @@
 lsinstalled [--need] [--json] [--] NAME...
 lsinstalled --search [--all] [--json] WORDS...
 lsinstalled --all [--json]
+lsinstalled --audit [--all] [--deep] [--need] [--json]
 ```
 
 It starts no program, opens no socket and writes nothing but its caches: `tests/contract.sh` checks it with `strace` on
@@ -97,6 +98,11 @@ not searched: ask for them by name.
 Apps follow the freedesktop rules for which ones are shown (`NoDisplay`, `Hidden`, `OnlyShowIn`, `NotShowIn`, `TryExec`),
 and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 
+## Auditing
+
+`--audit` tells which files are not as their package installed them, and which programs no package owns. It has its own page:
+[audit.md](audit.md).
+
 ## Escapes and JSON
 
 A tab, newline, carriage return or backslash inside a field comes out as `\t`, `\n`, `\r`, `\\`, and any other control
@@ -113,7 +119,9 @@ With `--search` and `--all`, apps also carry `generic`, `exec` (the raw `Exec` l
 lsinstalled --need git jq || exit 1                                   # stop a script when something is missing
 lsinstalled git jq fd | awk -F'\t' '$2 == "missing" {print $1}'       # which ones are missing
 lsinstalled python3 | awk -F'\t' 'NR == 2 {print $5}'                 # one version
-lsinstalled --all > inventory.tsv                                     # everything, for an audit
+lsinstalled --all > inventory.tsv                                     # everything, to compare later
+lsinstalled --audit                                                   # what was changed, and what is nobody's
+lsinstalled --audit --need > /dev/null || echo look                   # only whether there is something
 ```
 
 ## How fresh is the answer
