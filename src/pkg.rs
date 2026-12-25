@@ -183,6 +183,8 @@ fn packaged(p: &str) -> bool {
 /// a file. Indexing any other would rebuild the cache for each new one, and an agent may bring one per session.
 fn others(dirs: impl Iterator<Item = String>) -> Vec<String> {
     let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
+    // `/usr/bin/` is `/usr/bin`.
+    let dirs = dirs.map(|d| d.trim_end_matches('/').to_owned());
     dirs.filter(|d| !named(d) && packaged(d) && !d.contains([':', '\n', '\r'])).collect()
 }
 
@@ -204,12 +206,30 @@ fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str, began
         v.dedup();
     }
     let extra = if all.len() > DIRS { extra } else { all };
-    let db = db::scan(root, &extra);
-    let text = render(st, &extra, &db);
+    let (mut db, st, steady) = steady(st, || stamps(root), || db::scan(root, &extra));
+    db.whole &= steady;
+    let text = render(&st, &extra, &db);
     let empty = db.owners.is_empty() && db.bare.is_empty();
     let recent = st.split(SEP).any(|s| crate::cache::fresh(s, began));
     let keep = db.whole && !(db.busy || empty || recent || extra.len() > DIRS);
     (db, text, keep)
+}
+
+/// What `scan` says and the stamps it holds for, `st` being those from before it; and whether nothing changed meanwhile.
+/// Else it is read again, twice at most: a database read while it is written mixes two states of it, and a package in
+/// both can be missing from the mix.
+fn steady<T>(st: &str, stamps: impl Fn() -> String, scan: impl Fn() -> T) -> (T, String, bool) {
+    let mut st = st.to_owned();
+    for _ in 0..2 {
+        let (found, now) = (scan(), stamps());
+        if now == st {
+            return (found, st, true);
+        }
+        st = now;
+    }
+    let found = scan();
+    let same = stamps() == st;
+    (found, st, same)
 }
 
 fn stamps(root: &Path) -> String {

@@ -53,10 +53,14 @@ fn programs_of_a_package_follow_path_and_not_what_was_asked_before() {
 #[test]
 fn versions_side_by_side_are_all_told() {
     let d = Root::new("side");
-    d.write("lib/apk/db/installed", "P:kernel\nV:7.3.6\n\nP:kernel\nV:7.2.1\n\nP:kernel\nV:7.3.6\n\n");
+    d.write(
+        "lib/apk/db/installed",
+        "P:kernel\nV:7.3.6\n\nP:kernel\nV:7.2.1\nF:usr/bin\nR:k\n\nP:kernel\nV:7.3.6\nF:usr/bin\nR:k\n\n",
+    );
     let ((p, whole), _) = named_at(&d.0, &["kernel"], &[], "");
     let p = p[0].as_ref().unwrap();
-    assert_eq!((&p.version[..], &p.others[..], whole), ("7.2.1", &["7.3.6".to_owned()][..], true));
+    let last = ("7.3.6", &["7.2.1".to_owned()][..], true);
+    assert_eq!((&p.version[..], &p.others[..], whole), last, "the one its program is of first");
 }
 
 #[test]
@@ -92,4 +96,25 @@ fn a_flood_of_directories_does_not_stay() {
         let dirs = cached_dirs(&text);
         assert!(dirs.len() <= DIRS && dirs.contains(&&format!("/{}", &p[..p.len() - 2])[..]), "{}", dirs.len());
     }
+}
+
+#[test]
+fn what_changes_while_it_is_read_is_read_again() {
+    use std::cell::Cell;
+    // The stamps after each scan; what was found is the number of the scan.
+    let run = |after: [&str; 3]| {
+        let n = Cell::new(0);
+        let (found, st, same) = steady("a", || after[n.get() - 1].into(), || n.replace(n.get() + 1) + 1);
+        (found, st, same)
+    };
+    assert_eq!(run(["a", "", ""]), (1, "a".into(), true));
+    assert_eq!(run(["b", "b", ""]), (2, "b".into(), true));
+    assert_eq!(run(["b", "c", "c"]), (3, "c".into(), true));
+    assert_eq!(run(["b", "c", "d"]), (3, "c".into(), false), "never still: not vouched for");
+}
+
+#[test]
+fn a_path_entry_with_a_slash_at_its_end() {
+    let dirs = ["/usr/lib/zz/", "/usr/bin/", "/", "/usr/lib/zz"].map(str::to_owned);
+    assert_eq!(others(dirs.into_iter()), ["/usr/lib/zz", "/usr/lib/zz"]);
 }
