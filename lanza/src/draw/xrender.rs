@@ -95,8 +95,8 @@ impl<'a> Render<'a> {
         // Rows of a depth-8 image are padded to 4 bytes.
         let stride = (w as usize).div_ceil(4) * 4;
         let mut a = vec![0u8; stride * h as usize];
-        for (y, fila) in cv.px.chunks(w as usize).enumerate() {
-            fila.iter().enumerate().for_each(|(i, p)| a[y * stride + i] = (p >> 24) as u8);
+        for (y, row) in cv.px.chunks(w as usize).enumerate() {
+            row.iter().enumerate().for_each(|(i, p)| a[y * stride + i] = (p >> 24) as u8);
         }
         let (c, pm, p, gc) = (&self.x.conn, c_id(self)?, c_id(self)?, c_id(self)?);
         c.create_pixmap(8, pm, self.x.win, w as u16, h as u16)?;

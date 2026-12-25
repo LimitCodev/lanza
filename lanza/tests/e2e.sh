@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end tests on a private Xvfb: lanza is driven with xdotool, as a user would, and nothing it starts may outlive
-# it. Also checks the MIT-SHM fallback (a second Xvfb without the extension) and runs tests/parity.sh there.
-# Usage: tests/e2e.sh [lanza binary]   Needs Xvfb, xdotool and ImageMagick; skips with a message when Xvfb is missing.
+# it. Also checks the MIT-SHM fallback (a second Xvfb without the extension) and runs parity.sh there.
+# Usage: lanza/tests/e2e.sh [lanza binary]   Needs Xvfb, xdotool and ImageMagick; skips with a message when Xvfb is missing.
 set -u
 bin=$(realpath "${1:-target/release/lanza}")
 here=$(dirname "$(realpath "$0")")

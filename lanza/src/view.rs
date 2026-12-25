@@ -5,10 +5,10 @@ use crate::{
     draw::Part,
     font::Fonts,
     layout::Layout,
-    rank,
     state::{Mode, State},
     theme::*,
 };
+use lsinstalled::rank;
 
 /// The icons of the mode tabs, in the order of `Msg::tabs`.
 const ICONS: [char; 3] = ['\u{f00a}', '\u{f120}', '\u{f2d0}'];

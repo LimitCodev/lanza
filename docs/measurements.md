@@ -135,7 +135,7 @@ real run against 0.14 ms in a loop).
 
 Outside lanza: picom with `vsync = true` adds up to one refresh (16.7 ms at 60 Hz) before anything is on the glass,
 and picom's fade, when on, about 0.36 s. lanza cannot change either; turn fading off for it with a picom rule on
-`class_g = 'lanza'`.
+`class_g = 'Lanza'`.
 
 ## Against a terminal
 
@@ -156,7 +156,34 @@ The commands mode stat'ed every one of 3400 `PATH` entries on each start: 11.2 m
 ([caches.md](caches.md)) 4.5 ms; folding ASCII names with one lowercase call instead of a char at a time took
 building its 3304 items from 0.9 to 0.6 ms.
 
-## `lanza query`
+## `lsinstalled`
+
+`posix_spawn` to `wait4`, median of 400 runs each (40 for the last three), in alternating rounds with the command it
+replaces, `lanza query`:
+
+| command | wall ms | CPU ms |
+|---|---|---|
+| `/bin/true` | 0.81 | 0.66 |
+| `which brave` | 0.79 | 0.64 |
+| `lanza query brave` (before) | 2.04 | 1.91 |
+| `lsinstalled brave` | **1.14** | 1.00 |
+| `lsinstalled git jq rg python3 node docker make curl` | **1.30** | 1.16 |
+| `lanza query ripgrep` (before, by package name) | 2.29 | 2.16 |
+| `lsinstalled ripgrep` | 2.12 | 1.96 |
+| `lsinstalled zlib` (a package without programs) | 1.98 | 1.85 |
+| `lanza query zzz` (before, no match) | 2.05 | 1.90 |
+| `lsinstalled zzz` (missing) | 2.14 | 1.99 |
+| `lanza query -a` (before, 3355 lines) | 14.03 | 13.79 |
+| `lsinstalled --all` | 13.22 | 13.00 |
+| `pacman -Qo /usr/bin/brave` | 18.02 | 17.76 |
+
+What changed: an exact name used to load every app and program to rank them; now it is looked for in the `PATH`
+directories first, and the lists are read only for the names not found there.
+
+Checked against pacman on the same machine: all 1344 installed packages asked by name in one call, none reported
+missing, every `pkg` line with pacman's version, and the 194 programs with an owner with the owner `pacman -Qo` gives.
+
+## `lanza query`, which `lsinstalled` replaced
 
 40 runs each, median, from Python's `subprocess.run` (process start included), user and system CPU from
 `getrusage`:

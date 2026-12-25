@@ -1,6 +1,6 @@
 //! The windows mode: the open windows from the window manager's `_NET_CLIENT_LIST`, raised with `_NET_ACTIVE_WINDOW`.
 
-use crate::item::{Action, Item};
+use lsinstalled::item::{Action, Item};
 use std::error::Error;
 use x11rb::{connection::Connection, protocol::xproto::*, rust_connection::RustConnection};
 

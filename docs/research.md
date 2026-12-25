@@ -54,7 +54,7 @@ Numbers are lanza's drawn-window time before and after, from [measurements.md](m
 
 - **The compositor.** picom waits for vblank on every frame: up to 16.7 ms at 60 Hz before anything is on the glass.
   With fading on (picom's default step 0.028 every 10 ms), a window takes about 0.36 s to reach full opacity. Turn
-  fading off for lanza: `fade-exclude = [ "class_g = 'lanza'" ];` or `--no-fading-openclose`
+  fading off for lanza: `fade-exclude = [ "class_g = 'Lanza'" ];` or `--no-fading-openclose`
   ([picom man page](https://github.com/yshui/picom/blob/next/man/picom.1.adoc)). Do not count on
   `_NET_WM_BYPASS_COMPOSITOR`: picom honours it only with `--unredir-if-possible`, which flickers.
 - **CPU power state.** tofi measured 4.0 ms on AC against 6.0 ms on battery. lanza cannot change it; on AMD the lever

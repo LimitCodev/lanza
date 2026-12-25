@@ -28,7 +28,7 @@ fn parts_equal_full_frame() {
             let (full, l) = common::frame(scale, &mut st, &mut f);
             let mut cv = Canvas::new(l.w, l.h);
             d.parts(&st, &l, true).into_iter().for_each(|p| view::paint_part(&mut cv, &mut f, &st, &l, p));
-            assert!(cv.px == full.px, "el primer frame difiere");
+            assert!(cv.px == full.px, "the first frame differs");
             for n in 0..25 {
                 seed ^= seed << 13;
                 seed ^= seed >> 17;

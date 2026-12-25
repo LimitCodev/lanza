@@ -29,7 +29,6 @@ pub static EN: Msg = Msg {
 
 usage: lanza [apps|commands|windows] [--font PATH]
        lanza dmenu [-p prompt] < lines    prints the line picked
-       lanza query [-a] [--json] [words]  what is installed, package, version (no window); exit 1 if nothing
 
 keys: type to filter · ↑↓ Ctrl+j/k move · Enter open · Ctrl+Enter in a terminal
       Shift+Enter runs what was typed (commands, dmenu) · Tab next mode · Esc close
@@ -57,7 +56,6 @@ pub static ES: Msg = Msg {
 
 uso: lanza [apps|comandos|ventanas] [--font RUTA]
      lanza dmenu [-p texto] < lineas    imprime la linea elegida
-     lanza query [-a] [--json] [pal.]   lo instalado, paquete, versión (sin ventana); sale con 1 si no hay nada
 
 teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
         Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
@@ -77,21 +75,13 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     using_cpu: "uso cpu",
 };
 
-/// The locale for messages, as the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set: `es_PE.UTF-8`, `C`, or empty.
-pub fn locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default()
-}
-
 pub fn for_locale(loc: &str) -> &'static Msg {
     if loc == "es" || loc.starts_with("es_") || loc.starts_with("es.") || loc.starts_with("es@") { &ES } else { &EN }
 }
 
 /// The messages for this process's locale, read once.
 pub fn get() -> &'static Msg {
-    static M: LazyLock<&'static Msg> = LazyLock::new(|| for_locale(&locale()));
+    static M: LazyLock<&'static Msg> = LazyLock::new(|| for_locale(&lsinstalled::desktop::locale()));
     *M
 }
 

@@ -1,10 +1,10 @@
 //! How lanza scales with the size of a machine: 3 thousand to 300 thousand programs. Not a pass/fail test; run it with
-//! `cargo test --release --test scale -- --ignored --nocapture` and compare the numbers with docs/measurements.md.
+//! `cargo test --release -p lanza --test scale -- --ignored --nocapture` and compare the numbers with docs/measurements.md.
 
-use lanza::{
+use lanza::state::{Key, Mode, State};
+use lsinstalled::{
     item::{Action, Item},
     rank,
-    state::{Key, Mode, State},
 };
 use std::time::{Duration, Instant};
 

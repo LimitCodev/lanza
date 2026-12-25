@@ -1,5 +1,5 @@
 #!/bin/bash
-# Everything that must pass before a commit: format, lints, tests, the release build, `lanza query`'s command line,
+# Everything that must pass before a commit: format, lints, tests, the release build, the command line of `lsinstalled`,
 # the bench tools, the app list against GLib, cargo-deny and the X end-to-end tests. Shellcheck and Xvfb run in the
 # lab container (lab/run.sh) when the host lacks them and podman is there. Tools that are missing anyway are reported
 # as skipped, not passed.
@@ -14,20 +14,22 @@ host_or_lab() {
 }
 export PATH="$PATH:$HOME/.cargo/bin"
 
-step "rustfmt"; cargo fmt --check
+step "rustfmt"; cargo fmt --all --check
 step "clippy";  $nice cargo clippy --release --all-targets -- -D warnings
 step "tests";   $nice cargo test --release
 step "build";   $nice cargo build --release
-step "query";   tests/query.sh
-step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh; do bash -n "$f"; done
-host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lab/*.sh
+step "cli";     tests/cli.sh
+step "no X11 in lsinstalled"
+if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
+step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done
+host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh lab/*.sh
 step "bench tools"
-cc -O2 -Wall -Wextra -Werror -o target/medir bench/medir.c -lX11 -lXdamage
+cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
 cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
 step "apps vs GLib"
 if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
 step "cargo deny"
-if cargo deny --version > /dev/null 2>&1; then cargo deny check; else skip "cargo-deny"; fi
+if cargo deny --version > /dev/null 2>&1; then cargo deny --workspace check; else skip "cargo-deny"; fi
 step "e2e"
-if command -v Xvfb > /dev/null || ! command -v podman > /dev/null; then tests/e2e.sh; else lab/run.sh; fi
+if command -v Xvfb > /dev/null || ! command -v podman > /dev/null; then lanza/tests/e2e.sh; else lab/run.sh; fi
 printf '\nall checks passed\n'

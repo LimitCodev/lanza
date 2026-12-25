@@ -1,6 +1,6 @@
 //! How often each item was picked, in `$XDG_STATE_HOME/lanza/history`: one `count<TAB>key` line per item.
 
-use crate::item::{Action, Item};
+use lsinstalled::item::{Action, Item};
 use std::{collections::HashMap, env, fmt::Write, fs, io, path::PathBuf};
 
 fn path() -> Option<PathBuf> {
@@ -55,14 +55,14 @@ pub fn bump(key: &str) -> io::Result<()> {
 mod tests {
     #[test]
     fn parses_counts_and_skips_bad_lines() {
-        let h = super::parse("3\tapp:brave.desktop\nbasura\nx\tcmd:ls\n1\tcmd:htop\n");
+        let h = super::parse("3\tapp:brave.desktop\njunk\nx\tcmd:ls\n1\tcmd:htop\n");
         assert_eq!(h.len(), 2);
         assert_eq!(h["app:brave.desktop"], 3);
     }
 
     #[test]
     fn counts_reach_apps_by_key_and_programs_by_name() {
-        use crate::item::{Action, Item};
+        use lsinstalled::item::{Action, Item};
         let h = super::parse("3\tapp:brave.desktop\n2\tcmd:htop\n");
         let app = Action::App { exec: String::new(), terminal: false, dir: None, file: String::new() };
         let mut v = vec![

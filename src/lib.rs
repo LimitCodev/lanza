@@ -1,25 +1,18 @@
-//! lanza as a library: every module, so the binary and the tests in `tests/` see the same code.
+//! What is installed on this machine: programs on `PATH`, desktop apps and packages, read from files. Nothing it
+//! describes is ever run, and nothing is written but its own caches. `lookup::find` answers by name,
+//! `search::run` prints partial matches; the `lanza` launcher shares the lists and the matching.
 
 pub mod appcache;
 pub mod cache;
-pub mod canvas;
+pub mod cli;
 pub mod cmds;
 pub mod desktop;
-pub mod draw;
+pub mod entry;
 pub mod exec;
 pub mod fold;
-pub mod font;
-pub mod glyphcache;
-pub mod history;
 pub mod item;
-pub mod keys;
-pub mod layout;
-pub mod msg;
+pub mod lookup;
+pub mod out;
 pub mod pkg;
-pub mod query;
 pub mod rank;
-pub mod state;
-pub mod theme;
-pub mod view;
-pub mod wm;
-pub mod xwin;
+pub mod search;

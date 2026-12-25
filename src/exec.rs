@@ -1,7 +1,7 @@
 //! The `Exec` key of a `.desktop` file turned into argv: quoting, escapes and field codes as the Desktop Entry spec says.
 
 /// Splits `exec` into arguments. `%c` is the app's name, `%k` its file, `%%` a percent sign; the file and URL codes
-/// (`%f %F %u %U` and the deprecated ones) are dropped, since lanza opens an app without files.
+/// (`%f %F %u %U` and the deprecated ones) are dropped, since lsinstalled opens an app without files.
 pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();

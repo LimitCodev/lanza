@@ -1,0 +1,76 @@
+#!/bin/bash
+# The command line of lsinstalled, as agents and scripts meet it: answers, exit codes, help, and what happens when the
+# reader stops early or stdout is closed. No display needed. Usage: tests/cli.sh [binary]
+set -uo pipefail
+bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
+# Exit status of a call, output dropped.
+status() { "$@" > /dev/null 2>&1; echo $?; }
+
+none=zzqq-no-such-thing header="query	kind	path	package	version	note"
+check found "$(status "$bin" sh)" 0
+check missing_is_an_answer "$(status "$bin" $none)" 0
+check missing "$("$bin" $none)" "$header
+$none	missing	-	-	-	-"
+check need "$(status "$bin" --need sh)" 0
+check need_missing "$(status "$bin" --need sh $none)" 1
+check order "$("$bin" ls $none sh | cut -f1,2 | tail -n +2 | tr '\t\n' ' ')" "ls cmd $none missing sh cmd "
+check no_names "$(status "$bin")" 2
+check empty_name "$(status "$bin" "")" 2
+check all_with_names "$(status "$bin" --all sh)" 2
+check need_with_search "$(status "$bin" --need --search sh)" 2
+check unknown_option "$("$bin" --bogus 2>&1; echo $?)" "lsinstalled: unknown option --bogus (see --help)
+2"
+check dash_dash "$("$bin" -- --bogus | cut -f1,2 | tail -1)" "--bogus	missing"
+check not_utf8 "$(status "$bin" $'\xff')" 2
+check help_in_english "$(LANG=es_PE.UTF-8 "$bin" --help | head -1 | cut -d' ' -f1-3)" "usage: lsinstalled NAME..."
+check version "$("$bin" --version | cut -d' ' -f1)" lsinstalled
+check search "$("$bin" --search sh | head -1)" "kind	name	path	package	version	id"
+check search_cap "$("$bin" --search s | grep -vc '^#')" 21
+check search_nothing "$("$bin" --search $none; echo $?)" "kind	name	path	package	version	id
+# no match: $none
+1"
+# A reader that stops early ends lsinstalled by SIGPIPE, quietly, as with any Unix tool.
+err=$("$bin" --all 2>&1 > >(head -c1 > /dev/null)); check sigpipe_quiet "$err" ""
+"$bin" --all | head -1 > /dev/null; check sigpipe_status "${PIPESTATUS[0]}" 141
+# The same when the parent ignores SIGPIPE, as GitHub's runner does: that is inherited, std's entry being skipped.
+err=$(trap '' PIPE; "$bin" --all 2>&1 > >(head -c1 > /dev/null)); check sigpipe_ignored_quiet "$err" ""
+st=$(trap '' PIPE; "$bin" --all | head -1 > /dev/null; echo "${PIPESTATUS[0]}"); check sigpipe_ignored_status "$st" 141
+# A package that brings several programs, none of its own name (findutils has find on Arch and Debian).
+check by_package "$("$bin" findutils | tail -1 | cut -f2-4)" "pkg	-	findutils"
+check package_programs "$("$bin" findutils | tail -1 | cut -f6 | grep -cw find)" 1
+
+# A fake PATH: two copies of one name, a directory listed twice under two names, a file this user cannot run, an app.
+tmp=$(mktemp -d) && mkdir "$tmp/a" "$tmp/b" "$tmp/applications" && ln -s a "$tmp/link"
+printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" | tee "$tmp"/{a/zzp,b/zzp,b/zzdenied,b/zzdeniedx,b/ZZCase} > /dev/null
+chmod 755 "$tmp"/{a/zzp,b/zzp,b/zzdeniedx,b/ZZCase} && chmod 600 "$tmp/b/zzdenied"
+app() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$2" "$3" > "$tmp/applications/$1.desktop"; }
+app ok "Zz Café" "zzp %U"; app gone "Zz Gone" zz-gone
+fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$bin" "$@"; }
+fpath=$tmp/a:$tmp/link:$tmp/b
+row() { fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp##g"; }
+check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but this user cannot run it"
+check noexec_fails_need "$(status fake --need zzdenied)" 1
+check other_case "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
+check file "$(row "$tmp/b/zzp")" "cmd	/b/zzp	-"
+check file_missing "$(row "$tmp/nope/zzp")" "missing	-	-"
+check directory "$(row "$tmp/b")" "missing	-	-"
+check app "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
+check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is not there: zz-gone"
+check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
+check partial "$(row zzde)" "missing	-	partial matches: 1, see lsinstalled --search zzde"
+check partial_search "$(fake --search zzde | cut -f2 | tail -n +2 | tr '\n' ' ')" "zzdeniedx "
+fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
+if command -v python3 > /dev/null; then
+    json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
+    check json "$(json zzp "Zz Gone" nope)" "6 6 6"
+    check json_search "$(json --search zz | tr ' ' '\n' | sort -u | tr '\n' ' ')" "10 6 "
+fi
+rm -rf "$tmp"
+# Closed stdin and stdout: /dev/null takes their place, no write lands on another file.
+( exec 0<&- 1>&-; "$bin" sh ); check closed_stdio $? 0
+
+if [ "$fails" != 0 ]; then echo "cli: $fails failed"; exit 1; fi
+echo "cli: all passed"

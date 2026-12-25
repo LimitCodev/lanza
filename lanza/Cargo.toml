@@ -1,0 +1,28 @@
+[package]
+name = "lanza"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "X11 application launcher and dmenu, on screen in under 3 ms"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/LimitCodev/lanza"
+keywords = ["launcher", "x11", "i3", "dmenu", "rofi"]
+categories = ["command-line-utilities", "gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The app and program lists, the matching and the caches.
+lsinstalled = { version = "0.1.0", path = ".." }
+# The X11 protocol in Rust, without libX11 or libxcb. randr: the monitor under the pointer.
+x11rb = { version = "0.13", default-features = false, features = ["randr", "render"] }
+# mmap for the font file; x11rb already pulls it in.
+rustix = { version = "1", default-features = false, features = ["mm", "std"] }
+# Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Property tests: random keys in tests/prop.rs.
+proptest = { version = "1", default-features = false, features = ["std"] }

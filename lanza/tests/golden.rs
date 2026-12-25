@@ -1,5 +1,5 @@
 //! Frames compared with the accepted ones. A frame is kept as the FNV-1a hash of its PPM in `tests/golden/`, so a
-//! visual change shows in the diff and is accepted on purpose: `LANZA_GOLDEN=update cargo test --test golden`
+//! visual change shows in the diff and is accepted on purpose: `LANZA_GOLDEN=update cargo test -p lanza --test golden`
 //! writes the new hashes, and the frames themselves go to `target/golden/` to be looked at.
 
 mod common;
@@ -17,7 +17,7 @@ fn check(name: &str, scale: f32) {
     let (cv, _) = common::frame(scale, &mut st, &mut f);
     let ppm = cv.ppm();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let out = root.join("target/golden");
+    let out = root.join("../target/golden");
     fs::create_dir_all(&out).unwrap();
     fs::write(out.join(format!("{name}.ppm")), &ppm).unwrap();
     let file = root.join(format!("tests/golden/{name}.fnv"));

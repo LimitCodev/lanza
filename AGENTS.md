@@ -1,7 +1,9 @@
-# Working on lanza
+# Working on lsinstalled and lanza
 
-Rules for any change, by a person or an AI agent. lanza exists to be the fastest, leanest launcher there is; a change
-that makes it slower, bigger or less correct without a measured reason does not go in.
+Rules for any change, by a person or an AI agent. Two packages: `lsinstalled` (the root), the command and library that
+say what is installed on a machine, and `lanza/`, an X11 launcher built on it. `lsinstalled` exists to be right first and
+fast second, and never pulls in X11 or fonts; `lanza`, to be the fastest, leanest launcher there is. A change that makes
+either slower, bigger or less correct without a measured reason does not go in.
 
 ## Before a commit
 
@@ -13,11 +15,12 @@ as skipped has not passed.
 ## Code
 
 - Every source file under 300 lines, starting with a `//!` comment that says what it is for.
-- `unsafe` is denied crate-wide. The three exceptions (`Canvas::bytes`, `font::map`, the `no_mangle` C `main`) carry
-  a `SAFETY` comment; a new one needs the same and a measured reason.
+- `unsafe` is denied crate-wide. The exceptions (`Canvas::bytes`, `font::map`, the `no_mangle` C `main` of each binary)
+  carry a `SAFETY` comment; a new one needs the same and a measured reason.
 - No new dependency for what a few lines do. `cargo deny check` allows MIT and Apache-2.0 only, one version of each
   crate, crates.io only.
-- Comments, identifiers and docs in English. Text the user reads goes through `src/msg.rs`, in English and Spanish.
+- Comments, identifiers and docs in English. The launcher's own text goes through
+  `lanza/src/msg.rs`, in English and Spanish; `lsinstalled` speaks English only.
 - Builds and tests run under `nice -n 19 ionice -c3`: they share the machine they measure.
 
 ## Speed
@@ -31,17 +34,19 @@ as skipped has not passed.
 
 ## Correctness
 
-- The golden frames in `tests/golden/` must stay byte-identical. A change meant to look different updates them with
-  `LANZA_GOLDEN=update cargo test --release --test golden`, after looking at the new PNG.
+- The golden frames in `lanza/tests/golden/` must stay byte-identical. A change meant to look different updates them with
+  `LANZA_GOLDEN=update cargo test --release -p lanza --test golden`, after looking at the new PNG.
 - A test that never failed proves nothing: break the code on purpose once and watch the test fail.
-- `lanza query` is read by agents. Its columns and fields are documented in `docs/query.md`; renaming, removing or
-  reordering one is a breaking change.
+- `lsinstalled` is read by agents. Its columns, kinds and exit codes are documented in `docs/lsinstalled.md`; renaming,
+  removing or reordering one is a breaking change. A new mode is an option, never a bare word: any word is a name.
+- `lsinstalled` never runs a program it describes and never opens the network.
 
 ## Git
 
 Commits in the author's name. Nobody merges, force-pushes or creates the remote without the maintainer's say.
 
-## Using lanza from an agent
+## Using it from an agent
 
-To learn whether something is installed on this machine, and how to run it, call `lanza query <name>`: one tab-separated line per match, exact names
-first, with the path, package and version. Check the `exact` column before concluding. Details in `docs/query.md`.
+To learn whether programs, apps or packages are installed on this machine, run `lsinstalled NAME...`: one line per name,
+with its path, package and version. `missing` and `noexec` in the `kind` column mean it cannot be used. Details in
+`docs/lsinstalled.md`.

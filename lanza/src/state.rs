@@ -1,6 +1,7 @@
 //! What the launcher shows (mode, query, matching items, selection) and what each key does to it.
 
-use crate::{item::Item, rank, theme::ROWS};
+use crate::theme::ROWS;
+use lsinstalled::{item::Item, rank};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -185,7 +186,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::item::Action;
+    use lsinstalled::item::Action;
 
     fn st(mode: Mode, n: usize) -> State {
         let items =

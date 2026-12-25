@@ -1,11 +1,11 @@
-// medir: starts a launcher and measures the time until its window maps, its memory and its CPU time.
-// Usage: medir <ms_open> <cmd> [args...]
+// measure: starts a launcher and measures the time until its window maps, its memory and its CPU time.
+// Usage: measure <ms_open> <cmd> [args...]
 // Prints: map_ms ready_ms rss_kb hwm_kb cpu_ms_startup cpu_ms_per_s_idle threads children
 //   map_ms             from fork to the first MapNotify on the root window
 //   ready_ms           from fork to the last drawing on its windows before 200 ms without any (XDamage)
 //   rss_kb             resident memory of the process and its direct children, 300 ms after mapping
 //   cpu_ms_per_s_idle  CPU time per second while left open for <ms_open> ms (0 if <ms_open> <= 300)
-// Build: cc -O2 -Wall -Wextra -o target/medir bench/medir.c -lX11 -lXdamage
+// Build: cc -O2 -Wall -Wextra -o target/measure bench/measure.c -lX11 -lXdamage
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
 #include <X11/extensions/Xdamage.h>
@@ -84,19 +84,19 @@ static int children(pid_t p, long *rss) {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: medir <ms_open> <cmd> [args...]\n");
+        fprintf(stderr, "usage: measure <ms_open> <cmd> [args...]\n");
         return 2;
     }
     ticks = sysconf(_SC_CLK_TCK);
     int open_ms = atoi(argv[1]);
     Display *d = XOpenDisplay(NULL);
     if (!d) {
-        fprintf(stderr, "medir: no X display\n");
+        fprintf(stderr, "measure: no X display\n");
         return 1;
     }
     int dmg_ev, dmg_err;
     if (!XDamageQueryExtension(d, &dmg_ev, &dmg_err)) {
-        fprintf(stderr, "medir: no DAMAGE extension\n");
+        fprintf(stderr, "measure: no DAMAGE extension\n");
         return 1;
     }
     XSelectInput(d, DefaultRootWindow(d), SubstructureNotifyMask);
@@ -123,7 +123,7 @@ int main(int argc, char **argv) {
         if (map_ms >= 0 && now_ms() - (last > 0 ? last : t0 + map_ms) > 200) break;
         int st;
         if (map_ms < 0 && waitpid(p, &st, WNOHANG) == p) {
-            fprintf(stderr, "medir: exited before showing a window (%d)\n", WEXITSTATUS(st));
+            fprintf(stderr, "measure: exited before showing a window (%d)\n", WEXITSTATUS(st));
             return 1;
         }
         struct pollfd q = {ConnectionNumber(d), POLLIN, 0};

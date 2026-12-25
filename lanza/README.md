@@ -1,0 +1,87 @@
+# lanza
+
+<p align="center"><img src="../assets/logo.svg" width="96" alt="lanza logo"></p>
+
+An application launcher and dmenu for X11, on screen in under 3 ms. No GPU, no toolkit, no fontconfig, nothing left
+running. It is built on [lsinstalled](../README.md), which finds the apps and programs it shows.
+
+```sh
+lanza                 # apps (.desktop files)
+lanza commands        # programs on PATH
+lanza windows         # open windows
+lanza dmenu -p run    # dmenu: lines on stdin, the one picked on stdout
+```
+
+## Why lanza
+
+Measured on a Ryzen 7 5825U laptop under i3 and picom; the method and every other number are in
+[docs/measurements.md](../docs/measurements.md). What is left: [docs/roadmap.md](../docs/roadmap.md).
+
+| | lanza | rofi 2.1 | alacritty + bash |
+|---|---|---|---|
+| keypress to a drawn, usable window | **2.6 ms** (apps), 4.5 ms (commands) | 94 ms | 124-138 ms |
+| Return to the picked program running | **1.13 ms** | | 1.58 ms |
+| memory while open | **3.1 MB** | 36 MB | 103 MB |
+| threads | 1 (2 while the list loads) | 24 | |
+| CPU at rest | 0 | 0 | |
+
+Against typing a command in a terminal you already have open, lanza starts the program 0.45 ms sooner and takes fewer
+keys: it matches anywhere in the name, ignores case and accents, and ranks what you pick often first.
+
+What makes it fast, each step measured on its own ([docs/research.md](../docs/research.md)):
+
+- the font file is mapped, not read, and glyphs come from a cache;
+- glibc is linked statically: no dynamic loader before `main`;
+- the `.desktop` files and `PATH` are cached, and the caches can't go stale ([docs/caches.md](../docs/caches.md));
+- each key redraws only the rows that changed, through XRender (plain PutImage on a server without it).
+
+## Install
+
+Needs Rust 1.88 or newer and an X server; lanza itself links no X or font library.
+
+```sh
+cargo build --release -p lanza
+install -Dm755 target/release/lanza ~/.local/bin/lanza
+```
+
+i3:
+
+```
+bindsym $mod+d exec --no-startup-id lanza
+```
+
+picom: keep its fade off lanza's window, or the window takes about 0.36 s to reach full opacity:
+
+```
+fade-exclude = [ "class_g = 'Lanza'" ];
+```
+
+## Use
+
+| key | does |
+|---|---|
+| type | filter: every word must appear; case and accents ignored |
+| ↑ ↓, Ctrl+k/j, Ctrl+p/n | move |
+| Ctrl+w, Ctrl+u | delete a word, clear the query |
+| Enter | open |
+| Ctrl+Enter | open in a terminal (`i3-sensible-terminal`) |
+| Shift+Enter | run what was typed (commands, dmenu) |
+| Tab | next mode |
+| Esc, Ctrl+c, a click outside | close |
+
+| environment | |
+|---|---|
+| `LANZA_FONT=/path/font.ttf` | the font; by default the first of JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono found. `--font PATH` does the same |
+| `LANZA_SCALE=1.5` | the scale, 0.5 to 4; by default `Xft.dpi / 96`, else 1 |
+| `LANZA_BACKEND=xrender\|cpu` | how to draw; xrender by default, cpu when the server has no RENDER |
+| `LANG`, `LC_MESSAGES`, `LC_ALL` | `es_*` shows lanza in Spanish; app names follow the locale too |
+
+## Development
+
+```sh
+lab/run.sh                                  # the e2e tests in a container (Xvfb, xdotool, ImageMagick)
+bench/startup.sh target/release/lanza       # against rofi
+bench/vs-terminal.sh target/release/lanza   # against a terminal
+```
+
+Benchmarks: [bench/README.md](../bench/README.md). The logo and its colors: [docs/logo.md](../docs/logo.md).
