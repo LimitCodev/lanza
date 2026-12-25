@@ -51,13 +51,16 @@ fn reads_only_regular_files_of_a_sane_size_and_trusts_only_its_own() {
     assert_eq!(own(&f), None, "others can write it");
     assert_eq!(mine(&f).unwrap().0, b"hello", "a file that is no cache may be writable by the group");
     // What a killed writer left goes once it is old; another's, at work now, stays.
-    let (dead, busy) = (d.join("sub/f.tmp1.1"), d.join("sub/f.tmp2.2"));
+    let (dead, busy, kept) = (d.join("sub/f.tmp1.1"), d.join("sub/f.tmp2.2"), d.join("sub/f.tmp1.bak"));
     let past = SystemTime::now() - Duration::from_secs(90);
-    fs::File::create(&dead).unwrap().set_modified(past).unwrap();
+    for p in [&dead, &kept] {
+        fs::File::create(p).unwrap().set_modified(past).unwrap();
+    }
     fs::write(&busy, "").unwrap();
     replace(&f, b"new").unwrap();
-    assert!(!dead.exists() && busy.exists());
+    assert!(!dead.exists() && busy.exists() && kept.exists());
     fs::remove_file(&busy).unwrap();
+    fs::remove_file(&kept).unwrap();
     assert_eq!(own(&f).as_deref(), Some(&b"new"[..]), "replaced, private again");
     assert_eq!(fs::read_dir(d.join("sub")).unwrap().count(), 3, "no temporary file left");
     fs::remove_dir_all(&d).unwrap();

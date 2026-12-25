@@ -167,7 +167,12 @@ fn sweep(p: &Path) {
     let start = format!("{}.tmp", name.display());
     let old = |m: fs::Metadata| m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 60));
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-        if e.file_name().to_string_lossy().starts_with(&start) && e.metadata().is_ok_and(old) {
+        // Only names `replace` makes, `<process>.<time>`: a copy someone kept beside is not ours.
+        let ours = |n: &str| {
+            let (pid, time) = n.strip_prefix(&start)?.split_once('.')?;
+            Some([pid, time].iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+        };
+        if ours(&e.file_name().to_string_lossy()) == Some(true) && e.metadata().is_ok_and(old) {
             let _ = fs::remove_file(e.path());
         }
     }
