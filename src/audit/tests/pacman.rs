@@ -216,18 +216,14 @@ fn configuration_that_cannot_be_read_is_no_reason_for_doubt() {
 }
 
 #[test]
-fn a_directory_with_a_link_in_its_place_is_looked_at_where_it_is() {
+fn a_directory_with_a_link_in_its_place_is_told() {
     let d = installed("pacman-moved");
     let m = fs::metadata(&d.0).unwrap();
     let t = format!("./usr/share type=dir uid={} gid={} mode=755\n", m.uid(), m.gid());
     d.write(&format!("{DB}/mtree"), gzip::stored(t.as_bytes()));
     fs::rename(d.at("usr/share"), d.at("disk")).unwrap();
-    symlink(d.at("disk"), d.at("usr/share")).unwrap();
-    d.chmod("disk", 0o755);
-    assert_eq!(d.audit(audit, false).0, Vec::<String>::new(), "administrators do it to have room");
-    d.chmod("disk", 0o777);
-    let want = format!("altered usr/share a link to {}, mode 0777, was 0755", d.at("disk").display());
-    assert_eq!(d.audit(audit, false).0, [want]);
+    symlink("../disk", d.at("usr/share")).unwrap();
+    assert_eq!(d.audit(audit, false).0, ["altered usr/share a link to ../disk, was a directory"]);
 }
 
 #[test]

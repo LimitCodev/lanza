@@ -56,8 +56,14 @@ pub fn audit(a: &mut Audit) {
         let config: Vec<Sum> = edited.iter().filter(|(k, _)| k == key).map(|c| c.1).collect();
         let all = sums.split(|&c| c == b'\n').filter_map(sum).chain(config.iter().copied());
         let of: HashMap<&[u8], &[u8]> = all.collect();
-        let files: Vec<File> = list
-            .split(|&c| c == b'\n')
+        let paths: Vec<&[u8]> = list.split(|&c| c == b'\n').collect();
+        // Not said to be directories, but what comes after one is in it: nothing is recorded of them.
+        let dir = |p: &[u8], next: &[u8]| next.strip_prefix(p).is_some_and(|n| n.starts_with(b"/"));
+        let files: Vec<File> = paths
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| !paths.get(i + 1).is_some_and(|n| dir(p, n)))
+            .map(|(_, p)| *p)
             .filter_map(|p| Some((p, p.strip_prefix(b"/")?)))
             .filter(|(_, p)| !p.is_empty() && *p != b".")
             .map(|(full, p)| {

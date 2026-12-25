@@ -61,6 +61,13 @@ fn changes_are_told_and_configuration_apart() {
 }
 
 #[test]
+fn a_directory_gone_with_its_files_is_told_by_them() {
+    let d = installed("dpkg-directory");
+    fs::remove_dir_all(d.at("usr/bin")).unwrap();
+    assert_eq!(d.audit(audit, false).0, ["gone usr/bin/alias", "gone usr/bin/tool"]);
+}
+
+#[test]
 fn the_last_file_of_the_settings_decides() {
     let d = installed("dpkg-settings");
     fs::remove_file(d.at("usr/share/doc/tool")).unwrap();
