@@ -8,7 +8,7 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 to 3 are the extra
 commands they still ran.
 
-1. **File capabilities in `noexec`.** A program whose capabilities a container withholds fails with "Operation not
+1. **File capabilities**, in `noexec` and in [`--audit`](audit.md#what-it-cannot-see). A program whose capabilities a container withholds fails with "Operation not
    permitted" and is still a `cmd`. The other reasons are told ([why](lsinstalled.md#why-it-does-not-run)).
 2. **What a wrapper runs.** `~/.local/bin/docker` is a shell script that `exec`s podman; agents read the file to
    find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.
@@ -21,14 +21,17 @@ commands they still ran.
 6. **Another round with agents** on the present command line.
 7. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
-8. **`--root DIR`**: what an image or a mounted disk holds, without starting it.
+8. **`--root DIR`**: what an image or a mounted disk holds, without starting it. With `--audit --deep`, the only audit that does not
+   trust the kernel it runs on.
+9. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
+   memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
 ## Launcher
 
-9. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+10. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+11. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-11. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+12. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).

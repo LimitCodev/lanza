@@ -15,8 +15,8 @@ as skipped has not passed.
 ## Code
 
 - Every source file under 300 lines, starting with a `//!` comment that says what it is for.
-- `unsafe` is denied crate-wide. The exceptions (`Canvas::bytes`, `font::map`, the `no_mangle` C `main` of each binary, and
-  the layer in place of std and libc in `src/sys/`) carry a `SAFETY` comment; a new one needs the same and a measured reason.
+- `unsafe` is denied crate-wide. The exceptions (`Canvas::bytes`, `font::map`, the `no_mangle` C `main` of each binary, the
+  processor's SHA-256 in `src/audit/digest/sha256.rs`, and the layer in place of std and libc in `src/sys/`) carry a `SAFETY` comment; a new one needs the same and a measured reason.
 - The modules of `lsinstalled` say `crate::sys`, never `std`: the command is built without std on `x86_64`
   ([docs/no-libc.md](docs/no-libc.md)). What `sys` lacks is added there, with a test that compares it with std.
 - No new dependency for what a few lines do. `cargo deny check` allows MIT and Apache-2.0 only, one version of each

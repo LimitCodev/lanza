@@ -5,9 +5,9 @@
 //! installed, removed or upgraded: each database moves the stamp of a file or a directory then.
 
 pub mod bypath;
-mod db;
+pub(crate) mod db;
 mod index;
-mod rpm;
+pub(crate) mod rpm;
 mod sqlite;
 
 use crate::sys::prelude::*;

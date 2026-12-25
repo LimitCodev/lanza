@@ -45,8 +45,8 @@ strip = true
 panic = "abort"
 
 [workspace.lints.rust]
-# Denied everywhere; the exceptions (Canvas::bytes, font::map, the C mains, the system layer in src/sys) say why next to
-# their SAFETY comments.
+# Denied everywhere; the exceptions (Canvas::bytes, font::map, the C mains, the processor's SHA-256, the system layer
+# in src/sys) say why next to their SAFETY comments.
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

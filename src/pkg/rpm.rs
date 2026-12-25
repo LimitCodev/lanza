@@ -20,24 +20,40 @@ pub fn open(root: &Path) -> Option<Sqlite> {
     PLACES.iter().find_map(|p| Sqlite::open(&root.join(p)))
 }
 
-/// Calls `package` with each installed package: name, version as rpm prints `%{EVR}`, and its files as (directory, name).
+/// Calls `package` with the header of each installed package, until it returns `None`.
+pub fn headers(db: &Sqlite, mut package: impl FnMut(&Header) -> Option<()>) -> Option<()> {
+    db.table("Packages", &mut |r| package(&Header::new(columns(r)?.get(1)?)?))
+}
+
+/// Calls `package` with each installed package: name, version, and its files as (directory, name).
 pub fn packages(db: &Sqlite, mut package: impl FnMut(&str, &str, &[(&str, &str)])) -> Option<()> {
-    db.table("Packages", &mut |r| {
-        let h = Header::new(columns(r)?.get(1)?)?;
-        let one = |tag| h.strings(tag)?.next();
-        let (name, ver, rel) = (one(NAME)?, one(VERSION)?, one(RELEASE)?);
-        let epoch = h.numbers(EPOCH).and_then(|mut n| n.next()).map(|e| format!("{e}:")).unwrap_or_default();
-        let dirs: Vec<&str> = h.strings(DIR_NAMES).into_iter().flatten().collect();
-        // A package without files has none of the three.
-        let files = h.strings(BASE_NAMES).into_iter().flatten().zip(h.numbers(DIR_INDEXES).into_iter().flatten());
-        let files: Option<Vec<_>> = files.map(|(f, d)| Some((*dirs.get(d as usize)?, f))).collect();
-        package(name, &format!("{epoch}{ver}-{rel}"), &files?);
+    headers(db, |h| {
+        let (name, ver) = name(h)?;
+        let files = files(h)?;
+        let text = |s| str::from_utf8(s).unwrap_or_default();
+        package(name, &ver, &files.iter().map(|(d, f)| (text(d), text(f))).collect::<Vec<_>>());
         Some(())
     })
 }
 
+/// The name of a package, and its version as rpm prints `%{EVR}`.
+pub fn name<'a>(h: &Header<'a>) -> Option<(&'a str, String)> {
+    let one = |tag| h.strings(tag)?.next();
+    let (name, ver, rel) = (one(NAME)?, one(VERSION)?, one(RELEASE)?);
+    let epoch = h.numbers(EPOCH).and_then(|mut n| n.next()).map(|e| format!("{e}:")).unwrap_or_default();
+    Some((name, format!("{epoch}{ver}-{rel}")))
+}
+
+/// Its files, as (directory, name).
+pub fn files<'a>(h: &Header<'a>) -> Option<Vec<(&'a [u8], &'a [u8])>> {
+    let dirs: Vec<&[u8]> = h.bytes(DIR_NAMES).into_iter().flatten().collect();
+    // A package without files has none of the three.
+    let files = h.bytes(BASE_NAMES).into_iter().flatten().zip(h.numbers(DIR_INDEXES).into_iter().flatten());
+    files.map(|(f, d)| Some((*dirs.get(d as usize)?, f))).collect()
+}
+
 /// A package's header: how many entries, how much data, the entries (tag, type, offset, count), the data.
-struct Header<'a> {
+pub struct Header<'a> {
     index: &'a [[u8; 16]],
     data: &'a [u8],
 }
@@ -47,7 +63,7 @@ fn number(b: &[u8]) -> u32 {
 }
 
 impl<'a> Header<'a> {
-    fn new(b: &'a [u8]) -> Option<Self> {
+    pub fn new(b: &'a [u8]) -> Option<Self> {
         let entries = number(b.get(..4)?) as usize;
         let (index, data) = b.get(8..)?.split_at_checked(entries.checked_mul(16)?)?;
         Some(Header { index: index.as_chunks().0, data })
@@ -60,15 +76,20 @@ impl<'a> Header<'a> {
     }
 
     /// One string (6), a list (8) or a translated one (9), each ended by a NUL. One that is not UTF-8 comes out empty.
-    fn strings(&self, tag: u32) -> Option<impl Iterator<Item = &'a str>> {
-        let (kind, n, data) = self.entry(tag)?;
-        let text = |s| str::from_utf8(s).unwrap_or_default();
-        matches!(kind, 6 | 8 | 9).then(|| data.split(|&c| c == 0).take(n).map(text))
+    pub fn strings(&self, tag: u32) -> Option<impl Iterator<Item = &'a str>> {
+        Some(self.bytes(tag)?.map(|s| str::from_utf8(s).unwrap_or_default()))
     }
 
-    /// 32-bit numbers (4).
-    fn numbers(&self, tag: u32) -> Option<impl Iterator<Item = u32>> {
+    /// The same, as they are: names of files can be anything.
+    pub fn bytes(&self, tag: u32) -> Option<impl Iterator<Item = &'a [u8]>> {
         let (kind, n, data) = self.entry(tag)?;
-        (kind == 4).then(|| data.as_chunks::<4>().0.iter().take(n).map(|x| number(x)))
+        matches!(kind, 6 | 8 | 9).then(|| data.split(|&c| c == 0).take(n))
+    }
+
+    /// Numbers of 8 bits (1, a character, and 2), 16 (3) or 32 (4).
+    pub fn numbers(&self, tag: u32) -> Option<impl Iterator<Item = u32>> {
+        let (kind, n, data) = self.entry(tag)?;
+        let size = *[1, 1, 2, 4].get(kind.checked_sub(1)? as usize)?;
+        Some(data.chunks_exact(size).take(n).map(number))
     }
 }

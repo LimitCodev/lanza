@@ -23,6 +23,7 @@ for round in cold cached; do
     check "names_$round" "$(broken "$bin" sh findutils "$bin" zzqq-no-such-thing)"
     check "search_$round" "$(broken "$bin" --search a)"
     check "all_$round" "$(broken "$bin" --all --json)"
+    check "audit_$round" "$(broken "$bin" --audit)"
 done
 [ -s "$tmp/cache/lsinstalled/cmds" ] || check caches_were_written "no cache: the cold round tested less than it says"
 
@@ -46,6 +47,14 @@ for call in getdents64 read; do
         timeout 20 strace -o /dev/null -e trace=$call -e inject=$call:error=EIO:when="$n" "$bin" sh findutils zzqq > /dev/null 2>&1
         check "after_an_error_${call}_$n" "$( ("$bin" sh findutils zzqq; "$bin" --all) | diff - <(echo "$truth") | head -5)"
     done
+done
+
+# Nor may an audit that could not read something pass for a clean one.
+for call in getdents64 read; do
+    strace -o /dev/null -e trace=$call -e inject=$call:error=EIO "$bin" --audit --need > "$tmp/audit" 2>&1
+    said="$? $(tail -1 "$tmp/audit" | grep -o '^total\|could not be read whole' | paste -sd ' ')"
+    if [ "$said" = "1 total could not be read whole" ]; then said=; fi
+    check "audit_$call" "$said"
 done
 
 elf=$(LC_ALL=C readelf -hldW "$bin")

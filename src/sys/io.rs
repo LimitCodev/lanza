@@ -13,6 +13,8 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub enum ErrorKind {
     NotFound,
     PermissionDenied,
+    Interrupted,
+    NotADirectory,
     BrokenPipe,
     InvalidData,
     InvalidInput,
@@ -35,6 +37,8 @@ impl Error {
             Error::Own(k) => k,
             Error::Os(1 | 13) => ErrorKind::PermissionDenied,
             Error::Os(2) => ErrorKind::NotFound,
+            Error::Os(4) => ErrorKind::Interrupted,
+            Error::Os(20) => ErrorKind::NotADirectory,
             Error::Os(11) => ErrorKind::WouldBlock,
             Error::Os(22) => ErrorKind::InvalidInput,
             Error::Os(32) => ErrorKind::BrokenPipe,

@@ -6,6 +6,7 @@
 extern crate alloc;
 
 pub mod appcache;
+pub mod audit;
 pub mod cache;
 pub mod cli;
 pub mod cmds;

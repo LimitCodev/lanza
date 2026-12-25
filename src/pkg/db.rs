@@ -10,13 +10,13 @@ use crate::sys::{
     path::{Path, PathBuf},
 };
 
-const PACMAN: &str = "var/lib/pacman/local";
-const DPKG_INFO: &str = "var/lib/dpkg/info";
-const DPKG_STATUS: &str = "var/lib/dpkg/status";
-const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
-const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
+pub const PACMAN: &str = "var/lib/pacman/local";
+pub const DPKG_INFO: &str = "var/lib/dpkg/info";
+pub const DPKG_STATUS: &str = "var/lib/dpkg/status";
+pub const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
+pub const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
 /// apk 3 moves its database under `usr`.
-const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
+pub const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
 /// Where a package manager not read here keeps its database.
 const UNREAD: [(&str, &str); 4] =
     [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
@@ -67,13 +67,37 @@ pub fn dir_key(root: &Path, dir: &Path) -> Option<String> {
     Some(if rel.is_empty() { "/".into() } else { format!("/{rel}/") })
 }
 
-fn read(p: &Path) -> io::Result<String> {
+pub fn read(p: &Path) -> io::Result<String> {
     // Without a copy when it is UTF-8, as nearly every one is: 20 MB of file lists on a desktop.
     Ok(String::from_utf8(fs::read(p)?).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
 }
 
-fn file_name(p: &Path) -> String {
+pub fn file_name(p: &Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The paths in directory `d`; `whole` turns false when it is there and cannot be read to its end.
+pub fn list(d: &Path, whole: &mut bool) -> Vec<PathBuf> {
+    match fs::read_dir(d) {
+        // One that ends in an error has entries that nobody saw.
+        Ok(d) => d.filter_map(|e| e.map_err(|_| *whole = false).ok()).map(|e| e.path()).collect(),
+        Err(e) => {
+            *whole &= e.kind() == io::ErrorKind::NotFound;
+            Vec::new()
+        }
+    }
+}
+
+/// The package and version of `name-version-release`, a directory of pacman's.
+pub fn pacman_name(dir: &str) -> Option<(&str, String)> {
+    let mut p = dir.rsplitn(3, '-');
+    let (rel, ver) = (p.next()?, p.next()?);
+    Some((p.next()?, format!("{ver}-{rel}")))
+}
+
+/// Files dpkg moved aside, three lines each: from, to, and the package whose own file stays at `from`.
+pub fn diversions(t: &str) -> HashMap<&str, (&str, &str)> {
+    t.lines().collect::<Vec<_>>().as_chunks().0.iter().map(|&[from, to, by]| (from, (to, by))).collect()
 }
 
 struct Scan<'a> {
@@ -107,14 +131,7 @@ impl Scan<'_> {
 
     /// The paths in directory `p`, by the same rule.
     fn list(&mut self, p: &str) -> Vec<PathBuf> {
-        match fs::read_dir(self.root.join(p)) {
-            // One that ends in an error has entries that nobody saw.
-            Ok(d) => d.filter_map(|e| e.map_err(|_| self.whole = false).ok()).map(|e| e.path()).collect(),
-            Err(e) => {
-                self.whole &= e.kind() == io::ErrorKind::NotFound;
-                Vec::new()
-            }
-        }
+        list(&self.root.join(p), &mut self.whole)
     }
 
     fn own(&mut self, dir: &str, name: &str, pkg: &str, ver: &str) {
@@ -144,14 +161,13 @@ impl Scan<'_> {
         self.busy |= self.root.join("var/lib/pacman/db.lck").exists();
         for e in self.list(PACMAN) {
             let d = file_name(&e);
-            let mut p = d.rsplitn(3, '-');
-            let (Some(rel), Some(ver), Some(name)) = (p.next(), p.next(), p.next()) else { continue };
+            let Some((name, ver)) = pacman_name(&d) else { continue };
             let Ok(t) = read(&e.join("files")) else {
                 self.whole = false;
                 continue;
             };
             let files = t.lines().skip_while(|l| *l != "%FILES%").skip(1).take_while(|l| !l.is_empty());
-            self.package(name, &format!("{ver}-{rel}"), files);
+            self.package(name, &ver, files);
         }
     }
 
@@ -170,11 +186,8 @@ impl Scan<'_> {
                 Err(_) => self.whole = false,
             }
         }
-        // Files moved aside, three lines each: from, to, and the package whose own file stays at `from`.
         let moved = self.text(DPKG_DIVERSIONS);
-        let moved: Vec<&str> = moved.lines().collect();
-        let moved: HashMap<&str, (&str, &str)> =
-            moved.as_chunks().0.iter().map(|&[from, to, by]| (from, (to, by))).collect();
+        let moved = diversions(&moved);
         let mut listed = HashSet::new();
         for e in self.list(DPKG_INFO) {
             let f = file_name(&e);
@@ -229,17 +242,25 @@ impl Scan<'_> {
     }
 }
 
-/// Applies the dpkg stanzas of `t` to `vers`: package, or package:arch where several architectures can be installed
-/// together, which is how its `.list` is named -> version. A package without files on disk leaves the map.
-fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
+fn field<'t>(stanza: &'t str, k: &str) -> Option<&'t str> {
+    stanza.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(": "))
+}
+
+/// The package of a dpkg stanza, or package:arch where several architectures can be installed together: how its `.list`
+/// is named.
+pub fn key(stanza: &str) -> Option<String> {
+    let name = field(stanza, "Package")?;
+    Some(match (field(stanza, "Multi-Arch"), field(stanza, "Architecture")) {
+        (Some("same"), Some(a)) => format!("{name}:{a}"),
+        _ => name.into(),
+    })
+}
+
+/// Applies the dpkg stanzas of `t` to `vers`: `key` -> version. A package without files on disk leaves the map.
+pub fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
     for s in t.split("\n\n") {
-        let field = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(": "));
-        let Some(name) = field("Package") else { continue };
-        let key = match (field("Multi-Arch"), field("Architecture")) {
-            (Some("same"), Some(a)) => format!("{name}:{a}"),
-            _ => name.into(),
-        };
-        let state = field("Status").and_then(|s| s.rsplit(' ').next());
+        let Some(key) = key(s) else { continue };
+        let state = field(s, "Status").and_then(|s| s.rsplit(' ').next());
         let there = matches!(
             state,
             Some(
@@ -251,7 +272,7 @@ fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
                     | "half-installed"
             )
         );
-        match field("Version").filter(|_| there) {
+        match field(s, "Version").filter(|_| there) {
             Some(v) => vers.insert(key, v.into()),
             None => vers.remove(&key),
         };

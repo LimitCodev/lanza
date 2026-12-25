@@ -29,6 +29,7 @@ lsinstalled NAME...               # is each one installed: path, package, versio
 lsinstalled --need git jq         # the same, and exit 1 unless all are there and usable
 lsinstalled --search browser      # apps and programs matching a word
 lsinstalled --all                 # everything, for an inventory
+lsinstalled --audit               # files that are not as installed, and programs of no package
 lsinstalled --json NAME...        # one JSON object per line
 ```
 
@@ -44,6 +45,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | a desktop app by its name ("LibreOffice Calc") | no | no | yes |
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
 | there, but this user cannot run it | no | does not say so | yes |
+| which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.8 s: [how](docs/audit.md) |
 
 Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
 and Homebrew are told by their paths. On other systems (openSUSE, Void) programs and apps are found, and `package` is `-`.

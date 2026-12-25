@@ -45,7 +45,7 @@ fn split_path() -> Vec<String> {
 /// group and others settles it in one stat (an owner without the bit cannot run a file that others can); otherwise the
 /// kernel answers for this user and its groups (`cupsd` is 0700 root, `dumpcap` 0750 root:wireshark: there, but not
 /// runnable).
-fn runnable(p: &Path) -> bool {
+pub fn runnable(p: &Path) -> bool {
     fs::metadata(p).is_ok_and(|m| {
         let mode = m.permissions().mode();
         m.is_file() && (mode & 0o111 == 0o111 || mode & 0o111 != 0 && call::may_run(p))

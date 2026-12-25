@@ -8,12 +8,13 @@ use crate::sys::{
     ffi::OsString,
     io::{self, BufWriter, Write},
 };
-use crate::{lookup, out, search};
+use crate::{audit, lookup, out, search};
 
 const HELP: &str = "\
 usage: lsinstalled NAME...                       is each one installed: path, package, version
        lsinstalled --search [--all] WORDS...     apps and programs matching every word
        lsinstalled --all                         every app and program
+       lsinstalled --audit [--all] [--deep]      files that are not as their package installed them
 Lists what is installed on this machine. Not for a project's dependencies. Reads files only: it never runs the programs
 it describes, and needs no display.
 
@@ -26,7 +27,13 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   version is the package's, as the package manager (pacman, dpkg, apk or rpm) gives it
 --search and --all print: kind name path package version id    20 lines at most, unless --all
 
-  --need      exit 1 unless every NAME is installed and usable
+--audit prints: kind path package version note    and always ends with a line of kind total
+  kind: altered (content, permissions, owner or type) | gone | unread (this user cannot tell) | unowned (a program on PATH
+        of no package) | noexec | config (edited configuration: only counted, unless --all)
+  dpkg records neither permissions nor owners, rpm only which files are root's: the rest of those is not compared
+  Files that the kernel says nobody changed since their installation are not read; --deep reads every one
+
+  --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread
   --json      one JSON object per line, null for an empty field
   --          what follows is a name, even if it starts with '-'
 exit: 0 answered, even if something is missing; 1 --need failed or --search found nothing; 2 bad usage";
@@ -34,12 +41,15 @@ exit: 0 answered, even if something is missing; 1 --need failed or --search foun
 /// Runs the command line `args` and returns the exit status.
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> {
     let (mut all, mut json, mut need, mut search, mut flags) = (false, false, false, false, true);
+    let (mut audit, mut deep) = (false, false);
     let mut words = Vec::new();
     for a in args {
         // Said, not converted: a name changed on the way in would be reported as missing.
         let a = a.into_string().map_err(|a| format!("not valid UTF-8: {}", a.display()))?;
         match a.as_str() {
             "-a" | "--all" if flags => all = true,
+            "--audit" if flags => audit = true,
+            "--deep" if flags => deep = true,
             "--json" if flags => json = true,
             "--need" if flags => need = true,
             "--search" if flags => search = true,
@@ -57,17 +67,28 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
             _ => words.push(a),
         }
     }
-    let wrong = match (search, all, words.is_empty()) {
+    let wrong = match (audit, search || !words.is_empty()) {
+        (true, true) => Some("--audit is of the whole machine: it takes no names"),
+        (false, _) if deep => Some("--deep goes with --audit only"),
+        _ => None,
+    };
+    let wrong = wrong.or(match (search, all, words.is_empty()) {
         (true, _, true) => Some("--search needs words"),
         (false, true, false) => Some("--all takes no names; use --search --all WORDS"),
+        _ if audit => None,
         _ if need && (search || all) => Some("--need goes with names only"),
         (false, false, true) => Some("no names given"),
         _ => None,
-    };
+    });
     if let Some(w) = wrong {
         return Err(format!("{w} (see --help)").into());
     }
     let mut o = BufWriter::new(io::stdout().lock());
+    if audit {
+        let clean = audit::run(&mut o, all, deep, json)?;
+        o.flush()?;
+        return Ok(i32::from(need && !clean));
+    }
     if search || all {
         let n = search::run(&mut o, &words.join(" "), all, json)?;
         o.flush()?;
