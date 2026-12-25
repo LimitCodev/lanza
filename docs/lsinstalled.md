@@ -135,27 +135,25 @@ answer follows its journal and nothing is cached.
 
 ## Cost
 
-Median of 400 runs each (40 for the last three), the process start included, in alternating rounds on the machine in
-[measurements.md](measurements.md):
+Medians of 250 runs each, the process start included, in alternating rounds on the machine in
+[measurements.md](measurements.md), taken with `bench/cost.c`:
 
-| command | wall ms | CPU ms |
-|---|---|---|
-| `/bin/true` | 0.81 | 0.66 |
-| `which brave` | 0.79 | 0.64 |
-| `lanza query brave` (before) | 2.04 | 1.91 |
-| `lsinstalled brave` | **1.14** | 1.00 |
-| `lsinstalled git jq rg python3 node docker make curl` | **1.30** | 1.16 |
-| `lanza query ripgrep` (before, by package name) | 2.29 | 2.16 |
-| `lsinstalled ripgrep` | 2.12 | 1.96 |
-| `lsinstalled zlib` (a package without programs) | 1.98 | 1.85 |
-| `lanza query zzz` (before, no match) | 2.05 | 1.90 |
-| `lsinstalled zzz` (missing) | 2.14 | 1.99 |
-| `lanza query -a` (before, 3355 lines) | 14.03 | 13.79 |
-| `lsinstalled --all` | 13.22 | 13.00 |
-| `pacman -Qo /usr/bin/brave` | 18.02 | 17.76 |
+| command | wall ms | CPU ms | page faults |
+|---|---|---|---|
+| `/bin/true` | 0.50 | 0.46 | 64 |
+| `which brave` | 0.57 | 0.53 | 70 |
+| `lsinstalled brave` | **0.48** | 0.44 | 49 |
+| `lsinstalled git jq rg python3 node docker make curl` | **0.70** | 0.66 | 53 |
+| `lsinstalled ripgrep` (by package name) | 0.97 | 0.93 | 72 |
+| `lsinstalled zlib` (a package without programs) | 0.97 | 0.93 | 72 |
+| `lsinstalled zzz` (missing) | 1.05 | 1.01 | 72 |
+| `lsinstalled --search brave` | 1.10 | 1.05 | 71 |
+| `pacman -Qo /usr/bin/brave` | 14.84 | 14.77 | 1686 |
+
+`lsinstalled --all`, 3300 lines, takes 12 ms. `/bin/true` is dynamically linked, which costs it more than its work.
 
 Names found on `PATH` stop there, without reading the app and program lists; the others pay for them once per call. The
-first call after a package changes rebuilds the package cache: 39 ms on a desktop with 1345 packages.
+first call after a package changes rebuilds the package cache: 42 ms on a desktop with 1345 packages.
 
 ## Tested with agents
 

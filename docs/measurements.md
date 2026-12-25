@@ -382,3 +382,36 @@ Nothing is kept for them; each file no database owns has its links followed. `ls
 
 In Nix's container image all 181 programs have a package, 14 of them, each named as Nix's own `builtins.parseDrvName` names
 it. The versions of Flatpak's app and runtimes are those of `flatpak list`.
+
+## Fewer pages touched
+
+Most of what a query cost was not computing: each page of memory a new process touches is a page fault, about 5 us here,
+and loading the 160 KB package cache for one line took forty. That cache is now searched where it lies, the names of all
+3300 programs are no longer copied to look for one, and the stamps of the package databases are taken once per call.
+
+Medians of 400 alternating rounds (40 for `--all`) with `bench/cost.c`, each version with its own cache:
+
+| | wall us, before | after | CPU us, before | after | page faults, before | after |
+|---|---|---|---|---|---|---|
+| a static program that does nothing | 279 | | 245 | | 29 | |
+| `/bin/true` | 522 | | 482 | | 64 | |
+| `lsinstalled git` | 575 | 427 | 537 | 392 | 85 | 49 |
+| eight programs | 831 | 733 | 785 | 694 | 88 | 53 |
+| `lsinstalled ripgrep` (a package name) | 1709 | 1046 | 1664 | 1006 | 165 | 72 |
+| `lsinstalled zzz` (missing) | 1763 | 1037 | 1720 | 993 | 165 | 72 |
+| `lsinstalled --search brave` | 1473 | 994 | 1428 | 956 | 165 | 72 |
+| `lsinstalled --all` | 12145 | 11855 | 12092 | 11801 | 910 | 871 |
+
+System calls: `git` 75 -> 63, `zzz` 282 -> 242. The price: the package cache takes 264 KB instead of 159, and making it again
+after a package changes 42.2 ms instead of 39.9 (medians of 25).
+
+The answers are the same, byte by byte, in 5405 calls: every package, every program and a fifth of the paths of a desktop
+Arch one by one, searches, JSON, and all names at once. One machine shows little, so both were also run on 1640 made-up
+systems in a sandbox, 78 720 calls, with pacman's and apk's databases, versions side by side, names that differ by case, bytes
+that are not UTF-8, without a cache and with one: no difference. That comparison finds three mistakes an earlier version of this change had,
+which the 5405 calls did not. With control bytes in names the order of two versions can differ, and a program with a zero in its
+name, which no file can have, is no longer listed.
+
+What is left of `zzz` is mostly the 87 `stat` calls that prove the app list is not stale (0.1 ms), and `--all` tests each
+of 3200 programs before naming it. Tried and left out, as they gained less than 10 us: packed relocations and no separate code
+segment in the linker.
