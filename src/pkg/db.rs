@@ -108,7 +108,8 @@ impl Scan<'_> {
     /// The paths in directory `p`, by the same rule.
     fn list(&mut self, p: &str) -> Vec<PathBuf> {
         match fs::read_dir(self.root.join(p)) {
-            Ok(d) => d.flatten().map(|e| e.path()).collect(),
+            // One that ends in an error has entries that nobody saw.
+            Ok(d) => d.filter_map(|e| e.map_err(|_| self.whole = false).ok()).map(|e| e.path()).collect(),
             Err(e) => {
                 self.whole &= e.kind() == io::ErrorKind::NotFound;
                 Vec::new()

@@ -86,8 +86,13 @@ fn read(f: fs::File, m: &fs::Metadata, max: u64) -> io::Result<Vec<u8>> {
 
 /// The bytes of `p`, a file anyone may have written, when it is a regular one of at most `max` bytes.
 pub fn bytes(p: &Path, max: u64) -> Option<Vec<u8>> {
-    let (f, m) = open(p, max).ok()?;
-    read(f, &m, max).ok()
+    try_bytes(p, max).ok()
+}
+
+/// The same, and why not.
+pub fn try_bytes(p: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let (f, m) = open(p, max)?;
+    read(f, &m, max)
 }
 
 /// The bytes of `p`, a file of this program's own, when this user or root owns it, and its mode.

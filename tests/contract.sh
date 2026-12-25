@@ -37,6 +37,17 @@ flock "$tmp/cache/lsinstalled/pkgs.lock" sleep 6 & holder=$!
 sleep 0.2; check does_not_wait_for_ever "$(timeout 4 "$bin" sh | cmp - "$tmp/said1" 2>&1)"
 kill "$holder"
 
+# A directory or a file that fails once while it is read, a bad disk or a lost mount, must not leave a cache of what was
+# read until then: it would answer wrong long after.
+truth=$("$bin" sh findutils zzqq; "$bin" --all)
+for call in getdents64 read; do
+    for n in $(seq 12); do
+        rm -rf "$tmp/cache"
+        timeout 20 strace -o /dev/null -e trace=$call -e inject=$call:error=EIO:when="$n" "$bin" sh findutils zzqq > /dev/null 2>&1
+        check "after_an_error_${call}_$n" "$( ("$bin" sh findutils zzqq; "$bin" --all) | diff - <(echo "$truth") | head -5)"
+    done
+done
+
 elf=$(LC_ALL=C readelf -hldW "$bin")
 grep -q 'Type:.*DYN' <<< "$elf" || check position_independent "loaded at a fixed address"
 grep -q GNU_RELRO <<< "$elf" || check read_only_relocations "missing"
