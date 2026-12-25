@@ -6,14 +6,23 @@
 //! entries that failed the test (not executable, dangling links) are kept apart and tested again on every start.
 //! `which` checks the one program asked about, so what lanza reports as installed is never stale.
 
-use std::{collections::HashSet, env, fmt::Write, fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    collections::HashSet,
+    env,
+    fmt::Write,
+    fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    path::Path,
+};
 
 const MAGIC: &str = "lanza-cmds 2";
 const SEP: char = '\x1f';
 
 /// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
 pub fn path_dirs() -> Vec<String> {
-    let path = env::var("PATH").unwrap_or_default();
+    // Lossy: an entry that is not UTF-8 is lost alone; `env::var` would fail for the whole of PATH.
+    let path = env::var_os("PATH").unwrap_or_default();
+    let path = path.to_string_lossy();
     let mut seen = HashSet::new();
     path.split(':').filter(|d| !d.is_empty() && seen.insert(*d)).map(str::to_owned).collect()
 }
@@ -144,11 +153,13 @@ pub fn which(prog: &str) -> Option<String> {
 }
 
 /// Every file named `name` in `dirs`, in order, and whether this user can run it: the first that runs is what
-/// `name` starts; a later one that runs is shadowed; one that does not is there but not for this user.
+/// `name` starts; a later one that runs is shadowed; one that does not is there but not for this user. A file reached
+/// twice counts once: on a merged `/usr`, `/bin` and `/usr/bin` are one directory.
 pub fn copies(name: &str, dirs: &[String]) -> Vec<(String, bool)> {
     let paths = dirs.iter().map(|d| format!("{d}/{name}"));
+    let mut seen = HashSet::new();
     paths
-        .filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file()))
+        .filter(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && seen.insert((m.dev(), m.ino()))))
         .map(|p| (runnable(Path::new(&p)), p))
         .map(|(r, p)| (p, r))
         .collect()
@@ -181,6 +192,9 @@ mod tests {
         };
         assert_eq!(got("p"), [("a/p".into(), false), ("b/p".into(), true), ("c/p".into(), true)]);
         assert_eq!(got("q"), [], "a directory is not a program");
+        std::os::unix::fs::symlink(&dirs[1], d.join("link")).unwrap();
+        let merged = [dirs[1].clone(), d.join("link").to_string_lossy().into_owned()];
+        assert_eq!(copies("p", &merged).len(), 1, "one file under two names of its directory, not a shadowed copy");
         fs::remove_dir_all(&d).unwrap();
     }
 
