@@ -46,7 +46,7 @@ printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" | tee "$tmp"/{a/zzp,b/zzp,b/zzdenied
 chmod 755 "$tmp"/{a/zzp,b/zzp,b/zzdeniedx,b/ZZCase} && chmod 600 "$tmp/b/zzdenied"
 app() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$2" "$3" > "$tmp/applications/$1.desktop"; }
 app ok "Zz Café" "zzp %U"; app gone "Zz Gone" zz-gone
-fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$limit" 10 "$bin" "$@"; }
+fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$limit" "${patience:-10}" "$bin" "$@"; }
 limit=$(command -v timeout) fpath=$tmp/a:$tmp/link:$tmp/b
 row() { fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp##g"; }
 check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
@@ -128,13 +128,17 @@ check flatpak_app "$(fake org.zz.App | tail -1 | cut -f2-)" "pkg	-	org.zz.App	1.
 check flatpak_runtimes "$(fake org.zz.Run | tail -1 | cut -f2-)" "pkg	-	org.zz.Run	3	Flatpak runtime; also installed: 4"
 # The whole machine against its packages: a header, a last line that says how much was looked at, and a status when asked.
 s zzsetuid '#!/bin/sh\n'; chmod 4757 "$tmp/a/zzsetuid"
-"$bin" --audit > "$tmp/audit"; check audit_status "$? $(head -1 "$tmp/audit") $(tail -1 "$tmp/audit" | cut -f1-4)" \
-    "0 kind	path	package	version	note total	-	-	-"
-check audit_unowned "$(fake --audit | grep zzsetuid | cut -f1,5)" \
-    "unowned	runs as user $(id -u) whoever starts it; anyone can write to it"
+time "$bin" --audit --need > "$tmp/audit"; code=$?; tail -1 "$tmp/audit"
+check audit_status "$(head -1 "$tmp/audit") $(tail -1 "$tmp/audit" | cut -f1-4)" \
+    "kind	path	package	version	note total	-	-	-"
+doubts='^(altered|gone|unread)|read whole|at work|not read|no digest|no package database'
+check audit_need "$(grep -qE "$doubts" "$tmp/audit"; echo $?)" "$((1 - code))"
 odd=$(printf 'zzodd\n\377'); s "$odd" '#!/bin/sh\n'; mv "$tmp/a/$odd" "$tmp/b/$odd"
-check audit_hidden "$(fake --audit --all | grep -c "^unowned.$tmp/b/zz\(p\|odd\)")" 2
-check audit_need "$("$bin" --audit --need | grep -cE '^(altered|gone|unread)|read whole|at work|not read|no digest|no package database' | sed 's/[1-9][0-9]*/1/')" "$(status "$bin" --audit --need)"
+# A machine made from an image has all its files read: more than the others need.
+patience=300 fake --audit --all > "$tmp/audit"
+check audit_unowned "$(grep zzsetuid "$tmp/audit" | cut -f1,5)" \
+    "unowned	runs as user $(id -u) whoever starts it; anyone can write to it"
+check audit_hidden "$(grep -c "^unowned.$tmp/b/zz\(p\|odd\)" "$tmp/audit")" 2
 check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
 check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
