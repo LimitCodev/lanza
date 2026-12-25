@@ -18,8 +18,8 @@ struct List<'a> {
 }
 
 /// Every program in `dirs` as (index in `dirs`, name), sorted by name, each from the first directory where it runs; and
-/// the new text of the cache when `text`, the one there was, lacked a list.
-pub fn scan(dirs: &[String], text: &str) -> (Vec<(usize, String)>, Option<String>) {
+/// the new text of the cache when `text`, the one there was, lacked a list. Only names `want` accepts are given.
+pub fn scan(dirs: &[String], text: &str, want: &dyn Fn(&str) -> bool) -> (Vec<(usize, String)>, Option<String>) {
     let began = crate::cache::now();
     let old = sections(text);
     let (mut names, mut lists, mut added) = (Vec::new(), Vec::new(), false);
@@ -38,12 +38,12 @@ pub fn scan(dirs: &[String], text: &str) -> (Vec<(usize, String)>, Option<String
             let keep = whole && !dir.contains([SEP, '\n', '\r']) && !crate::cache::fresh(&stamp, began);
             added |= keep;
             if !keep {
-                take(i, dir, &body, &mut names);
+                take(i, dir, &body, want, &mut names);
                 continue;
             }
             Cow::Owned(body)
         };
-        take(i, dir, &body, &mut names);
+        take(i, dir, &body, want, &mut names);
         lists.push(List { dir, stamp, body });
     }
     // Almost in order already, one sorted run per directory: merging them is most of the work.
@@ -71,11 +71,11 @@ fn sections(text: &str) -> Vec<(&str, &str, &str)> {
 }
 
 /// Adds the programs of the list `body` of `dir`, with the rejected entries that run now.
-fn take(i: usize, dir: &str, body: &str, names: &mut Vec<(usize, String)>) {
+fn take(i: usize, dir: &str, body: &str, want: &dyn Fn(&str) -> bool, names: &mut Vec<(usize, String)>) {
     for l in body.lines() {
         match l.split_at_checked(1) {
-            Some(("X", n)) => names.push((i, n.into())),
-            Some(("N", n)) if runnable(Path::new(&format!("{dir}/{n}"))) => names.push((i, n.into())),
+            Some(("X", n)) if want(n) => names.push((i, n.into())),
+            Some(("N", n)) if want(n) && runnable(Path::new(&format!("{dir}/{n}"))) => names.push((i, n.into())),
             _ => {}
         }
     }
@@ -156,7 +156,7 @@ mod tests {
 
     /// What `scan` finds, as "index:name", and the new cache.
     fn list(dirs: &[String], text: &str) -> (String, Option<String>) {
-        let (n, new) = scan(dirs, text);
+        let (n, new) = scan(dirs, text, &|_| true);
         (n.into_iter().map(|(i, n)| format!("{i}:{n}")).collect::<Vec<_>>().join(" "), new)
     }
 
@@ -203,7 +203,10 @@ mod tests {
         let (names, text) = list(&dirs, "");
         assert_eq!(names, "1:late 1:off");
         fs::set_permissions(t.0.join("a/late"), fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(list(&dirs, &text.unwrap()), ("0:late 1:off".into(), None), "chmod +x, and PATH order wins");
+        let text = text.unwrap();
+        assert_eq!(list(&dirs, &text), ("0:late 1:off".into(), None), "chmod +x, and PATH order wins");
+        let off = scan(&dirs, &text, &|n| n == "off").0;
+        assert_eq!(off, [(1, "off".to_owned())], "a name not wanted is not given, tested again or not");
     }
 
     #[test]

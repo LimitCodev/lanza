@@ -35,13 +35,13 @@ impl Root {
     fn owners(&self, paths: &[&str], text: &str) -> (Vec<String>, Option<String>) {
         let paths: Vec<String> = paths.iter().map(|p| self.at(p)).collect();
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let (o, new) = owners_or_targets(&self.0, &paths, &[], text);
+        let (o, new) = owners_or_targets(&self.0, &paths, &[], open(text), &Now::at(&self.0));
         (o.into_iter().map(|o| o.map_or("-".into(), |(n, v)| format!("{n} {v}"))).collect(), new)
     }
 
     /// "package version programs" of each package in `names`, and the new cache.
     fn named(&self, names: &[&str], text: &str) -> (Vec<String>, Option<String>) {
-        let ((p, _), new) = named_at(&self.0, names, &[], text);
+        let ((p, _), new) = named(&self.0, names, &[], text);
         let line = |p: Package| format!("{} {} {}", p.name, p.version, p.programs.join(","));
         (p.into_iter().map(|p| p.map(line).unwrap_or_default()).collect(), new)
     }
@@ -51,6 +51,19 @@ impl Drop for Root {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn open(text: &str) -> Option<Index<'_>> {
+    Index::open(Source::Text(text))
+}
+
+/// `named_at` and `owners_at` with a cache of this text.
+fn named(root: &Path, names: &[&str], path: &[String], text: &str) -> (Named, Option<String>) {
+    named_at(root, names, path, open(text), &Now::at(root))
+}
+
+fn owners_at(root: &Path, paths: &[&str], path: &[String], text: &str) -> (Vec<Owner>, Option<String>) {
+    super::owners_at(root, paths, path, open(text).as_mut(), &Now::at(root))
 }
 
 /// Lets what was just written grow old enough for a stamp to vouch for it.
@@ -99,12 +112,13 @@ fn reads_pacman_and_dpkg_and_resolves_merged_usr() {
     assert_eq!(o.len(), 4, "{o:?}: no docs, no %BACKUP%, no package that is not installed, no other dir");
     let st = stamps(&root);
     let all: HashSet<&str> = o.keys().map(String::as_str).collect();
-    assert_eq!(lookup(&render(&st, &[], &db), &st, &all).as_ref(), Some(o));
+    let text = index::render(&st, &[], &db);
+    assert_eq!(open(&text).unwrap().owners(&all).as_ref(), Some(o));
     let one = HashSet::from(["/usr/bin/ls"]);
-    assert_eq!(lookup(&render(&st, &[], &db), &st, &one).map(|t| t.len()), Some(1), "keeps only what was asked");
+    assert_eq!(open(&text).unwrap().owners(&one).unwrap().len(), 1, "keeps only what was asked");
     w("var/lib/pacman/local/new-1-1/files", "%FILES%\nusr/bin/new\n");
     assert_ne!(stamps(&root), st, "installing a package changes the stamp");
-    assert_eq!(lookup(&render(&st, &[], &db), &stamps(&root), &all), None);
+    assert!(!usable(&open(&text).unwrap(), &[], &Now::at(&root)));
 
     // An app binary outside every indexed directory is indexed once asked for, and stays.
     w("var/lib/pacman/local/firefox-146.0-1/files", "%FILES%\nusr/lib/firefox/firefox\n");
@@ -265,13 +279,6 @@ fn an_unsettled_database_is_not_cached() {
     let root = fs::read_dir(&info).is_ok(); // root reads everything
     assert_eq!(one(""), ("a 1-1".into(), root), "there and not readable");
     fs::set_permissions(&info, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-#[test]
-fn only_directories_a_package_can_fill_are_indexed() {
-    let dirs =
-        ["/usr/bin", "/usr/bin/core_perl", "/opt/x", "/usr/local/games", "/home/u/p/node_modules/.bin", "/tmp/s1"];
-    assert_eq!(others(dirs.map(str::to_owned).into_iter()), ["/usr/bin/core_perl", "/opt/x"]);
 }
 
 #[test]

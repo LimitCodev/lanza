@@ -1,0 +1,40 @@
+# Testing
+
+What checks that an answer is right, and that a change meant to be faster changes nothing else. The rules are in
+[AGENTS.md](../AGENTS.md); the numbers, in [measurements.md](measurements.md).
+
+## On every commit
+
+`scripts/check.sh`: format, lints, unit tests, release build, the two scripts below, the app list against GLib, licenses
+and the launcher end to end on Xvfb. A step it reports as skipped has not passed.
+
+| Where | What it holds |
+|---|---|
+| `src/**/tests*`, `mod tests` | the parts, on made-up package databases and directories |
+| `tests/cli.sh` | what [lsinstalled.md](lsinstalled.md) promises: columns, kinds, notes, exit codes |
+| `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written |
+
+## A change that must not change an answer
+
+The old and the new binary are asked the same and compared byte by byte, each with a cache of its own:
+
+1. **This machine**: every package, every program, some of the paths, searches, JSON, and all names in one call.
+2. **Made-up systems**, hundreds in a sandbox with its own `/usr/bin` and `/var`: random pacman and apk databases with
+   versions side by side, names that differ by case, long names, bytes that are not UTF-8, and programs missing from the disk.
+   Each is asked without a cache and with one.
+
+The first is not enough. When the package cache became an index, 5405 equal answers on one desktop hid three mistakes: a zero byte in
+one file list made every package `missing`, the version told was not the one of the program told, and a name with the
+cache's separator in it was found. The second kind shows all three. A comparison must be seen to fail: run it on a
+version known to be wrong first.
+
+## Tests that can fail
+
+Each new check is broken on purpose, one change at a time in a copy of the tree, and the unit tests or `tests/cli.sh` must fail.
+A change that nothing notices means one of three things:
+
+- **A test is missing**, or is too weak: it is written, and seen to fail.
+- **The code is not needed**: it goes. The end mark of the package index went this way, as its size already tells.
+- **Only the cost changes**, or the case cannot happen: it stays, and is known.
+
+Look at which test failed, not only that one did: a test that already failed before the change catches everything.

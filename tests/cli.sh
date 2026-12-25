@@ -60,6 +60,8 @@ check app "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
 check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is not there: zz-gone"
 check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
 check partial "$(row zzde)" "missing	-	partial matches: 1, see lsinstalled --search zzde"
+check two_not_found "$(fake zzcase zzde | cut -f1,2,6 | tail -n +2)" "zzcase	cmd	runs as ZZCase
+zzde	missing	partial matches: 1, see lsinstalled --search zzde"
 check partial_search "$(fake --search zzde | cut -f2 | tail -n +2 | tr '\n' ' ')" "zzdeniedx "
 app env "Zz Env" "env A=1 zzp %U"
 check app_env "$(row "Zz Env")" "app	/a/zzp	desktop id env.desktop"

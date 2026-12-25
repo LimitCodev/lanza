@@ -36,7 +36,7 @@ as skipped has not passed.
 
 - The golden frames in `lanza/tests/golden/` must stay byte-identical. A change meant to look different updates them with
   `LANZA_GOLDEN=update cargo test --release -p lanza --test golden`, after looking at the new PNG.
-- A test that never failed proves nothing: break the code on purpose once and watch the test fail.
+- A test that never failed proves nothing: break the code on purpose once and watch the test fail. See `docs/testing.md`.
 - `lsinstalled` is read by agents. Its columns, kinds and exit codes are documented in `docs/lsinstalled.md`; renaming,
   removing or reordering one is a breaking change. A new mode is an option, never a bare word: any word is a name.
 - `lsinstalled` never runs a program it describes and never opens the network.

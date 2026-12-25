@@ -17,6 +17,8 @@ export PATH="$PATH:$HOME/.cargo/bin"
 step "rustfmt"; cargo fmt --all --check
 step "clippy";  $nice cargo clippy --locked --release --all-targets -- -D warnings
 step "tests";   $nice cargo test --locked --release
+step "files under 300 lines"
+if git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 >= 300 { print; bad = 1 } END { exit !bad }'; then exit 1; fi
 step "build";   $nice cargo build --locked --release
 step "cli";     tests/cli.sh
 step "contract"; if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
@@ -27,6 +29,7 @@ host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*
 step "bench tools"
 cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
 cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
+cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
 step "apps vs GLib"
 if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
 step "cargo deny"
