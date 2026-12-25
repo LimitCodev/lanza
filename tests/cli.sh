@@ -126,6 +126,16 @@ app org.zz.App "Zz Flat" zzp; mv "$tmp/applications/org.zz.App.desktop" "$f/app/
 ln -s "$f/app/org.zz.App/x86_64/stable/active/export/org.zz.App.desktop" "$tmp/applications/"
 check flatpak_app "$(fake org.zz.App | tail -1 | cut -f2-)" "pkg	-	org.zz.App	1.2	Flatpak app: flatpak run org.zz.App"
 check flatpak_runtimes "$(fake org.zz.Run | tail -1 | cut -f2-)" "pkg	-	org.zz.Run	3	Flatpak runtime; also installed: 4"
+# The whole machine against its packages: a header, a last line that says how much was looked at, and a status when asked.
+s zzsetuid '#!/bin/sh\n'; chmod 4757 "$tmp/a/zzsetuid"
+"$bin" --audit > "$tmp/audit"; check audit_status "$? $(head -1 "$tmp/audit") $(tail -1 "$tmp/audit" | cut -f1-4)" \
+    "0 kind	path	package	version	note total	-	-	-"
+check audit_unowned "$(fake --audit | grep zzsetuid | cut -f1,5)" \
+    "unowned	runs as user $(id -u) whoever starts it; anyone can write to it"
+odd=$(printf 'zzodd\n\377'); s "$odd" '#!/bin/sh\n'; mv "$tmp/a/$odd" "$tmp/b/$odd"
+check audit_hidden "$(fake --audit --all | grep -c "^unowned.$tmp/b/zz\(p\|odd\)")" 2
+check audit_need "$("$bin" --audit --need | grep -cE '^(altered|gone|unread)|read whole|at work|not read|no digest|no package database' | sed 's/[1-9][0-9]*/1/')" "$(status "$bin" --audit --need)"
+check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
 check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
 check path_unset "$(env -u PATH XDG_CACHE_HOME="$tmp/cache" "$bin" sh | tail -1 | cut -f2)" cmd

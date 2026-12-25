@@ -12,6 +12,7 @@
 extern crate alloc;
 
 mod appcache;
+mod audit;
 mod cache;
 mod cli;
 mod cmds;

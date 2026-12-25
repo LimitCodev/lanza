@@ -53,6 +53,7 @@ fn check(p: &std::path::Path) {
         let (Ok(a), Ok(b)) = (a, b) else { continue };
         assert_eq!((a.dev(), a.ino(), a.mode(), a.uid(), a.gid()), (b.dev(), b.ino(), b.mode(), b.uid(), b.gid()));
         assert_eq!((a.ctime(), a.ctime_nsec(), a.len()), (b.ctime(), b.ctime_nsec(), b.len()));
+        assert_eq!((a.mtime(), a.mtime_nsec()), (b.mtime(), b.mtime_nsec()));
         assert_eq!((a.is_file(), a.is_dir(), a.is_symlink()), (b.is_file(), b.is_dir(), b.is_symlink()));
         let since = |t: Result<std::time::Duration, _>| t.unwrap_or_default();
         let own = a.modified().unwrap().duration_since(time::UNIX_EPOCH);

@@ -18,6 +18,15 @@ type Res<T> = Result<T, Error>;
 pub const NONBLOCK: i32 = 0o4000;
 pub const NOFOLLOW: i32 = 0o400000;
 
+/// The path that these bytes are.
+pub fn as_path(b: &[u8]) -> &Path {
+    Path::new(super::ffi::OsStr::from_bytes(b))
+}
+
+pub fn as_bytes(p: &Path) -> &[u8] {
+    p.as_bytes()
+}
+
 /// The numbers of the calls.
 mod nr {
     pub const READ: usize = 0;

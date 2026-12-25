@@ -11,6 +11,8 @@ pub trait MetadataExt {
     fn mode(&self) -> u32;
     fn uid(&self) -> u32;
     fn gid(&self) -> u32;
+    fn mtime(&self) -> i64;
+    fn mtime_nsec(&self) -> i64;
     fn ctime(&self) -> i64;
     fn ctime_nsec(&self) -> i64;
 }
@@ -30,6 +32,12 @@ impl MetadataExt for Metadata {
     }
     fn gid(&self) -> u32 {
         self.0.gid
+    }
+    fn mtime(&self) -> i64 {
+        self.0.mtime.0
+    }
+    fn mtime_nsec(&self) -> i64 {
+        i64::from(self.0.mtime.1)
     }
     fn ctime(&self) -> i64 {
         self.0.ctime.0
