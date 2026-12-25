@@ -22,7 +22,7 @@ step "query";   tests/query.sh
 step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh; do bash -n "$f"; done
 host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lab/*.sh
 step "bench tools"
-cc -O2 -Wall -Wextra -Werror -o target/medir bench/medir.c -lX11 -lXdamage
+cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
 cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
 step "apps vs GLib"
 if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
