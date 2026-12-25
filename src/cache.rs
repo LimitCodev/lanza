@@ -33,7 +33,25 @@ pub fn path(name: &str) -> Option<PathBuf> {
 ///
 /// Take it before reading what it stands for: a change during the read then moves it.
 pub fn stamp(p: &Path) -> String {
-    fs::metadata(p).map_or_else(|_| "-".into(), |m| format!("{}.{}.{}.{}", m.ino(), m.ctime(), m.ctime_nsec(), m.len()))
+    let Ok(m) = fs::metadata(p) else { return "-".into() };
+    let mut s = String::with_capacity(64);
+    for (dot, n) in [("", m.ino() as i64), (".", m.ctime()), (".", m.ctime_nsec()), (".", m.len() as i64)] {
+        s += dot;
+        number(&mut s, n);
+    }
+    s
+}
+
+/// `n` in decimal at the end of `s`. A start makes four hundred of these: `format!` took a tenth of its instructions.
+fn number(s: &mut String, n: i64) {
+    let (mut b, mut at, mut rest) = ([0; 20], 20, n.unsigned_abs());
+    while rest > 0 || at == 20 {
+        at -= 1;
+        b[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+    }
+    s.push_str(if n < 0 { "-" } else { "" });
+    s.extend(b[at..].iter().map(|&d| char::from(d)));
 }
 
 /// The time, for `fresh`. Read once per scan, before its stamps: where the kernel has no fast clock a reading costs 2 us,

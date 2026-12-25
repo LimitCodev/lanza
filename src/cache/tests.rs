@@ -29,6 +29,15 @@ fn a_stamp_moves_with_what_mtime_hides_and_says_when_it_is_too_fresh() {
 }
 
 #[test]
+fn numbers_as_format_writes_them() {
+    for n in [0, 7, 10, 1_798_214_931, 137_631_676, -1, i64::MAX, i64::MIN] {
+        let mut s = String::from("x");
+        number(&mut s, n);
+        assert_eq!(s, format!("x{n}"));
+    }
+}
+
+#[test]
 fn reads_only_regular_files_of_a_sane_size_and_trusts_only_its_own() {
     let d = std::env::temp_dir().join(format!("lsinstalled-own-{}", std::process::id()));
     let (f, fifo, link) = (d.join("sub/f"), d.join("sub/fifo"), d.join("sub/zero"));
