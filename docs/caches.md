@@ -32,7 +32,7 @@ stamp), and every `.desktop` file read (an edit in place moves its own). A missi
 it shows. When a directory cannot be listed nothing is saved.
 
 `TryExec` is tested on every start, not cached: installing or removing the program it names changes no `.desktop`
-file.
+file. Only the apps that can match what is asked are taken out of the cache and tested; the stamps are all checked.
 
 tofi's cache, the closest prior art, checks only the top-level directories, compares whole seconds and writes in
 place; each of those misses a change. See [research.md](research.md).
@@ -60,6 +60,10 @@ and Python's `shutil.which` for every program.
 
 Each list is stored sorted by name, so loading merges runs already in order; of two programs of one name, the one in the
 first directory of `PATH` stays.
+
+A query does not go through the names one by one. It looks in the text, 32 bytes at a time, for the first and last byte of
+the longest word asked, and reads only the lines where both are; a name that is not ASCII is always read, as its accents
+have to be folded first. See `src/needle.rs`.
 
 ## `pkgs`: which package owns each program
 

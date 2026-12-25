@@ -20,7 +20,8 @@ The old and the new binary are asked the same and compared byte by byte, each wi
 
 1. **This machine**: every package, every program, some of the paths, searches, JSON, and all names in one call.
 2. **Made-up systems**, hundreds in a sandbox with its own `/usr/bin` and `/var`: random pacman and apk databases with
-   versions side by side, names that differ by case, long names, bytes that are not UTF-8, and programs missing from the disk.
+   versions side by side, names that differ by case, long names, bytes that are not UTF-8, and programs missing from the disk, and
+   apps with several words, accents, translations and a `TryExec`.
    Each is asked without a cache and with one.
 
 The first is not enough. When the package cache became an index, 5405 equal answers on one desktop hid three mistakes: a zero byte in

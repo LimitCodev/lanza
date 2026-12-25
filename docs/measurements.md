@@ -415,3 +415,31 @@ name, which no file can have, is no longer listed.
 What is left of `zzz` is mostly the 87 `stat` calls that prove the app list is not stale (0.1 ms), and `--all` tests each
 of 3200 programs before naming it. Tried and left out, as they gained less than 10 us: packed relocations and no separate code
 segment in the linker.
+
+## Fewer instructions
+
+With the page faults down, what was left was counted by stepping through each call one instruction at a time. A name that is
+not installed took 2.5 million: 44 % looked at 3300 program names one by one, and most of the rest took every app out of the
+cache, tested its `TryExec` and wrote 110 stamps with `format!`. Now the text of the lists is searched 32 bytes at a time
+(`src/needle.rs`), only the apps that can match are taken out, and a stamp's numbers are written by hand. That call takes about
+1 million, and 201 system calls instead of 240.
+
+Medians of 400 alternating rounds (40 for the last two). The machine was busy with other work, so times are longer than in the
+tables above: compare the columns, not the tables.
+
+| | wall us, before | after | | page faults, before | after |
+|---|---|---|---|---|---|
+| `/bin/true` | 971 | | | 64 | |
+| `lsinstalled git` | 841 | 725 | -14 % | 49 | 42 |
+| eight programs | 1233 | 1136 | -8 % | 53 | 46 |
+| `lsinstalled ripgrep` (a package name) | 1671 | 1226 | -27 % | 72 | 55 |
+| `lsinstalled zzz` (missing) | 1690 | 1195 | -29 % | 72 | 55 |
+| `lsinstalled --search brave` | 1589 | 1148 | -28 % | 71 | 54 |
+| `lsinstalled --all` | 18523 | 18529 | 0 | 872 | 840 |
+| 200 names that are missing, in one call | 7963 | 5277 | -34 % | 77 | 64 |
+
+The answers are the same in 5404 calls on this machine and in 48 640 on 760 made-up systems, now with apps too: names of
+several words, accents, two languages, `TryExec` there or not. A version broken on purpose, that forgets the generic name, differs
+in 26 of 80 systems.
+
+Tried and left out: `opt-level` `s` and `z` make the binary 6 and 10 % smaller, not faster.

@@ -3,6 +3,8 @@
 use crate::{
     cmds,
     item::{Action, Item},
+    locale::{locale, locales},
+    needle::{ALL, Asked, fit},
 };
 use std::{
     collections::HashSet,
@@ -19,42 +21,6 @@ pub struct App {
     pub try_exec: String,
     pub terminal: bool,
     pub dir: Option<String>,
-}
-
-/// The locale for messages, as the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set: `es_PE.UTF-8`, `C`, or empty.
-pub fn locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default()
-}
-
-/// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: `lang_COUNTRY@MOD`, `lang_COUNTRY`, `lang@MOD`, `lang`).
-pub fn locales(var: &str) -> Vec<String> {
-    let (base, modi) = match var.split_once('@') {
-        Some((b, m)) => (b, Some(m)),
-        None => (var, None),
-    };
-    let base = base.split('.').next().unwrap_or("");
-    let (lang, country) = match base.split_once('_') {
-        Some((l, c)) => (l, Some(c)),
-        None => (base, None),
-    };
-    if lang.is_empty() || lang == "C" || lang == "POSIX" {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    if let (Some(c), Some(m)) = (country, modi) {
-        out.push(format!("{lang}_{c}@{m}"));
-    }
-    if let Some(c) = country {
-        out.push(format!("{lang}_{c}"));
-    }
-    if let Some(m) = modi {
-        out.push(format!("{lang}@{m}"));
-    }
-    out.push(lang.to_owned());
-    out
 }
 
 fn unescape(v: &str) -> String {
@@ -190,12 +156,17 @@ pub struct Scan {
     seen: HashSet<String>,
 }
 
-/// Every app to show, sorted by name: from the cache when no directory or file changed since it was written, else
-/// read from the `.desktop` files, and the cache rewritten.
+/// Every app to show, sorted by name.
 pub fn scan() -> Vec<Item> {
+    matching(ALL)
+}
+
+/// The apps to show, without those known not to fit `asked`, sorted by name: from the cache when no directory or file changed since it was
+/// written, else read from the `.desktop` files, and the cache rewritten.
+pub fn matching(asked: &Asked) -> Vec<Item> {
     let dirs = dirs();
     let key = crate::appcache::key(&dirs);
-    let entries = crate::appcache::load(&key).unwrap_or_else(|| {
+    let entries = crate::appcache::load(&key, |texts| fit(&texts, asked)).unwrap_or_else(|| {
         let (began, s) = (crate::cache::now(), scan_files(&dirs));
         crate::appcache::save(&key, &s, began);
         s.entries
@@ -260,13 +231,6 @@ mod tests {
     const BRAVE: &str = "[Desktop Entry]\nType=Application\nName=Brave Web Browser\nName[es]=Navegador Brave\n\
         GenericName=Web Browser\nGenericName[es]=Navegador web\nKeywords=internet;www;\nExec=brave %U\n\
         [Desktop Action new]\nName=Nueva ventana\nExec=brave --new-window\n";
-
-    #[test]
-    fn locales_from_lang() {
-        assert_eq!(locales("es_PE.UTF-8"), ["es_PE", "es"]);
-        assert_eq!(locales("sr_RS@latin"), ["sr_RS@latin", "sr_RS", "sr@latin", "sr"]);
-        assert_eq!(locales("C.UTF-8"), Vec::<String>::new());
-    }
 
     #[test]
     fn picks_best_locale_and_ignores_later_groups() {

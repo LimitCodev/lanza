@@ -87,7 +87,7 @@ pub fn for_locale(loc: &str) -> &'static Msg {
 
 /// The messages for this process's locale, read once.
 pub fn get() -> &'static Msg {
-    static M: LazyLock<&'static Msg> = LazyLock::new(|| for_locale(&lsinstalled::desktop::locale()));
+    static M: LazyLock<&'static Msg> = LazyLock::new(|| for_locale(&lsinstalled::locale::locale()));
     *M
 }
 

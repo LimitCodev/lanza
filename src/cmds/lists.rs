@@ -3,6 +3,7 @@
 //! and a program added to `~/.local/bin` says nothing about `/usr/bin`.
 
 use super::runnable;
+use crate::needle::{self, Asked};
 use std::{borrow::Cow, collections::HashSet, fmt::Write as _, fs, os::unix::fs::MetadataExt as _, path::Path};
 
 const MAGIC: &str = "lsinstalled-cmds 4";
@@ -18,8 +19,8 @@ struct List<'a> {
 }
 
 /// Every program in `dirs` as (index in `dirs`, name), sorted by name, each from the first directory where it runs; and
-/// the new text of the cache when `text`, the one there was, lacked a list. Only names `want` accepts are given.
-pub fn scan(dirs: &[String], text: &str, want: &dyn Fn(&str) -> bool) -> (Vec<(usize, String)>, Option<String>) {
+/// the new text of the cache when `text`, the one there was, lacked a list. Only names that may fit `asked` are given.
+pub fn scan(dirs: &[String], text: &str, asked: &Asked) -> (Vec<(usize, String)>, Option<String>) {
     let began = crate::cache::now();
     let old = sections(text);
     let (mut names, mut lists, mut added) = (Vec::new(), Vec::new(), false);
@@ -38,12 +39,12 @@ pub fn scan(dirs: &[String], text: &str, want: &dyn Fn(&str) -> bool) -> (Vec<(u
             let keep = whole && !dir.contains([SEP, '\n', '\r']) && !crate::cache::fresh(&stamp, began);
             added |= keep;
             if !keep {
-                take(i, dir, &body, want, &mut names);
+                take(i, dir, &body, asked, &mut names);
                 continue;
             }
             Cow::Owned(body)
         };
-        take(i, dir, &body, want, &mut names);
+        take(i, dir, &body, asked, &mut names);
         lists.push(List { dir, stamp, body });
     }
     // Almost in order already, one sorted run per directory: merging them is most of the work.
@@ -67,15 +68,19 @@ fn sections(text: &str) -> Vec<(&str, &str, &str)> {
         let (dir, stamp) = head.split_once(SEP)?;
         Some((dir, stamp, body))
     };
-    whole.map_or_else(Vec::new, |t| t.split("\nD\x1f").skip(1).filter_map(part).collect())
+    let Some(t) = whole else { return Vec::new() };
+    // A search for one byte is several times faster than for the three that start a list.
+    let mut starts: Vec<usize> = t.match_indices(SEP).map(|m| m.0).filter(|&i| t[..i].ends_with("\nD")).collect();
+    starts.push(t.len() + 2);
+    starts.windows(2).filter_map(|w| part(&t[w[0] + 1..w[1] - 2])).collect()
 }
 
 /// Adds the programs of the list `body` of `dir`, with the rejected entries that run now.
-fn take(i: usize, dir: &str, body: &str, want: &dyn Fn(&str) -> bool, names: &mut Vec<(usize, String)>) {
-    for l in body.lines() {
+fn take(i: usize, dir: &str, body: &str, asked: &Asked, names: &mut Vec<(usize, String)>) {
+    for l in needle::lines(body, asked) {
         match l.split_at_checked(1) {
-            Some(("X", n)) if want(n) => names.push((i, n.into())),
-            Some(("N", n)) if want(n) && runnable(Path::new(&format!("{dir}/{n}"))) => names.push((i, n.into())),
+            Some(("X", n)) => names.push((i, n.into())),
+            Some(("N", n)) if runnable(Path::new(&format!("{dir}/{n}"))) => names.push((i, n.into())),
             _ => {}
         }
     }
@@ -156,7 +161,7 @@ mod tests {
 
     /// What `scan` finds, as "index:name", and the new cache.
     fn list(dirs: &[String], text: &str) -> (String, Option<String>) {
-        let (n, new) = scan(dirs, text, &|_| true);
+        let (n, new) = scan(dirs, text, needle::ALL);
         (n.into_iter().map(|(i, n)| format!("{i}:{n}")).collect::<Vec<_>>().join(" "), new)
     }
 
@@ -205,7 +210,7 @@ mod tests {
         fs::set_permissions(t.0.join("a/late"), fs::Permissions::from_mode(0o755)).unwrap();
         let text = text.unwrap();
         assert_eq!(list(&dirs, &text), ("0:late 1:off".into(), None), "chmod +x, and PATH order wins");
-        let off = scan(&dirs, &text, &|n| n == "off").0;
+        let off = scan(&dirs, &text, &[vec!["off".into()]]).0;
         assert_eq!(off, [(1, "off".to_owned())], "a name not wanted is not given, tested again or not");
     }
 
@@ -215,6 +220,12 @@ mod tests {
         t.file("a/x", 0o755);
         settle();
         let text = list(&dirs, "").1.unwrap();
+        // A name may hold the separator, even after the letter that starts a list.
+        t.file("a/xD\x1fy", 0o755);
+        settle();
+        let (names, odd) = list(&dirs, "");
+        assert_eq!(names, "0:x 0:xD\x1fy");
+        assert_eq!(list(&dirs, &odd.unwrap()), (names, None), "read back whole");
         for bad in [&text[..text.len() - 2], &text[1..], &text.replace(" 4\n", " 3\n"), "", "\nE\n", MAGIC] {
             assert_eq!(sections(bad).len(), 0, "{bad:?}");
         }
