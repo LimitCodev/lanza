@@ -2,7 +2,7 @@
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
 use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search};
-use std::fs;
+use std::{fs, path::Path};
 
 pub struct Answer {
     pub query: String,
@@ -52,8 +52,11 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             }
         }
         packages(&mut out);
+        let unread = pkg::unread(Path::new("/"));
         for a in out.iter_mut().filter(|a| open(a)) {
-            a.note = partial(&a.query, &apps, &progs);
+            let unread = unread.map(|m| format!("{m} packages are not read: it may be one"));
+            let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread).collect();
+            a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
