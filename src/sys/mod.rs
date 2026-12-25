@@ -1,0 +1,65 @@
+//! The part of `std` the command uses, straight on the kernel: no C library in the binary, so nothing of one to start, to
+//! load or to trust. Names, arguments and answers are std's, and every other module is compiled against either: std in the
+//! library (`hosted.rs`), which the launcher and the tests use, and this in the command. `tests.rs` compares the two.
+//!
+//! Linux on `x86_64`, one thread. The command for any other machine is built on std (`build.rs`).
+// In `sys/mod.rs`, not `sys.rs`: the library's tests include it by path, and only so are its parts found from there.
+
+mod bytes;
+pub mod call;
+mod dir;
+pub mod env;
+pub mod ffi;
+pub mod fs;
+mod heap;
+pub mod io;
+mod meta;
+pub mod path;
+mod resolve;
+#[cfg(not(test))]
+mod start;
+mod stat;
+pub mod sync;
+pub mod time;
+
+pub use alloc::{borrow, fmt};
+pub use core::{cmp, error, mem, slice};
+
+/// The names every module has without asking, which `no_std` leaves out.
+pub mod prelude {
+    pub use alloc::{
+        borrow::ToOwned,
+        boxed::Box,
+        format,
+        string::{String, ToString},
+        vec,
+        vec::Vec,
+    };
+}
+
+/// Trees in place of hash tables: a few thousand keys at most, and nothing to seed with random numbers.
+pub mod collections {
+    pub use alloc::collections::{BTreeMap, BTreeMap as HashMap, BTreeSet as HashSet};
+}
+
+pub mod os {
+    pub mod fd {
+        pub use super::super::fs::{AsRawFd, IntoRawFd};
+    }
+    pub mod unix {
+        pub mod fs {
+            pub use super::super::super::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+        }
+    }
+}
+
+pub mod process {
+    pub use super::call::{exit, getpid as id};
+}
+
+pub mod thread {
+    pub use super::call::sleep;
+}
+
+#[cfg(test)]
+mod tests;

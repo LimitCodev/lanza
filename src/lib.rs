@@ -2,6 +2,9 @@
 //! describes is ever run, and nothing is written but its own caches. `lookup::find` answers by name,
 //! `search::run` prints partial matches; the `lanza` launcher shares the lists and the matching.
 
+#[cfg(test)]
+extern crate alloc;
+
 pub mod appcache;
 pub mod cache;
 pub mod cli;
@@ -20,5 +23,10 @@ pub mod rank;
 pub mod search;
 pub mod why;
 
+/// What the command has in its place: here to be compared with std.
+#[cfg(all(test, target_arch = "x86_64"))]
+#[allow(dead_code, unused_imports)]
+#[path = "sys/mod.rs"]
+mod own;
 #[path = "sys/hosted.rs"]
 mod sys;
