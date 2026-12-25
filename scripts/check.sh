@@ -15,10 +15,11 @@ host_or_lab() {
 export PATH="$PATH:$HOME/.cargo/bin"
 
 step "rustfmt"; cargo fmt --all --check
-step "clippy";  $nice cargo clippy --release --all-targets -- -D warnings
-step "tests";   $nice cargo test --release
-step "build";   $nice cargo build --release
+step "clippy";  $nice cargo clippy --locked --release --all-targets -- -D warnings
+step "tests";   $nice cargo test --locked --release
+step "build";   $nice cargo build --locked --release
 step "cli";     tests/cli.sh
+step "contract"; if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
 step "no X11 in lsinstalled"
 if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
 step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done

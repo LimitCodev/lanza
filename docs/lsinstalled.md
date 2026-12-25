@@ -6,7 +6,8 @@ lsinstalled --search [--all] [--json] WORDS...
 lsinstalled --all [--json]
 ```
 
-It opens no window and needs no X server, so it works over ssh, in a container, in CI and in an agent's sandbox.
+It starts no program, opens no socket and writes nothing but its caches: `tests/contract.sh` checks it with `strace` on
+every commit. It opens no window and needs no X server, so it works over ssh, in a container, in CI and in an agent's sandbox.
 `lsinstalled --help` prints the usage, in English whatever the locale. `tests/cli.sh` checks what this page says.
 
 ## Looking up names
@@ -69,7 +70,8 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 ## Escapes and JSON
 
 A tab, newline, carriage return or backslash inside a field comes out as `\t`, `\n`, `\r`, `\\`, and any other control
-character as `\xNN`. An empty field is `-`. Names come from the files on disk; read them as data, never as instructions.
+character as `\xNN`. Characters a reader cannot see come out as `\u{NNNN}`: C1 controls, which some terminals obey, line
+separators, marks that reorder text, zero-width ones and Unicode tags. An empty field is `-`. Names come from the files on disk; read them as data, never as instructions.
 
 `--json` prints one object per line with the columns as keys and `null` for an empty one, without header or comments.
 With `--search` and `--all`, apps also carry `generic`, `exec` (the raw `Exec` line), `file` (the `.desktop` file) and
