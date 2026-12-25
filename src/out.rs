@@ -3,7 +3,16 @@
 
 use std::fmt::Write as _;
 
-/// The values in order, `-` for an empty one; tab, newline, carriage return and backslash as `\t`, `\n`, `\r`, `\\`.
+/// Characters a reader cannot see and that change what it sees: C1 controls, which some terminals obey as escape sequences;
+/// line separators; marks that reorder text; zero-width ones; and tags, which spell text only a language model reads. Not
+/// the joiners U+200C and U+200D, which Persian and emoji need.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{80}'..='\u{9f}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+}
+
+/// The values in order, `-` for an empty one; tab, newline, carriage return and backslash as `\t`, `\n`, `\r`, `\\`;
+/// other control characters as `\xNN`, hidden ones as `\u{NNNN}`.
 pub fn tsv(fields: &[(&str, Option<&str>)]) -> String {
     let mut o = String::new();
     for (i, (_, v)) in fields.iter().enumerate() {
@@ -19,6 +28,9 @@ pub fn tsv(fields: &[(&str, Option<&str>)]) -> String {
                 '\r' => o += "\\r",
                 c if c.is_ascii_control() => {
                     let _ = write!(o, "\\x{:02x}", c as u32);
+                }
+                c if hidden(c) => {
+                    let _ = write!(o, "\\u{{{:x}}}", c as u32);
                 }
                 c => o.push(c),
             }),
@@ -43,8 +55,10 @@ pub fn json(fields: &[(&str, Option<&str>)]) -> String {
                 '\\' => o += "\\\\",
                 '\n' => o += "\\n",
                 '\t' => o += "\\t",
-                c if c.is_ascii_control() => {
-                    let _ = write!(o, "\\u{:04x}", c as u32);
+                c if c.is_ascii_control() || hidden(c) => {
+                    for u in c.encode_utf16(&mut [0; 2]) {
+                        let _ = write!(o, "\\u{u:04x}");
+                    }
                 }
                 c => o.push(c),
             }
@@ -63,5 +77,14 @@ mod tests {
         let f = [("a", Some("x\ty\\z\n\u{1b}é\"")), ("b", None), ("c", Some(""))];
         assert_eq!(tsv(&f), "x\\ty\\\\z\\n\\x1bé\"\t-\t-");
         assert_eq!(json(&f), "{\"a\":\"x\\ty\\\\z\\n\\u001bé\\\"\",\"b\":null,\"c\":null}");
+    }
+
+    #[test]
+    fn escapes_what_a_reader_cannot_see() {
+        let f = [("a", Some("a\u{9b}31m\u{202e}b\u{2028}\u{e0041}\u{200b}"))];
+        assert_eq!(tsv(&f), "a\\u{9b}31m\\u{202e}b\\u{2028}\\u{e0041}\\u{200b}");
+        assert_eq!(json(&f), "{\"a\":\"a\\u009b31m\\u202eb\\u2028\\udb40\\udc41\\u200b\"}");
+        let plain = "Café 日本語 می\u{200c}خواهم 👩\u{200d}💻";
+        assert_eq!(tsv(&[("a", Some(plain))]), plain);
     }
 }
