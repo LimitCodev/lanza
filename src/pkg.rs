@@ -21,7 +21,8 @@ const MAGIC: &str = "lsinstalled-pkgs 4";
 const BARE: &str = "P";
 const SEP: char = '\x1f';
 
-type Owner = Option<(String, String)>;
+/// (package, version)
+pub type Owner = Option<(String, String)>;
 
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
@@ -72,9 +73,8 @@ fn owners_at(root: &Path, paths: &[&str], path: &[String], text: &str) -> (Vec<O
         return (vec![None; paths.len()], None);
     }
     // Directories to index besides those named `bin` or `sbin`: `PATH`'s (`/usr/bin/core_perl`) and those of the
-    // paths asked for (`/usr/lib/firefox`).
-    let parents =
-        paths.iter().filter_map(|p| Some(format!("/{}", Path::new(p).parent()?.strip_prefix(root).ok()?.to_str()?)));
+    // paths asked for (`/usr/lib/firefox`), resolved, however the caller spelled them (`/usr/lib64/systemd`).
+    let parents = keys.iter().flatten().filter_map(|k| Some(k.rsplit_once('/')?.0.to_owned()));
     let extra = others(path.iter().cloned().chain(parents));
     let cached = cached_dirs(text);
     let (began, st) = (crate::cache::now(), stamps(root));
@@ -112,11 +112,20 @@ pub fn named(names: &[&str]) -> Vec<Option<Package>> {
 fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Option<Package>>, Option<String>) {
     let (began, st) = (crate::cache::now(), stamps(root));
     let (mut new, mut keep) = (String::new(), false);
-    let whole = text.lines().take(2).eq([MAGIC, st.as_str()]) && text.ends_with("\nE\n");
+    let (cached, extra) = (cached_dirs(text), others(path.iter().cloned()));
+    let covered = extra.iter().all(|e| cached.contains(&e.as_str()));
+    let whole = covered && text.lines().take(2).eq([MAGIC, st.as_str()]) && text.ends_with("\nE\n");
+    // A program is in a `bin` or on `PATH`; the cache also has directories indexed for one file asked for (`/usr/lib`).
+    let on_path: Vec<String> =
+        extra.iter().filter_map(|d| dir_key(root, &root.join(d.trim_start_matches('/')))).collect();
+    let program = |p: &str| {
+        let d = &p[..=p.rfind('/').unwrap_or(0)];
+        d.ends_with("/bin/") || d.ends_with("/sbin/") || on_path.iter().any(|o| o == d)
+    };
     let text = if whole {
         text
     } else {
-        (_, new, keep) = rebuild(root, others(path.iter().cloned()), &cached_dirs(text), &st, began);
+        (_, new, keep) = rebuild(root, extra, &cached, &st, began);
         &new
     };
     let mut found: Vec<Option<Package>> = vec![None; names.len()];
@@ -126,7 +135,7 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Op
         for i in (0..names.len()).filter(|&i| names[i].eq_ignore_ascii_case(n)) {
             let new = || Package { name: n.into(), version: v.into(), programs: Vec::new() };
             let e = found[i].get_or_insert_with(new);
-            if p != BARE && !p.ends_with(".desktop") {
+            if p != BARE && program(p) {
                 e.programs.push(p.into());
             }
         }

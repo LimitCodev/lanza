@@ -12,6 +12,7 @@ const PACMAN: &str = "var/lib/pacman/local";
 const DPKG_INFO: &str = "var/lib/dpkg/info";
 const DPKG_STATUS: &str = "var/lib/dpkg/status";
 const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
+const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
 /// apk 3 moves its database under `usr`.
 const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
 /// Where a package manager not read here keeps its database.
@@ -33,7 +34,7 @@ pub struct Db {
 
 /// The state of every file and directory `scan` depends on.
 pub fn stamps(root: &Path) -> Vec<String> {
-    let all = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, APK[0], APK[1]];
+    let all = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, APK[0], APK[1]];
     all.map(|p| crate::cache::stamp(&root.join(p))).to_vec()
 }
 
@@ -75,7 +76,7 @@ impl Scan<'_> {
     fn wanted(&self, dir: &str) -> bool {
         matches!(dir.rsplit('/').next(), Some("bin" | "sbin"))
             || dir == "usr/share/applications"
-            || self.extra.contains(&dir)
+            || self.extra.iter().any(|e| *e == dir || e.strip_prefix("usr/") == Some(dir))
     }
 
     /// The text of `p`, empty when it does not exist. There and not readable (a sandbox) is not the same as empty.
@@ -145,6 +146,11 @@ impl Scan<'_> {
         journal.retain(|p| file_name(p).bytes().all(|b| b.is_ascii_digit()));
         journal.sort();
         journal.iter().filter_map(|p| read(p).ok()).for_each(|t| stanzas(&t, &mut vers));
+        // Files moved aside, three lines each: from, to, and the package whose own file stays at `from`.
+        let moved = self.text(DPKG_DIVERSIONS);
+        let moved: Vec<&str> = moved.lines().collect();
+        let moved: HashMap<&str, (&str, &str)> =
+            moved.as_chunks().0.iter().map(|&[from, to, by]| (from, (to, by))).collect();
         let mut listed = HashSet::new();
         for e in self.list(DPKG_INFO) {
             let f = file_name(&e);
@@ -155,7 +161,11 @@ impl Scan<'_> {
                 self.settled = false;
                 continue;
             };
-            self.package(name, ver, t.lines());
+            let files = t.lines().map(|f| match moved.get(f) {
+                Some((to, by)) if *by != name => to,
+                _ => f,
+            });
+            self.package(name, ver, files);
             listed.insert(key.clone());
         }
         // Installed, its file list missing: still installed.

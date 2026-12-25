@@ -69,16 +69,16 @@ it prints.
 
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
 listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
-directories apps keep their binaries in: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
+directories apps keep their binaries in and those of files asked for by path: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
 
 Only directories a package can fill are added (`/usr`, `/opt`, `/etc`, not `/usr/local`, a home or `/tmp`): agents bring
 a new `PATH` directory per session, and each would rebuild the cache. One that no longer exists is dropped.
 
 Stamped: pacman's `var/lib/pacman/local` (one directory per installed package, named with its version: installing,
 removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list` file per package),
-`var/lib/dpkg/status` and `var/lib/dpkg/updates` (its journal), and apk's `lib/apk/db/installed` (`usr/lib/apk` too).
+`var/lib/dpkg/status`, `var/lib/dpkg/updates` (its journal) and `var/lib/dpkg/diversions`, and apk's `lib/apk/db/installed` (`usr/lib/apk` too).
 Nothing is written on a machine without any of them, while pacman's `db.lck` exists, while dpkg's journal holds a file,
-or when a package's file list is missing or cannot be read. A lock or a journal left by a killed package manager means
+or when a file list cannot be read or, with pacman, is missing. A lock or a journal left by a killed package manager means
 a scan on every call until it is repaired; the answers stay right.
 
 ## `glyphs`: rasterized glyphs

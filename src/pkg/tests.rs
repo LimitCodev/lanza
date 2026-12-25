@@ -136,8 +136,8 @@ fn reads_pacman_and_dpkg_and_resolves_merged_usr() {
     assert_eq!(ask(&["Ripgrep-All", "zlib1g", "gone", "P"], &c2), (want.clone(), false), "from the cache, any case");
     assert_eq!(ask(&["ripgrep-all", "zlib1g", "gone", "P"], &c2[..c2.len() - 3]), (want, true), "cut short: rebuilt");
     let stale = c2.replacen(&stamps(&root), "old", 1);
-    let ff = vec!["firefox 146.0-1 /usr/lib/firefox/firefox".to_owned()];
-    assert_eq!(ask(&["firefox"], &stale), (ff, true), "rebuilt, keeping the app directory");
+    let ff = vec!["firefox 146.0-1 ".to_owned()];
+    assert_eq!(ask(&["firefox"], &stale), (ff, true), "rebuilt; an app directory is not on PATH");
 }
 
 /// Every state with files on disk counts, whatever dpkg was doing; the journal is newer than `status`; a `.list` is
@@ -283,3 +283,5 @@ fn says_which_package_manager_is_not_read() {
     d.write("var/lib/rpm/rpmdb.sqlite", "");
     assert_eq!(unread(&d.0), Some("rpm"));
 }
+
+mod spelling;
