@@ -111,6 +111,13 @@ if [ "$(uname -m)" = x86_64 ]; then
     if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs '7f454c46.*b700' /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
     check why_other_machine "$(why zzarm)" "$want"
 fi
+# PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
+check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
+check path_unset "$(env -u PATH XDG_CACHE_HOME="$tmp/cache" "$bin" sh | tail -1 | cut -f2)" cmd
+app latin1 "Zz Latin" $'zzp\nComment[fr]=caf\xe9'
+check desktop_file_not_utf8 "$(row "Zz Latin")" "app	/a/zzp	desktop id latin1.desktop"
+check error_escaped "$("$bin" $'--\e[31m' 2>&1 | head -c 40)" 'lsinstalled: unknown option --\x1b[31m ('
+(cd "$tmp/b" && env -u XDG_CACHE_HOME HOME= "$bin" sh > /dev/null); check empty_home_writes_nothing "$(ls -A "$tmp/b/.cache" 2> /dev/null)" ""
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
     json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }

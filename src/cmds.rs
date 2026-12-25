@@ -18,10 +18,13 @@ use std::{
 /// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
 pub fn path_dirs() -> Vec<String> {
     // Lossy: an entry that is not UTF-8 is lost alone; `env::var` would fail for the whole of PATH.
-    let path = env::var_os("PATH").unwrap_or_default();
+    // Not set, the C library looks in these two.
+    let path = env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
     let path = path.to_string_lossy();
     let mut seen = HashSet::new();
-    path.split(':').filter(|d| !d.is_empty() && seen.insert(*d)).map(str::to_owned).collect()
+    // An empty entry is the current directory.
+    let dirs = path.split(':').map(|d| if d.is_empty() { "." } else { d });
+    dirs.filter(|d| seen.insert(*d)).map(str::to_owned).collect()
 }
 
 /// A file this user can run, following links (/usr/bin is full of them), as `command -v` decides. Executable by owner,

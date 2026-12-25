@@ -30,6 +30,8 @@ nosuch	missing	-	-	-	-
 | `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the four. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
+`PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
+
 A name is tried in this order, and the first that fits answers:
 
 1. **A file**, when it holds a `/`: `cmd`, `noexec` or `missing`, about that file only.
@@ -63,9 +65,9 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 | `its interpreter is not there: /opt/venv/bin/python3` | the `#!` line; a virtual environment that was moved |
 | `its interpreter is not there: /bin/sh\r` | the file has Windows line ends |
 | `its interpreter is not on PATH: node` | what `#!/usr/bin/env` looks for |
+| `its interpreter does not start: PATH: REASON` | the interpreter, which fails for one of these reasons |
 | `its interpreter does not run: PATH`, `its #! lines lead from script to script without end` | the interpreter |
 | `its loader is not there: /lib/ld-musl-x86_64.so.1` | a program built for another C library |
-| `its interpreter does not start: PATH: REASON` | the interpreter, which fails for one of these reasons |
 | `built for aarch64, not for x86_64` | the wrong download |
 | `its file is cut short or damaged`, `it is neither a program nor a script` | an interrupted download |
 
