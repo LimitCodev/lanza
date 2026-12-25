@@ -100,7 +100,7 @@ if [ "$(uname -m)" = x86_64 ]; then
     { head -c 18 "$bin"; printf '\xb7\0'; tail -c +21 "$bin"; } > "$tmp/a/zzarm" && chmod 755 "$tmp/a/zzarm"
     want="noexec	there, but built for aarch64, not for x86_64"
     # Where qemu is registered, or a container hides whether it is, nothing is claimed.
-    if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs 7f454c46.*b700 /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
+    if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs '7f454c46.*b700' /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
     check why_other_machine "$(why zzarm)" "$want"
 fi
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
