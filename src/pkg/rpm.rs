@@ -2,8 +2,8 @@
 //! list of tagged values (<https://rpm.org/docs/latest/manual/format_header.html>).
 
 use super::sqlite::{Sqlite, columns};
-use crate::sys::path::Path;
 use crate::sys::prelude::*;
+use crate::sys::{fs, path::Path};
 
 /// Fedora's place, and the older one; on Fedora the second is a link to the first.
 pub const PLACES: [&str; 2] = ["usr/lib/sysimage/rpm/rpmdb.sqlite", "var/lib/rpm/rpmdb.sqlite"];
@@ -18,6 +18,11 @@ const DIR_NAMES: u32 = 1118;
 
 pub fn open(root: &Path) -> Option<Sqlite> {
     PLACES.iter().find_map(|p| Sqlite::open(&root.join(p)))
+}
+
+/// Whether there is a database, also one that `open` cannot make sense of or that this user cannot reach.
+pub fn there(root: &Path) -> bool {
+    PLACES.iter().any(|p| !fs::metadata(root.join(p)).is_err_and(|e| crate::cmds::nowhere(&e)))
 }
 
 /// Calls `package` with the header of each installed package, until it returns `None`.

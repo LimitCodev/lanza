@@ -21,7 +21,9 @@ pub mod needle;
 pub mod out;
 pub mod pkg;
 pub mod rank;
+pub mod report;
 pub mod search;
+pub mod state;
 pub mod why;
 
 /// What the command has in its place: here to be compared with std.

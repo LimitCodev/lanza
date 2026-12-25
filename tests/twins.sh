@@ -44,6 +44,7 @@ round() {
     both; both --help; both --version; both --bogus; both $'\xff'; both ''; both -- --all; both --need sh nope
     both --all; both --all --json; both --search a; both --search --all e; both --search zzqq; both --json sh zlib nope
     both --audit --all; both --deep; both --audit x
+    both --state; both --state --json; both --since "$(tail -1 "$tmp/std" | grep -o '[0-9a-f]\{16\}')"; both --since 0123456789abcdef; both --since x
     both ok orphan cut plain env loop "$(printf 'bad\xef\xbf\xbd')" link dangling round dir fifo folder Odd GONE gone "$long"
     for n in "$d"/one/* "$d/two/dir/ok" "$d/again/ok" "$d/locked/x" "$d/" / . .. 'a b' OK libc zlib; do both "$n"; done
 }

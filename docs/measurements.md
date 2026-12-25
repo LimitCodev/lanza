@@ -480,6 +480,19 @@ than before, with every answer right.
 Tried and left out: the first 64 KB of the heap mapped in one go (+70 us: most calls touch 6 pages of it), and no index of unwind
 tables (no difference).
 
+## What changed since
+
+`lsinstalled --state` ([state.md](state.md)) on this desktop, 1344 packages and 68 programs of none, median of 200 rounds: 5.2 ms, of
+which half is looking at the directories of `PATH` afresh. `--all`, which gives the same inventory whole, takes 11.5 ms and prints
+184 KB. Asking first who owns each program, and only of those of nobody whether they run, took it from 10.9 to 6.5 ms in an earlier round.
+
+On Debian 12, Ubuntu 24.04, Alpine, Fedora and AlmaLinux 9, after installing and removing packages, `--since` tells the
+same changes as the lists of `dpkg-query`, `dnf` and apk's database before and after. Asked while Alpine's `apk` and Fedora's `dnf`
+work, `--state` gives no name.
+
+What it costs the other answers, medians of 1500 alternating rounds against the binary before it: `git` 329 -> 334 us, `zzz` 651 -> 665 us;
+`--all`, of 150: 11.45 -> 11.56 ms. The binary is 772 -> 894 KB.
+
 ## What is not as it was installed
 
 `lsinstalled --audit` ([audit.md](audit.md)) on this desktop: 328 660 files of 1344 packages, all looked at, 593 of them read.

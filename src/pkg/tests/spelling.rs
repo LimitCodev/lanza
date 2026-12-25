@@ -164,3 +164,91 @@ fn only_directories_a_package_can_fill_are_indexed() {
         ["/usr/bin", "/usr/bin/core_perl", "/opt/x", "/usr/local/games", "/home/u/p/node_modules/.bin", "/tmp/s1"];
     assert_eq!(others(dirs.map(str::to_owned).into_iter()), ["/usr/bin/core_perl", "/opt/x"]);
 }
+
+/// "name version" of all that is installed, in order, and the new cache.
+fn all(root: &Path, text: &str) -> (Option<Vec<String>>, Option<String>) {
+    let (all, new) = all::all_at(root, &[], open(text), &Now::at(root));
+    let line = |mut v: Vec<all::Installed>| {
+        v.sort();
+        v.into_iter().map(|(n, v, _)| format!("{n} {v}")).collect()
+    };
+    (all.ok().map(line), new)
+}
+
+#[test]
+fn all_that_is_installed_is_told_whole_or_not_at_all() {
+    let d = Root::new("all");
+    assert_eq!(all(&d.0, "").0, Some(vec![]), "no database is no package");
+    // More than one block of the index, so that the first packages share theirs with paths and the rest do not.
+    let names: Vec<String> = (0..3000).map(|i| format!("p{i:04}")).collect();
+    let stanzas = names.iter().map(|n| stanza(n, "installed", "1:2-3", "")).collect::<String>();
+    d.write("var/lib/dpkg/status", stanzas + &stanza("left", "config-files", "1", ""));
+    for n in names.iter().step_by(3) {
+        d.write(&format!("var/lib/dpkg/info/{n}.list"), format!("/usr/bin/{n}\n"));
+    }
+    d.write("var/lib/pacman/local/Zlib-1-1/files", "%FILES%\n");
+    settle();
+    let want: Vec<String> =
+        [String::from("Zlib 1-1")].into_iter().chain(names.iter().map(|n| format!("{n} 1:2-3"))).collect();
+    let (first, cache) = all(&d.0, "");
+    assert_eq!(first.as_ref(), Some(&want));
+    let cache = cache.expect("kept");
+    assert_eq!(all(&d.0, &cache), (Some(want), None), "from the cache");
+    // At work: files come before the database says so.
+    let why = |text: &str| all::all_at(&d.0, &[], open(text), &Now::at(&d.0)).0.unwrap_err();
+    d.write("var/lib/pacman/db.lck", "");
+    assert_eq!(why(&cache), "a package manager is at work");
+    fs::remove_file(d.0.join("var/lib/pacman/db.lck")).unwrap();
+    d.write("var/lib/dpkg/updates/0001", "");
+    assert_eq!(why(&cache), "a package manager is at work");
+    fs::remove_file(d.0.join("var/lib/dpkg/updates/0001")).unwrap();
+    // A database that does not open is not one without packages.
+    d.write("var/lib/rpm/rpmdb.sqlite", "SQLite");
+    assert_eq!(why(&cache), "a package database could not be read whole");
+    fs::remove_file(d.0.join("var/lib/rpm/rpmdb.sqlite")).unwrap();
+    assert!(all(&d.0, &cache).0.is_some());
+    // Nor the second time: what was read without it is not kept.
+    d.write("var/lib/rpm/rpmdb.sqlite", "SQLite");
+    let (first, kept) = all(&d.0, "");
+    assert_eq!((first, kept.is_none()), (None, true), "kept without rpm's");
+    fs::remove_file(d.0.join("var/lib/rpm/rpmdb.sqlite")).unwrap();
+    // One without its file list: something is not known, so nothing is named.
+    fs::create_dir_all(d.0.join("var/lib/pacman/local/half-1-1")).unwrap();
+    assert_eq!(all(&d.0, &cache).0, None);
+}
+
+#[test]
+fn what_someone_asked_for_before_is_no_part_of_all() {
+    let d = Root::new("asked");
+    d.write("var/lib/pacman/local/a-1-1/files", "%FILES%\nusr/bin/x\nusr/lib/zz/y\n");
+    fs::create_dir_all(d.0.join("usr/lib/zz")).unwrap();
+    settle();
+    let cache = d.owners(&["usr/lib/zz/y"], "").1.unwrap();
+    let files =
+        |text: &str, dirs: &[String]| all::all_at(&d.0, dirs, open(text), &Now::at(&d.0)).0.unwrap().remove(0).2;
+    assert_eq!((files("", &[]), files(&cache, &[])), (vec!["/usr/bin/x".into()], vec!["/usr/bin/x".into()]));
+    assert_eq!(files(&cache, &["/usr/lib/zz".into()]), ["/usr/bin/x", "/usr/lib/zz/y"]);
+}
+
+#[test]
+fn a_lock_that_apk_or_rpm_holds_is_seen_in_the_kernels_list() {
+    use std::os::unix::fs::MetadataExt as _;
+    for lock in ["lib/apk/db/lock", "var/lib/rpm/.rpm.lock"] {
+        let d = Root::new("held");
+        d.write(lock, "");
+        let ino = fs::metadata(d.0.join(lock)).unwrap().ino();
+        let held = |how: &str, ino: u64| {
+            let line =
+                format!("1: POSIX  ADVISORY  READ 7 00:1f:9 0 EOF\n2: FLOCK  ADVISORY  {how} 42 00:2f:{ino} 0 EOF\n");
+            all::held(&d.0, line.as_bytes())
+        };
+        assert!(held("WRITE", ino), "{lock}");
+        // And in the list itself, while this process has it.
+        let f = fs::File::options().write(true).open(d.0.join(lock)).unwrap();
+        let why = || all::all_at(&d.0, &[], open(""), &Now::at(&d.0)).0.err();
+        assert_eq!(why(), None, "{lock}");
+        crate::sys::call::lock(&f, true).unwrap();
+        assert_eq!(why(), Some("a package manager is at work"), "{lock}");
+        assert!(!held("READ", ino) && !held("WRITE", ino + 1) && !all::held(&d.0, b""));
+    }
+}

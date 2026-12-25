@@ -1,8 +1,9 @@
 # Caches
 
-`lsinstalled` keeps three files under `$XDG_CACHE_HOME/lsinstalled` (`~/.cache/lsinstalled`), which the `lanza` launcher
+`lsinstalled` keeps three caches under `$XDG_CACHE_HOME/lsinstalled` (`~/.cache/lsinstalled`), which the `lanza` launcher
 shares, and `lanza` one more, `glyphs`, in its own directory. They exist only to skip work at startup. The rule for all: **a cache is used only when nothing it was built from changed**. Any doubt means scanning
 again, never showing something stale. Deleting them is always safe.
+`states/`, beside them, is no cache but what [`--state`](state.md) was asked to remember: deleted, `--since` does not know the old names.
 
 They are written to a temporary file and renamed into place, so one process starting while another writes reads
 the old file or the new one, never half of one. Each ends with a marker line, or tells its size, so a file cut short is never used.

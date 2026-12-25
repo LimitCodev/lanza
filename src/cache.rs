@@ -34,7 +34,10 @@ pub fn path(name: &str) -> Option<PathBuf> {
 ///
 /// Take it before reading what it stands for: a change during the read then moves it.
 pub fn stamp(p: &Path) -> String {
-    let Ok(m) = fs::metadata(p) else { return "-".into() };
+    fs::metadata(p).map_or("-".into(), |m| stamp_of(&m))
+}
+
+pub fn stamp_of(m: &fs::Metadata) -> String {
     let mut s = String::with_capacity(64);
     for (dot, n) in [("", m.ino() as i64), (".", m.ctime()), (".", m.ctime_nsec()), (".", m.len() as i64)] {
         s += dot;

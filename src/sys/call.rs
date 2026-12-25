@@ -165,9 +165,9 @@ pub fn fstat(fd: i32) -> Res<Stat> {
 }
 
 /// Whether this user, by its real id as `access` asks, may run `p`.
-pub fn may_run(p: &Path) -> bool {
+pub fn may_run(p: &Path) -> Res<()> {
     // SAFETY: a text ended by a NUL.
-    path(p, |p| unsafe { syscall(nr::FACCESSAT, [CWD, p, 1, 0, 0, 0]) }).is_ok()
+    path(p, |p| unsafe { syscall(nr::FACCESSAT, [CWD, p, 1, 0, 0, 0]) }).map(drop)
 }
 
 /// Whether `p` is on a mount that runs nothing.

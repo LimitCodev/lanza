@@ -4,6 +4,8 @@
 lsinstalled --audit [--all] [--deep] [--need] [--json]
 ```
 
+Only what was installed, upgraded or removed since some moment is told by [`--since`](state.md), in a few milliseconds.
+
 Compares every file of every package with what pacman, dpkg, apk or rpm recorded when it was installed, and adds the programs
 on `PATH` that no package answers for. On a desktop with 1344 packages, 328 660 files, it takes 0.8 s; `pacman -Qkk`, which finds the same
 differences, takes 73. It runs no program, writes nothing but its caches and needs no root.
@@ -21,7 +23,7 @@ total	-	-	-	13368 files of 172 packages: 4780 compared, 7923 not changed since t
 |---|---|
 | `altered` | the content, size, permissions, owner or type is not the recorded one, or a link leads elsewhere |
 | `gone` | recorded and not there, and not left out on purpose |
-| `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list |
+| `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list or go into |
 | `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user, if anyone can write to it, and what it hides |
 | `noexec` | a program that does not run, and [why](lsinstalled.md#why-it-does-not-run) |
 | `config` | configuration whose content was edited, as it is meant to be, or cannot be read: counted, and listed with `--all`. One with looser permissions, another owner, a link in its place or a link that leads elsewhere is `altered` |

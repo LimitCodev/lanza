@@ -1,0 +1,86 @@
+//! `--state` and `--since`: what is installed in one short name, and what changed since. An agent that comes back, or one that
+//! is about to change something, asks for the difference instead of reading a thousand lines again.
+//!
+//! A state is every package with its version and every program on `PATH` that none of those has (`state/take.rs`). Its name
+//! is the start of the SHA-256 of that, and the state is kept among the caches under it (`state/kept.rs`). Nothing is
+//! named that was not seen whole: a package missing from a list cut short would be told as removed.
+
+mod changes;
+mod kept;
+mod record;
+mod take;
+
+use crate::sys::prelude::*;
+use crate::sys::{
+    fmt::Write as _,
+    io::{self, Write},
+    path::Path,
+};
+use crate::{
+    pkg,
+    report::{self, CAP},
+};
+use changes::{KINDS, rows};
+pub use kept::is_id;
+use record::{State, What};
+use take::{Taken, take};
+
+/// Prints the name of what is installed now; `since`, what changed after that name was given too. Returns whether
+/// nothing did, or for a name alone, whether there is one; `None` when `since` is not kept.
+pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io::Result<Option<bool>> {
+    let before = since.and_then(kept::load);
+    let today = take::dirs();
+    let now = take(&before.as_ref().map_or(today.clone(), State::dirs));
+    let before = match (since, before, &now) {
+        // Never kept, or thrown away, and still what is installed.
+        (Some(id), None, Ok(n)) if n.state.id() == id => Some(n.state.clone()),
+        (Some(_), None, _) => return Ok(None),
+        (_, b, _) => b,
+    };
+    let changes = match (&before, &now) {
+        (Some(b), Ok(n)) => rows(b, n),
+        _ => Vec::new(),
+    };
+    let cap = |_| if all { usize::MAX } else { CAP };
+    let again = format!("lsinstalled --since {} --all", since.unwrap_or_default());
+    let hidden = report::rows(o, &changes, &KINDS, cap, &again, json)?;
+    // The one asked about goes on being asked about: it is among the newest too.
+    let _ = before.as_ref().map(kept::save);
+    let elsewhere = before.as_ref().is_some_and(|b| b.dirs() != today);
+    let same = now.is_ok() && changes.is_empty() && !elsewhere;
+    let (id, mut note) = match &now {
+        Ok(n) => (n.state.id(), about(n)),
+        Err(why) => (String::new(), format!("not known: {why}")),
+    };
+    if since.is_some() && same {
+        note.insert_str(0, "same; ");
+    }
+    if elsewhere {
+        note += "; PATH leads to other directories now, not looked at: take a new --state";
+    }
+    if now.is_ok_and(|n| !kept::save(&n.state)) {
+        note += "; not kept: its file in the cache could not be written";
+    }
+    report::last(o, "state", &id, &(note + &hidden), json)?;
+    Ok(Some(same))
+}
+
+/// The last line: what the state is of, and what it does not cover.
+fn about(t: &Taken) -> String {
+    let count = |w, f: &dyn Fn(&str) -> bool| t.state.records.iter().filter(|r| r.what == w && f(&r.value)).count();
+    // A link to a package's program is no program more.
+    let (own, links) = (count(What::Program, &|v| !v.starts_with('-')), count(What::Program, &|v| v.starts_with('-')));
+    let links = if links > 0 { format!(" and {links} links") } else { String::new() };
+    let mut s = format!("{} packages, {own} programs{links} of no package", count(What::Package, &|_| true));
+    let shut = count(What::Directory, &|v| v == "shut");
+    if shut > 0 {
+        let _ = write!(s, "; {shut} directories of PATH this user cannot list");
+    }
+    if let Some(m) = pkg::unread(Path::new("/")) {
+        let _ = write!(s, "; {m} packages are not read");
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests;

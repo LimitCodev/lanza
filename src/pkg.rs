@@ -4,6 +4,7 @@
 //! asked for, such as `/usr/lib/firefox`) are cached in `$XDG_CACHE_HOME/lsinstalled/pkgs` until a package is
 //! installed, removed or upgraded: each database moves the stamp of a file or a directory then.
 
+mod all;
 pub mod bypath;
 pub(crate) mod db;
 mod index;
@@ -17,7 +18,7 @@ use crate::sys::{
     path::Path,
     time::Duration,
 };
-pub use db::unread;
+pub use all::{all, moved, unread};
 use db::{Db, Owners, dir_key};
 use index::{Index, Source};
 
@@ -176,14 +177,8 @@ fn named_at(
     now: &Now,
 ) -> (Named, Option<String>) {
     let extra = others(path.iter().cloned());
-    // A program is in a `bin` or on `PATH`; the cache also has directories indexed for one file asked for (`/usr/lib`).
-    let on_path: Vec<String> =
-        extra.iter().filter_map(|d| dir_key(root, &root.join(d.trim_start_matches('/')))).collect();
-    let program = |p: &String| {
-        let d = &p[..=p.rfind('/').unwrap_or(0)];
-        d.ends_with("/bin/") || d.ends_with("/sbin/") || on_path.iter().any(|o| o == d)
-    };
-    let find = |i: &mut Index| names.iter().map(|n| Some(merge(i.named(n)?, program))).collect::<Option<Vec<_>>>();
+    let program = programs(root, &extra);
+    let find = |i: &mut Index| names.iter().map(|n| Some(merge(i.named(n)?, &program))).collect::<Option<Vec<_>>>();
     if let Some(found) = index.as_mut().filter(|i| usable(i, &extra, now)).and_then(find) {
         return ((found, true), None);
     }
@@ -192,6 +187,17 @@ fn named_at(
     // A search that failed found nothing out: it must not say that they are not there.
     let whole = db.whole && found.is_some();
     ((found.unwrap_or_else(|| vec![None; names.len()]), whole), keep.then_some(new))
+}
+
+/// Whether an indexed file is a program: in a `bin`, or in one of `extra`, those of `PATH`. The cache also has directories
+/// indexed for one file asked for (`/usr/lib`).
+fn programs(root: &Path, extra: &[String]) -> impl Fn(&String) -> bool + use<> {
+    let on_path: Vec<String> =
+        extra.iter().filter_map(|d| dir_key(root, &root.join(d.trim_start_matches('/')))).collect();
+    move |p| {
+        let d = &p[..=p.rfind('/').unwrap_or(0)];
+        d.ends_with("/bin/") || d.ends_with("/sbin/") || on_path.iter().any(|o| o == d)
+    }
 }
 
 /// One answer from all that is installed under one name: the first version, and the others beside it.

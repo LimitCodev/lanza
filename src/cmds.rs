@@ -14,9 +14,13 @@ use crate::sys::{
     call,
     collections::HashSet,
     env, fs,
+    io::{self, ErrorKind},
     os::unix::fs::{MetadataExt, PermissionsExt},
-    path::Path,
-    sync::OnceLock,
+    path::{Path, PathBuf},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// The directories of `PATH` in order, each once: session scripts often prepend the same ones again. Split once per
@@ -46,16 +50,90 @@ fn split_path() -> Vec<String> {
 /// kernel answers for this user and its groups (`cupsd` is 0700 root, `dumpcap` 0750 root:wireshark: there, but not
 /// runnable).
 pub fn runnable(p: &Path) -> bool {
-    fs::metadata(p).is_ok_and(|m| {
-        let mode = m.permissions().mode();
-        m.is_file() && (mode & 0o111 == 0o111 || mode & 0o111 != 0 && call::may_run(p))
-    })
+    fs::metadata(p).is_ok_and(|m| runnable_as(p, &m))
+}
+
+/// The same with what was already asked of it.
+pub fn runnable_as(p: &Path, m: &fs::Metadata) -> bool {
+    let mode = m.permissions().mode();
+    m.is_file() && (mode & 0o111 == 0o111 || mode & 0o111 != 0 && may_run(p))
+}
+
+/// Every file in some directories, and what could not be seen of them.
+#[derive(Default)]
+pub struct Files {
+    pub paths: Vec<PathBuf>,
+    /// The directories this user cannot list, or can and not go into: of a name there nothing is known.
+    pub shut: Vec<String>,
+    /// One that failed, whole or halfway.
+    pub cut: Option<String>,
+}
+
+/// Whether `e` says that a path leads to nothing, and not that it could not be followed: also a link round to itself (40)
+/// and a name that is too long (36).
+// By reference: std's cannot be copied.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+pub fn nowhere(e: &io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) || matches!(e.raw_os_error(), Some(36 | 40))
+}
+
+/// Whether `e` says that there is nothing, or nothing for this user: any other error says nothing at all.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+pub fn closed(e: &io::Error) -> bool {
+    nowhere(e) || e.kind() == ErrorKind::PermissionDenied
+}
+
+/// Whether `told` met an error that says nothing.
+static DOUBT: AtomicBool = AtomicBool::new(false);
+
+/// What `r` has. An error is as good as nothing for one answer, but `doubt` remembers one that does not say that there is
+/// nothing, as a disk that fails: what was made without it is not to be given a name.
+pub fn told<T>(r: io::Result<T>) -> Option<T> {
+    if let Err(e) = &r
+        && !closed(e)
+        && !matches!(e.kind(), ErrorKind::InvalidData | ErrorKind::InvalidInput)
+    {
+        DOUBT.store(true, Ordering::Relaxed);
+    }
+    r.ok()
+}
+
+fn may_run(p: &Path) -> bool {
+    told(call::may_run(p)).is_some()
+}
+
+pub fn doubt() -> bool {
+    DOUBT.load(Ordering::Relaxed)
+}
+
+/// Everything in `dirs` but directories, one that another of its name hides and one whose name is not text included,
+/// straight from the disk. Not whether they are `runnable`: that is a question to the kernel for each. On a merged
+/// `/usr`, `/bin` and `/usr/bin` are one.
+pub fn every(dirs: &[String]) -> Files {
+    let (mut all, mut seen) = (Files::default(), HashSet::new());
+    for d in dirs {
+        if fs::metadata(d).is_ok_and(|m| !seen.insert((m.dev(), m.ino()))) {
+            continue;
+        }
+        match fs::read_dir(d) {
+            Ok(_) if !may_run(Path::new(d)) => all.shut.push(d.clone()),
+            Ok(entries) => entries.for_each(|e| match e {
+                Ok(e) if e.file_type().is_ok_and(|t| t.is_dir()) => {}
+                Ok(e) => all.paths.push(e.path()),
+                Err(_) => all.cut = Some(d.clone()),
+            }),
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => all.shut.push(d.clone()),
+            Err(e) if nowhere(&e) => {}
+            Err(_) => all.cut = Some(d.clone()),
+        }
+    }
+    all
 }
 
 /// The same for a file about to be named in an answer: the kernel is always asked, as a file with every bit may still be
 /// on a mount that runs nothing.
 fn runs(p: &Path) -> bool {
-    fs::metadata(p).is_ok_and(|m| m.is_file()) && call::may_run(p)
+    fs::metadata(p).is_ok_and(|m| m.is_file()) && may_run(p)
 }
 
 /// Every program in `PATH` as (name, index in `path_dirs()`), once each and from the first directory that has it,

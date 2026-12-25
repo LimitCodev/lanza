@@ -27,7 +27,9 @@ mod needle;
 mod out;
 mod pkg;
 mod rank;
+mod report;
 mod search;
+mod state;
 #[cfg(bare)]
 mod sys;
 #[cfg(not(bare))]

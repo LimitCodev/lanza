@@ -32,6 +32,10 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn raw_os_error(self) -> Option<i32> {
+        if let Error::Os(n) = self { Some(n) } else { None }
+    }
+
     pub fn kind(self) -> ErrorKind {
         match self {
             Error::Own(k) => k,

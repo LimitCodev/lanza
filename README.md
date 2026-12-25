@@ -1,6 +1,7 @@
 # lsinstalled
 
-List what is installed on a Linux machine: path, package and version, for AI agents and scripts.
+A system inventory and audit tool for AI agents and scripts: what is installed on a Linux machine, with path, package and
+version, what changed since, and which files are not as they were installed.
 
 ```sh
 $ lsinstalled git rg zlib docker nosuch
@@ -29,6 +30,8 @@ lsinstalled NAME...               # is each one installed: path, package, versio
 lsinstalled --need git jq         # the same, and exit 1 unless all are there and usable
 lsinstalled --search browser      # apps and programs matching a word
 lsinstalled --all                 # everything, for an inventory
+lsinstalled --state               # a short id of all that is installed
+lsinstalled --since ID            # what was installed, upgraded or removed after that id
 lsinstalled --audit               # files that are not as installed, and programs of no package
 lsinstalled --json NAME...        # one JSON object per line
 ```
@@ -45,6 +48,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | a desktop app by its name ("LibreOffice Calc") | no | no | yes |
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
 | there, but this user cannot run it | no | does not say so | yes |
+| what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.8 s: [how](docs/audit.md) |
 
 Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
