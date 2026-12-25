@@ -41,7 +41,7 @@ impl Root {
 
     /// "package version programs" of each package in `names`, and the new cache.
     fn named(&self, names: &[&str], text: &str) -> (Vec<String>, Option<String>) {
-        let (p, new) = named_at(&self.0, names, &[], text);
+        let ((p, _), new) = named_at(&self.0, names, &[], text);
         let line = |p: Package| format!("{} {} {}", p.name, p.version, p.programs.join(","));
         (p.into_iter().map(|p| p.map(line).unwrap_or_default()).collect(), new)
     }

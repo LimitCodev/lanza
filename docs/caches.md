@@ -86,7 +86,7 @@ removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list
 rpm's `rpmdb.sqlite` with its log.
 Nothing is written on a machine without any of them, while pacman's `db.lck` exists, while dpkg's journal holds a file, while
 rpm's log holds changes,
-or when a file list cannot be read or, with pacman, is missing. A lock or a journal left by a killed package manager means
+or when a database cannot be read to its end or, with pacman, a file list is missing. In that last case a name not found says so in its note. A lock or a journal left by a killed package manager means
 a scan on every call until it is repaired; the answers stay right.
 
 ## `glyphs`: rasterized glyphs

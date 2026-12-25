@@ -45,7 +45,21 @@ fn programs_of_a_package_follow_path_and_not_what_was_asked_before() {
     settle();
     let cache = d.owners(&["usr/lib/a.so"], "").1.unwrap();
     assert_eq!(d.named(&["a"], &cache), (vec!["a 1-1 /usr/bin/x".into()], None), "a library is no program");
-    let (p, new) = named_at(&d.0, &["a"], &["/usr/games".into()], &cache);
+    let ((p, _), new) = named_at(&d.0, &["a"], &["/usr/games".into()], &cache);
     assert_eq!(p[0].as_ref().unwrap().programs, ["/usr/bin/x", "/usr/games/y"], "PATH has a directory the cache lacks");
     assert!(new.is_some());
+}
+
+#[test]
+fn a_database_not_read_whole_says_so() {
+    let d = Root::new("part");
+    d.write("var/lib/pacman/local/zlib-1-1/files", "%FILES%\n");
+    let whole = || named_at(&d.0, &["zlib", "gone"], &[], "").0.1;
+    assert!(whole());
+    fs::create_dir_all(d.0.join("var/lib/pacman/local/half-1-1")).unwrap();
+    assert!(!whole(), "a package without its file list");
+    fs::remove_dir_all(d.0.join("var/lib/pacman/local/half-1-1")).unwrap();
+    // A directory where a file belongs cannot be read, by root either.
+    fs::create_dir_all(d.0.join("var/lib/dpkg/status")).unwrap();
+    assert!(!whole(), "a database that is there and cannot be read");
 }

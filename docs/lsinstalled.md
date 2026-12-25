@@ -43,6 +43,7 @@ A name is tried in this order, and the first that fits answers:
 6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
    --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
+   A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed

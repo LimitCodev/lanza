@@ -110,17 +110,19 @@ pub struct Package {
 }
 
 /// The installed package of each name, case aside, in order: how `ripgrep` finds `rg`, and how `zlib`, which has no
-/// program, is known to be there.
-pub fn named(names: &[&str]) -> Vec<Option<Package>> {
+/// program, is known to be there. And whether the databases were read whole: if not, one not found may be installed.
+pub fn named(names: &[&str]) -> (Vec<Option<Package>>, bool) {
     if names.is_empty() {
-        return Vec::new();
+        return (Vec::new(), true);
     }
     cached(|text| named_at(Path::new("/"), names, &crate::cmds::path_dirs(), text))
 }
 
-fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Option<Package>>, Option<String>) {
+type Named = (Vec<Option<Package>>, bool);
+
+fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Named, Option<String>) {
     let (began, st) = (crate::cache::now(), stamps(root));
-    let (mut new, mut keep) = (String::new(), false);
+    let (mut new, mut keep, mut all_read) = (String::new(), false, true);
     let (cached, extra) = (cached_dirs(text), others(path.iter().cloned()));
     let covered = extra.iter().all(|e| cached.contains(&e.as_str()));
     let whole = covered && text.lines().take(2).eq([MAGIC, st.as_str()]) && text.ends_with("\nE\n");
@@ -134,7 +136,9 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Op
     let text = if whole {
         text
     } else {
-        (_, new, keep) = rebuild(root, extra, &cached, &st, began);
+        let db;
+        (db, new, keep) = rebuild(root, extra, &cached, &st, began);
+        all_read = db.whole;
         &new
     };
     let mut found: Vec<Option<Package>> = vec![None; names.len()];
@@ -150,7 +154,7 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Op
         }
     }
     found.iter_mut().flatten().for_each(|p| p.programs.sort());
-    (found, keep.then_some(new))
+    ((found, all_read), keep.then_some(new))
 }
 
 /// Whether a package can put a file at `p`. The rest (a home, `/tmp`, `/usr/local`, a project's `node_modules/.bin`) is
@@ -183,9 +187,9 @@ fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str, began
     extra.dedup();
     let db = db::scan(root, &extra);
     let text = render(st, &extra, &db);
-    let keep = db.settled
-        && !(db.owners.is_empty() && db.bare.is_empty())
-        && !st.split(SEP).any(|s| crate::cache::fresh(s, began));
+    let empty = db.owners.is_empty() && db.bare.is_empty();
+    let recent = st.split(SEP).any(|s| crate::cache::fresh(s, began));
+    let keep = db.whole && !(db.busy || empty || recent);
     (db, text, keep)
 }
 

@@ -59,8 +59,10 @@ fn a_damaged_rpm_database_never_panics_or_hangs_and_is_not_kept() {
         d.write(PLACE, &b);
         settle();
         let (found, cache) = d.named(&names, "");
+        let whole = named_at(&d.0, &names, &[], "").0.1;
         let missing = found.iter().filter(|f| f.is_empty()).count();
         assert!(missing == 0 || cache.is_none(), "{missing} missing and kept");
+        assert!(missing == 0 || !whole, "{missing} missing without a word");
         partial += usize::from(0 < missing && missing < names.len());
         b[at] = 13;
     }
