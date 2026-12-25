@@ -354,3 +354,23 @@ the cache as the others. AlmaLinux 9: 159 packages in 6.5 ms. On Arch, two more 
 
 Compared with `dnf repoquery --installed` on Fedora and with rpm's Python module on AlmaLinux: every package asked by name
 is found with the same version, and the owners of all 324 and 495 programs on `PATH` are the same.
+
+## A review of the last changes
+
+Its fixes cost nothing on the usual calls (medians of 200 to 300 alternating rounds, 40 for `--all`):
+
+| | before | after |
+|---|---|---|
+| `lsinstalled git` | 0.64 ms | 0.64 ms |
+| eight programs | 0.90 ms | 0.92 ms |
+| `lsinstalled ripgrep` (a package name) | 1.87 ms | 1.78 ms |
+| `lsinstalled zzz` (missing) | 1.90 ms | 1.82 ms |
+| `lsinstalled --all` | 11.99 ms | 11.99 ms |
+
+After one call with files from 3000 directories of `/usr/share`, as an audit makes:
+
+| | before | after |
+|---|---|---|
+| the package cache | 2.5 MB | 0.16 MB |
+| making it again, after a package changes | 901 ms | 39 ms |
+| 100 calls at once then | 1.00 s | 0.06 s |

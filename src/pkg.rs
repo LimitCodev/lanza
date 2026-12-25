@@ -18,6 +18,9 @@ use std::{
 };
 
 const MAGIC: &str = "lsinstalled-pkgs 5";
+/// The most directories indexed besides `bin` and `sbin`: each file asked about by path may bring one, and every entry
+/// of every package is compared with them.
+const DIRS: usize = 64;
 /// In place of a program's path, for a package without programs.
 const BARE: &str = "P";
 const SEP: char = '\x1f';
@@ -28,6 +31,9 @@ pub type Owner = Option<(String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Owner> {
+    if paths.iter().all(|p| p.is_empty()) {
+        return vec![None; paths.len()];
+    }
     cached(|text| owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), text))
 }
 
@@ -184,17 +190,21 @@ fn cached_dirs(text: &str) -> Vec<&str> {
 }
 
 /// Scans for `extra` and the `cached` directories, and renders the new cache; the last value says whether to keep it.
-/// The cached directories stay while they exist: asking for one app's directory never drops another's, so the list only
-/// grows, to the few directories apps keep their binaries in.
+/// The cached directories stay while they exist: asking for one app's directory does not drop another's, until there are
+/// `DIRS`; then it starts over with those asked for. A call that asks for more than that is answered and not kept.
 fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str, began: Duration) -> (Db, String, bool) {
-    extra.extend(cached.iter().filter(|d| root.join(d.trim_start_matches('/')).is_dir()).map(|d| (*d).to_owned()));
-    extra.sort();
-    extra.dedup();
+    let there = |d: &&&str| root.join(d.trim_start_matches('/')).is_dir();
+    let mut all: Vec<String> = cached.iter().filter(there).map(|d| (*d).to_owned()).chain(extra.clone()).collect();
+    for v in [&mut extra, &mut all] {
+        v.sort();
+        v.dedup();
+    }
+    let extra = if all.len() > DIRS { extra } else { all };
     let db = db::scan(root, &extra);
     let text = render(st, &extra, &db);
     let empty = db.owners.is_empty() && db.bare.is_empty();
     let recent = st.split(SEP).any(|s| crate::cache::fresh(s, began));
-    let keep = db.whole && !(db.busy || empty || recent);
+    let keep = db.whole && !(db.busy || empty || recent || extra.len() > DIRS);
     (db, text, keep)
 }
 

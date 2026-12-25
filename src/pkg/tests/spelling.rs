@@ -72,3 +72,24 @@ fn a_database_not_read_whole_says_so() {
     fs::create_dir_all(d.0.join("var/lib/dpkg/status")).unwrap();
     assert!(!whole(), "a database that is there and cannot be read");
 }
+
+#[test]
+fn a_flood_of_directories_does_not_stay() {
+    let d = Root::new("flood");
+    d.write("var/lib/pacman/local/a-1-1/files", "%FILES%\nusr/bin/a\nusr/lib/d7/x\n");
+    let paths: Vec<String> = (0..100).map(|i| format!("usr/lib/d{i}/x")).collect();
+    for p in &paths {
+        d.write(p, "");
+    }
+    settle();
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let (o, new) = d.owners(&paths, "");
+    assert_eq!((&o[7][..], o.iter().filter(|o| *o != "-").count(), new), ("a 1-1", 1, None), "answered, not kept");
+    // One at a time, as an agent asks: the list starts over instead of growing, and the last one asked for is in it.
+    let mut text = String::new();
+    for p in &paths {
+        text = d.owners(&[p], &text).1.expect("a new directory: made again and kept");
+        let dirs = cached_dirs(&text);
+        assert!(dirs.len() <= DIRS && dirs.contains(&&format!("/{}", &p[..p.len() - 2])[..]), "{}", dirs.len());
+    }
+}

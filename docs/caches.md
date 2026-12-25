@@ -74,8 +74,9 @@ and makes the cache; the others wait and use it. The kernel frees the lock when 
 than 1 s: who has waited that long, or cannot write there, answers on its own.
 
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
-listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
-directories apps keep their binaries in and those of files asked for by path: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
+listed rebuilds the cache with that directory added to the ones already there: the few
+directories apps keep their binaries in and those of files asked for by path. At 64 it starts over with those asked for, since every file of
+every package is compared with the list, and a call that asks for more than 64 is answered and not kept: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
 
 Only directories a package can fill are added (`/usr`, `/opt`, `/etc`, not `/usr/local`, a home or `/tmp`): agents bring
 a new `PATH` directory per session, and each would rebuild the cache. One that no longer exists is dropped.
@@ -103,8 +104,8 @@ A cache is believed when its stamps match, and anyone can read a stamp. So it ma
 - It is created readable by this user alone (0600, in a 0700 directory): it tells what is installed.
 - The temporary file must not exist before, so a link planted under its name is not followed. In a directory of another
   user nothing is written: root running with a user's `HOME` scans on every call instead.
-- Only regular files are read, up to 64 MB, and `.desktop` files up to 1 MB: a FIFO would never answer, `/dev/zero` never
 - A temporary file whose writer was killed goes when the same cache is next written, once it is a minute old.
+- Only regular files are read, up to 64 MB, and `.desktop` files up to 1 MB: a FIFO would never answer, `/dev/zero` never
   end.
 
 This cannot tell apart two programs of the same user. **Do not let a sandbox write to the cache directory of the user
