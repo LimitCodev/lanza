@@ -37,9 +37,20 @@ pub fn argv(exec: &str, name: &str, file: &str) -> Vec<String> {
     out
 }
 
+/// The program `argv` starts, past `env`, its options and its assignments: Wine writes `env "WINEPREFIX=..." wine`.
+pub fn program(argv: &[String]) -> Option<&str> {
+    let is_env = argv.first().is_some_and(|p| p.rsplit('/').next() == Some("env"));
+    let mut value = false; // the word after `-u` or `-C` belongs to it
+    let past = argv.iter().skip(1).filter(|_| is_env).find(|a| {
+        let skip = std::mem::replace(&mut value, matches!(a.as_str(), "-u" | "--unset" | "-C" | "--chdir"));
+        !skip && !a.starts_with('-') && !a.contains('=')
+    });
+    past.or(argv.first()).map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::argv;
+    use super::{argv, program};
 
     fn a(s: &str) -> Vec<String> {
         argv(s, "Brave", "/x/brave.desktop")
@@ -49,6 +60,15 @@ mod tests {
     fn drops_file_codes_and_keeps_quoted_spaces() {
         assert_eq!(a(r#"env A=1 "/opt/My App/bin" %U"#), ["env", "A=1", "/opt/My App/bin"]);
         assert_eq!(a("app --file %f --x"), ["app", "--file", "--x"]);
+    }
+
+    #[test]
+    fn program_is_past_env() {
+        let p = |s: &str| program(&a(s)).map(str::to_owned);
+        assert_eq!(p(r#"env "WINEPREFIX=/h/.wine" wine start %f"#).as_deref(), Some("wine"));
+        assert_eq!(p("/usr/bin/env -i A=1 app").as_deref(), Some("app"));
+        assert_eq!(p("env -u DISPLAY -C /opt A=1 app").as_deref(), Some("app"));
+        assert_eq!((p("env").as_deref(), p("app A=1 x").as_deref(), p("")), (Some("env"), Some("app"), None));
     }
 
     #[test]

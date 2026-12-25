@@ -1,13 +1,8 @@
 //! Is each of these names installed: one answer per name, in the order asked, the missing ones included. A name is a
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
-use crate::{
-    cmds, desktop, exec,
-    fold::fold,
-    item::{Action, Item},
-    pkg, rank, search,
-};
-use std::fs;
+use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search};
+use std::{fs, path::Path};
 
 pub struct Answer {
     pub query: String,
@@ -17,13 +12,16 @@ pub struct Answer {
     pub path: Option<String>,
     /// The package that owns `path`, or that has the name asked, and its version.
     pub package: Option<(String, String)>,
+    /// The files whose owner is asked for, best first, while `package` is not known.
+    files: Vec<String>,
     /// For a reader: other copies, the program that runs, why it does not.
     pub note: Option<String>,
 }
 
 impl Answer {
     fn new(query: &str, kind: &'static str, path: Option<String>, note: Option<String>) -> Self {
-        Answer { query: query.into(), kind, path, package: None, note }
+        let files = path.iter().cloned().collect();
+        Answer { query: query.into(), kind, path, package: None, files, note }
     }
 
     /// Installed and usable: not missing, not forbidden to this user, not an app whose program is gone.
@@ -54,14 +52,18 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             }
         }
         packages(&mut out);
+        let unread = pkg::unread(Path::new("/"));
         for a in out.iter_mut().filter(|a| open(a)) {
-            a.note = partial(&a.query, &apps, &progs);
+            let unread = unread.map(|m| format!("{m} packages are not read: it may be one"));
+            let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread).collect();
+            a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
-    let paths: Vec<&str> = out.iter().filter(|a| a.package.is_none()).filter_map(|a| a.path.as_deref()).collect();
-    let mut owners = pkg::owners(&paths).into_iter();
-    for a in out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()) {
-        a.package = owners.next().flatten();
+    let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
+    let mut owners = pkg::owners(&files).into_iter();
+    for a in &mut out {
+        let own = owners.by_ref().take(a.files.len()).flatten().next();
+        a.package = a.package.take().or(own);
     }
     out
 }
@@ -113,13 +115,11 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     let it = apps.iter().find(|it| it.fname() == q)?;
     let path = search::app_path(it);
     let mut notes = vec![format!("desktop id {}", search::app_id(it).unwrap_or_default())];
-    if path.is_none()
-        && let Action::App { exec: e, file, .. } = &it.action
-    {
-        let prog = exec::argv(e, &it.name, file).into_iter().next().unwrap_or_default();
-        notes.push(format!("its program is not there: {prog}"));
+    if path.is_none() {
+        notes.push(format!("its program is not there: {}", search::app_program(it).unwrap_or_default()));
     }
-    Some(Answer::new(query, "app", path, Some(notes.join("; "))))
+    let files = search::owned_as(it, path.as_deref()).into();
+    Some(Answer { files, ..Answer::new(query, "app", path, Some(notes.join("; "))) })
 }
 
 /// Answers the names still open that are installed packages, with the programs each one brings.
@@ -129,7 +129,11 @@ fn packages(out: &mut [Answer]) {
     for a in out.iter_mut().filter(|a| open(a)) {
         let Some(p) = found.next().flatten() else { continue };
         let (path, note) = brings(&p.programs);
-        *a = Answer { package: Some((p.name, p.version)), ..Answer::new(&a.query, "pkg", path, Some(note)) };
+        *a = Answer {
+            package: Some((p.name, p.version)),
+            files: Vec::new(),
+            ..Answer::new(&a.query, "pkg", path, Some(note))
+        };
     }
 }
 

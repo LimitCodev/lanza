@@ -1,0 +1,202 @@
+//! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`) and apk
+//! (`lib/apk/db/installed`). Read as bytes: none of them checks encodings, and one odd byte in one package must not
+//! hide all the others.
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs, io,
+    path::Path,
+};
+
+const PACMAN: &str = "var/lib/pacman/local";
+const DPKG_INFO: &str = "var/lib/dpkg/info";
+const DPKG_STATUS: &str = "var/lib/dpkg/status";
+const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
+/// apk 3 moves its database under `usr`.
+const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
+/// Where a package manager not read here keeps its database.
+const UNREAD: [(&str, &str); 4] =
+    [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
+
+/// Program path, its directory resolved (`/bin/ls` and `/usr/bin/ls` are one file on a merged `/usr`) ->
+/// (package, version).
+pub type Owners = HashMap<String, (String, String)>;
+
+/// What the databases say.
+pub struct Db {
+    pub owners: Owners,
+    /// (package, version) of the installed packages that own no program.
+    pub bare: Vec<(String, String)>,
+    /// Whether everything was read and no package manager was at work: else good for one answer, not for a cache.
+    pub settled: bool,
+}
+
+/// The state of every file and directory `scan` depends on.
+pub fn stamps(root: &Path) -> Vec<String> {
+    let all = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, APK[0], APK[1]];
+    all.map(|p| crate::cache::stamp(&root.join(p))).to_vec()
+}
+
+/// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
+pub fn unread(root: &Path) -> Option<&'static str> {
+    UNREAD.iter().find(|(p, _)| fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some())).map(|u| u.1)
+}
+
+/// `dir` resolved through symlinks, relative to `root`, between slashes: `/usr/bin/`.
+pub fn dir_key(root: &Path, dir: &Path) -> Option<String> {
+    let d = fs::canonicalize(dir).ok()?;
+    let rel = d.strip_prefix(fs::canonicalize(root).ok()?).ok()?.display().to_string();
+    Some(if rel.is_empty() { "/".into() } else { format!("/{rel}/") })
+}
+
+fn read(p: &Path) -> io::Result<String> {
+    Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
+}
+
+struct Scan<'a> {
+    root: &'a Path,
+    extra: HashSet<&'a str>,
+    /// Each directory that holds programs resolved once; `None` for one that does not exist.
+    dirs: HashMap<String, Option<String>>,
+    owners: Owners,
+    all: Vec<(String, String)>,
+    settled: bool,
+}
+
+impl Scan<'_> {
+    /// Whether the files of `dir` (no slash around it) are indexed: programs, and the `.desktop` files that tell which
+    /// package an app is. Tested as text first: 380 000 paths on a desktop, a few thousand programs.
+    fn wanted(&self, dir: &str) -> bool {
+        matches!(dir.rsplit('/').next(), Some("bin" | "sbin"))
+            || dir == "usr/share/applications"
+            || self.extra.contains(dir)
+    }
+
+    fn own(&mut self, dir: &str, name: &str, pkg: &str, ver: &str) {
+        if name.is_empty() || !self.wanted(dir) {
+            return;
+        }
+        if !self.dirs.contains_key(dir) {
+            self.dirs.insert(dir.into(), dir_key(self.root, &self.root.join(dir)));
+        }
+        if let Some(d) = &self.dirs[dir] {
+            self.owners.insert(format!("{d}{name}"), (pkg.into(), ver.into()));
+        }
+    }
+
+    fn package<'f>(&mut self, name: &str, ver: &str, files: impl Iterator<Item = &'f str>) {
+        for f in files {
+            if let Some((dir, file)) = f.trim_start_matches('/').rsplit_once('/') {
+                self.own(dir, file, name, ver);
+            }
+        }
+        self.all.push((name.into(), ver.into()));
+    }
+
+    /// One directory per package, named `name-version-release`, with a `files` list after `%FILES%`.
+    fn pacman(&mut self) {
+        // Held while packages are added or removed: their directories come before their files.
+        self.settled &= !self.root.join("var/lib/pacman/db.lck").exists();
+        for e in fs::read_dir(self.root.join(PACMAN)).into_iter().flatten().flatten() {
+            let d = e.file_name().to_string_lossy().into_owned();
+            let mut p = d.rsplitn(3, '-');
+            let (Some(rel), Some(ver), Some(name)) = (p.next(), p.next(), p.next()) else { continue };
+            let Ok(t) = read(&e.path().join("files")) else {
+                self.settled = false;
+                continue;
+            };
+            let files = t.lines().skip_while(|l| *l != "%FILES%").skip(1).take_while(|l| !l.is_empty());
+            self.package(name, &format!("{ver}-{rel}"), files);
+        }
+    }
+
+    /// Versions in `status`, one stanza per package; files in `info/<package>[:arch].list`.
+    fn dpkg(&mut self) {
+        let mut vers = BTreeMap::new();
+        stanzas(&read(&self.root.join(DPKG_STATUS)).unwrap_or_default(), &mut vers);
+        // The journal of a dpkg at work, or killed: whole stanzas newer than `status`, in files named by number.
+        let mut journal: Vec<_> =
+            fs::read_dir(self.root.join(DPKG_UPDATES)).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        self.settled &= journal.is_empty();
+        journal.retain(|p| p.file_name().is_some_and(|n| n.as_encoded_bytes().iter().all(u8::is_ascii_digit)));
+        journal.sort();
+        journal.iter().filter_map(|p| read(p).ok()).for_each(|t| stanzas(&t, &mut vers));
+        let mut listed = HashSet::new();
+        for e in fs::read_dir(self.root.join(DPKG_INFO)).into_iter().flatten().flatten() {
+            let f = e.file_name().to_string_lossy().into_owned();
+            let Some(stem) = f.strip_suffix(".list") else { continue };
+            let name = stem.split(':').next().unwrap_or(stem);
+            let Some((key, ver)) = vers.get_key_value(stem).or_else(|| vers.get_key_value(name)) else { continue };
+            let Ok(t) = read(&e.path()) else {
+                self.settled = false;
+                continue;
+            };
+            self.package(name, ver, t.lines());
+            listed.insert(key.clone());
+        }
+        // Installed, its file list missing: still installed.
+        for (k, v) in vers.iter().filter(|(k, _)| !listed.contains(*k)) {
+            self.all.push((k.split(':').next().unwrap_or(k).into(), v.clone()));
+        }
+    }
+
+    /// One stanza per package: `P:` name, `V:` version, then `F:` a directory and `R:` each file in it.
+    fn apk(&mut self) {
+        let Some(t) = APK.iter().find_map(|p| read(&self.root.join(p)).ok()) else { return };
+        let (mut name, mut ver, mut dir) = ("", "", "");
+        for l in t.lines() {
+            match l.split_at_checked(2) {
+                Some(("P:", v)) => name = v,
+                Some(("V:", v)) => {
+                    ver = v;
+                    self.all.push((name.into(), ver.into()));
+                }
+                Some(("F:", v)) => dir = v,
+                Some(("R:", v)) => self.own(dir, v, name, ver),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Applies the dpkg stanzas of `t` to `vers`: package, or package:arch where several architectures can be installed
+/// together, which is how its `.list` is named -> version. A package without files on disk leaves the map.
+fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
+    for s in t.split("\n\n") {
+        let field = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(": "));
+        let Some(name) = field("Package") else { continue };
+        let key = match (field("Multi-Arch"), field("Architecture")) {
+            (Some("same"), Some(a)) => format!("{name}:{a}"),
+            _ => name.into(),
+        };
+        let state = field("Status").and_then(|s| s.rsplit(' ').next());
+        let there = matches!(
+            state,
+            Some(
+                "installed"
+                    | "triggers-pending"
+                    | "triggers-awaited"
+                    | "half-configured"
+                    | "unpacked"
+                    | "half-installed"
+            )
+        );
+        match field("Version").filter(|_| there) {
+            Some(v) => vers.insert(key, v.into()),
+            None => vers.remove(&key),
+        };
+    }
+}
+
+/// Reads every database under `root`; a machine has one, or none (then nothing is owned). Programs are the files in a
+/// `bin` or `sbin` directory, or in one of `extra` (directories named otherwise, such as `/usr/bin/core_perl`).
+pub fn scan(root: &Path, extra: &[String]) -> Db {
+    let extra = extra.iter().map(|e| e.trim_start_matches('/')).collect();
+    let mut s = Scan { root, extra, dirs: HashMap::new(), owners: Owners::new(), all: Vec::new(), settled: true };
+    s.pacman();
+    s.dpkg();
+    s.apk();
+    let with: HashSet<&str> = s.owners.values().map(|(n, _)| &n[..]).collect();
+    s.all.retain(|(n, _)| !with.contains(&n[..]));
+    Db { owners: s.owners, bare: s.all, settled: s.settled }
+}

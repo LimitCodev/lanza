@@ -6,6 +6,7 @@ use std::{
     io::Write,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 /// `$XDG_CACHE_HOME/<name>`, or `~/.cache/<name>`; `name` starts with the program's own directory.
@@ -17,10 +18,21 @@ pub fn path(name: &str) -> Option<PathBuf> {
     Some(base.join(name))
 }
 
-/// What identifies the state of a file or directory: inode, mtime in ns and size; `-` when it does not exist.
-/// A directory's mtime moves when an entry is added, removed or renamed in it.
+/// What identifies the state of a file or directory: inode, ctime in ns and size; `-` when it does not exist. ctime moves
+/// with every change, the ones of mtime included, and unlike mtime nothing can set it back: tar, rsync and `cp -p` do
+/// that to mtime, and chmod never moves it.
 pub fn stamp(p: &Path) -> String {
-    fs::metadata(p).map_or_else(|_| "-".into(), |m| format!("{}.{}.{}.{}", m.ino(), m.mtime(), m.mtime_nsec(), m.len()))
+    fs::metadata(p).map_or_else(|_| "-".into(), |m| format!("{}.{}.{}.{}", m.ino(), m.ctime(), m.ctime_nsec(), m.len()))
+}
+
+/// Whether what `stamp` saw changed so little ago that another change could leave the same stamp: the kernel's clock for
+/// files ticks every few ms, and some file systems keep whole seconds. Such a stamp vouches for nothing.
+pub fn recent(stamp: &str) -> bool {
+    let mut f = stamp.split('.').skip(1).map_while(|n| n.parse::<u64>().ok());
+    let (Some(s), Some(ns)) = (f.next(), f.next()) else { return false };
+    let margin = Duration::from_millis(if ns == 0 { 2000 } else { 20 });
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    Duration::new(s, ns as u32) + margin > now
 }
 
 /// Writes the cache `name` through a temporary file and a rename, so a reader sees the old file or the new one,
