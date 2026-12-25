@@ -1,7 +1,7 @@
 # bench
 
-Measurements against a running X server. They type into the real screen and grab the keyboard for a few seconds:
-don't touch the keyboard while they run. Each lanza they start has a `timeout`, so a missed Escape can't keep the
+Measurements against a running X server, except `cost.c`. They type into the real screen and grab the keyboard for a few
+seconds: don't touch the keyboard while they run. Each lanza they start has a `timeout`, so a missed Escape can't keep the
 grab.
 
 | Script | Measures | Needs |
@@ -11,8 +11,16 @@ grab.
 | `measure.c` | what `startup.sh` runs: one launcher, one line of numbers | libX11, libXdamage |
 | `vs-terminal.sh <bin> [terminal=alacritty] [runs=7]` | lanza's commands mode against typing into bash in a new terminal: open to drawn, and Return to the picked program running | xdotool, libXtst |
 | `enter.c` | what `vs-terminal.sh` runs: sends Return through XTest and waits for a stamp program to write the time | libX11, libXtst |
+| `cost.c` | what one run of a command costs the machine: wall time, CPU time, page faults; several commands in alternating rounds | a C compiler |
 | `../lanza/tests/parity.sh <bin> <backend> [scale]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
 
 `LANZA_TRACE=1` makes lanza print `T <paint µs> <send µs>` to stderr per frame; `keys.sh` reads it.
+
+To compare two versions of `lsinstalled`, give each its own cache, or each makes the other's again on every call:
+
+```sh
+cc -O2 -o target/cost bench/cost.c
+target/cost 500 'XDG_CACHE_HOME=/tmp/a old/lsinstalled git' 'XDG_CACHE_HOME=/tmp/b new/lsinstalled git'
+```
 
 Every number is a median of the runs. Results and method: [docs/measurements.md](../docs/measurements.md).

@@ -27,6 +27,7 @@ host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*
 step "bench tools"
 cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
 cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
+cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
 step "apps vs GLib"
 if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
 step "cargo deny"
