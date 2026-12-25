@@ -66,6 +66,19 @@ run dmenu_empty_stdin '' hola 0 dmenu -- type:hola Return
 run dmenu_moves 'uno\ndos\ntres\n' tres 0 dmenu -- Down Down Return
 run dmenu_no_match 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
 run dmenu_shift_enter 'uno\ndos\n' un 0 dmenu -- type:un shift+Return
+run dmenu_not_utf8 'uno\n\0351\ntres\n' tres 0 dmenu -- End Return
+# A slow producer: no window, and so no keyboard taken, until the last line is in.
+(sleep 1.2; echo uno) | timeout 10 "$bin" dmenu > "$tmp/out" 2> "$tmp/err" & pid=$!
+sleep 0.6
+early=$(xdotool search --classname '^lanza$' 2> /dev/null)
+timeout 5 xdotool search --sync --classname '^lanza$' > /dev/null && xdotool key Return
+wait $pid
+if [ -z "$early" ] && [ "$(cat "$tmp/out")" = uno ]; then ok dmenu_slow_stdin
+else fail dmenu_slow_stdin "window before the lines: '$early', out '$(cat "$tmp/out")'"; fi
+out=$(timeout 5 script -qec "'$bin' dmenu" /dev/null < /dev/null; echo "rc $?")
+if grep -q 'stdin is a terminal' <<< "$out" && grep -q 'rc 2' <<< "$out"; then ok dmenu_terminal; else fail dmenu_terminal "$out"; fi
+out=$(echo | timeout 5 "$bin" dmenu -P 2>&1; echo "rc $?")
+if grep -q 'cannot hide' <<< "$out" && grep -q 'rc 2' <<< "$out"; then ok dmenu_password; else fail dmenu_password "$out"; fi
 for scale in 1 2; do
     if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" xrender $scale 2>&1); then ok "parity xrender x$scale"
     else fail "parity xrender x$scale" "$out"; fi

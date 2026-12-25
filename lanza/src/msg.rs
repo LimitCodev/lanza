@@ -19,6 +19,8 @@ pub struct Msg {
     pub no_xrender: &'static str,
     pub no_backend: &'static str,
     pub using_cpu: &'static str,
+    pub no_lines: &'static str,
+    pub no_password: &'static str,
 }
 
 pub static EN: Msg = Msg {
@@ -46,6 +48,8 @@ environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
     no_xrender: "XRender unavailable",
     no_backend: "no such backend",
     using_cpu: "using cpu",
+    no_lines: "dmenu reads its lines from stdin, and stdin is a terminal; try: ls | lanza dmenu",
+    no_password: "lanza cannot hide what is typed, so it does not ask for passwords",
 };
 
 pub static ES: Msg = Msg {
@@ -73,6 +77,8 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     no_xrender: "XRender no disponible",
     no_backend: "no existe ese backend",
     using_cpu: "uso cpu",
+    no_lines: "dmenu lee las líneas de la entrada estándar, y es una terminal; prueba: ls | lanza dmenu",
+    no_password: "lanza no puede ocultar lo que se escribe, así que no pide contraseñas",
 };
 
 pub fn for_locale(loc: &str) -> &'static Msg {
