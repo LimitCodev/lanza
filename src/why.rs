@@ -2,6 +2,8 @@
 //! loader that is gone, another machine's code). Read from the file's first bytes, as the kernel does; nothing is run.
 //! What cannot be known (a file this user may run but not read) is not guessed.
 
+mod binfmt;
+
 use crate::cmds;
 use std::{
     fs,
@@ -43,35 +45,51 @@ fn name(file: &str, id: u32) -> String {
 
 /// Why starting `p` fails although this user may run it; `None` when nothing speaks against it.
 pub fn broken(p: &str) -> Option<String> {
-    let mut at = p.to_owned();
-    for _ in 0..DEPTH {
+    const LOOP: &str = "its #! lines lead from script to script without end";
+    let (mut at, mut depth) = (p.to_owned(), 0);
+    // More hops than any script needs: `env` starts anew for the kernel, which would count for ever.
+    for _ in 0..32 {
         let f = fs::File::open(&at).ok()?;
         let mut b = [0; HEAD];
         let n = f.read_at(&mut b, 0).ok()?;
         let head = &b[..n];
+        // Said of the file it is true of: the one asked about, or the interpreter it leads to.
+        let of = |why: String| if at == p { why } else { format!("its interpreter does not start: {at}: {why}") };
         if head.starts_with(ELF) {
-            return elf(&f, head);
+            return elf(&f, &at, head).map(of);
         }
-        // Without `#!`, or with nothing after it, a shell runs it as its own script: it does start.
-        let (interp, arg) = shebang(head)?;
+        let Some((interp, arg)) = shebang(head) else {
+            // A shell runs it as its own script, unless it looks like no text; bash and zsh tell by the first line.
+            let line = head.split(|&c| c == b'\n').next()?;
+            let data = !head.starts_with(b"#!") && line.contains(&0) && !binfmt::takes(&at, head);
+            return data.then(|| of("it is neither a program nor a script".into()));
+        };
         // A relative one depends on the directory it is started from.
         if !interp.starts_with('/') {
             return None;
         }
         if gone(&interp) {
-            return Some(format!("its interpreter is not there: {interp}"));
+            return Some(of(format!("its interpreter is not there: {interp}")));
         }
         if cmds::which(&interp).is_none() {
-            return Some(format!("its interpreter does not run: {interp}"));
+            return Some(of(format!("its interpreter does not run: {interp}")));
         }
-        if let Some(prog) = env_program(&interp, &arg)
-            && !cmds::exists(prog)
-        {
-            return Some(format!("its interpreter is not on PATH: {prog}"));
+        depth += 1;
+        if depth > DEPTH {
+            return Some(LOOP.into());
         }
-        at = interp;
+        at = match env_program(&interp, &arg) {
+            Some(prog) => {
+                depth = 0;
+                match cmds::which(prog) {
+                    Some(p) => p,
+                    None => return Some(of(format!("its interpreter is not on PATH: {prog}"))),
+                }
+            }
+            None => interp,
+        };
     }
-    Some("its #! lines lead from script to script without end".into())
+    Some(LOOP.into())
 }
 
 /// Whether `p` is known not to exist: not when a directory on the way cannot be searched.
@@ -96,17 +114,19 @@ fn shebang(head: &[u8]) -> Option<(String, String)> {
 }
 
 /// The program `env` is asked for, when nothing but `-S` comes before it: other options and `NAME=value` may change
-/// where it is looked for.
+/// where it is looked for. Nor a path that starts at the directory the script is started from.
 fn env_program<'a>(interp: &str, arg: &'a str) -> Option<&'a str> {
     let rest = interp.ends_with("/env").then_some(arg)?;
     let split = rest.strip_prefix("-S").map(str::trim_start);
     // Without `-S` the whole rest of the line is one argument.
     let prog = split.map_or(Some(rest), |r| r.split([' ', '\t']).next())?;
-    (!prog.is_empty() && !prog.starts_with('-') && !prog.contains(['=', '$', '\\', '"', '\''])).then_some(prog)
+    let relative = prog.contains('/') && !prog.starts_with('/');
+    (!prog.is_empty() && !relative && !prog.starts_with('-') && !prog.contains(['=', '$', '\\', '"', '\'']))
+        .then_some(prog)
 }
 
-/// Why the program in `f`, which starts with `h`, does not start here.
-fn elf(f: &fs::File, h: &[u8]) -> Option<String> {
+/// Why the program at `p`, open as `f`, which starts with `h`, does not start here.
+fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
     const CUT: &str = "its file is cut short or damaged";
     let wide = h.get(4) == Some(&2);
     if h.len() < if wide { 64 } else { 52 } {
@@ -120,7 +140,7 @@ fn elf(f: &fs::File, h: &[u8]) -> Option<String> {
     };
     let machine = num(h, 18, 2);
     if let Some(own) = foreign(machine, big) {
-        return (!emulated(&h[18..20])).then(|| format!("built for {}, not for {own}", arch(machine)));
+        return (!binfmt::takes(p, h)).then(|| format!("built for {}, not for {own}", arch(machine)));
     }
     let (off, size, count) = if wide {
         (num(h, 32, 8), num(h, 54, 2), num(h, 56, 2))
@@ -128,7 +148,7 @@ fn elf(f: &fs::File, h: &[u8]) -> Option<String> {
         (num(h, 28, 4), num(h, 42, 2), num(h, 44, 2))
     };
     let entry = if wide { 56 } else { 32 };
-    if size != entry {
+    if size != entry || count == 0 {
         return Some(CUT.into());
     }
     let mut table = vec![0; (size * count) as usize];
@@ -163,20 +183,6 @@ fn arch(machine: u64) -> String {
     known.clone().find(|k| k.0 == machine).map_or_else(|| format!("machine {machine}"), |k| k.1.into())
 }
 
-/// Whether the kernel may hand that machine's programs to an emulator (qemu): a `binfmt_misc` entry is for it, or, as
-/// in a container, the entries cannot be seen.
-fn emulated(machine: &[u8]) -> bool {
-    let dir = "/proc/sys/fs/binfmt_misc";
-    let (Ok(entries), true) = (fs::read_dir(dir), Path::new(dir).join("status").exists()) else { return true };
-    let hex = format!("{:02x}{:02x}", machine[0], machine[1]);
-    // A magic in hexadecimal from the file's start: the machine is its bytes 18 and 19.
-    let takes = |t: &str| {
-        let mut magic = t.lines().filter_map(|l| l.strip_prefix("magic "));
-        t.starts_with("enabled") && magic.any(|m| m.starts_with("7f454c46") && m.get(36..40) == Some(&hex))
-    };
-    entries.flatten().any(|e| fs::read_to_string(e.path()).is_ok_and(|t| takes(&t)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +206,7 @@ mod tests {
         assert_eq!((e("-i python2"), e("-S A=1 node"), e("")), (None, None, None));
         assert_eq!(e("node --x"), Some("node --x"), "one argument, as the kernel passes it");
         assert_eq!(env_program("/bin/sh", "python2"), None);
+        assert_eq!((e("bin/node"), e("/opt/node")), (None, Some("/opt/node")));
     }
 
     #[test]
@@ -214,9 +221,16 @@ mod tests {
         };
         assert_eq!(why(&own), None);
         assert_eq!(why(b""), None, "a shell runs it");
+        assert_eq!(why(b"echo\n\0\x01"), None, "a script that carries data after its first line");
+        let none = "neither a program";
+        assert!(why(&[0; 4096]).is_none_or(|w| w.contains(none)), "a hole left by a download; None in a container");
         for cut in [4, 5, 20, 63, 64, 100, 300] {
             assert!(why(&own[..cut]).unwrap().contains("cut short"), "{cut}");
         }
+        // No program headers, whether the class is 32 or 64 bits.
+        let mut b = own.clone();
+        b[56..58].fill(0);
+        assert!(why(&b).unwrap().contains("cut short"));
         for at in 4..120 {
             for x in [0, 1, 2, 0x7f, 0xff] {
                 let mut b = own[..4096].to_vec();

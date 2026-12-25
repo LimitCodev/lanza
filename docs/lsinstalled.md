@@ -65,15 +65,16 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 | `its interpreter is not on PATH: node` | what `#!/usr/bin/env` looks for |
 | `its interpreter does not run: PATH`, `its #! lines lead from script to script without end` | the interpreter |
 | `its loader is not there: /lib/ld-musl-x86_64.so.1` | a program built for another C library |
+| `its interpreter does not start: PATH: REASON` | the interpreter, which fails for one of these reasons |
 | `built for aarch64, not for x86_64` | the wrong download |
-| `its file is cut short or damaged` | an interrupted download |
+| `its file is cut short or damaged`, `it is neither a program nor a script` | an interrupted download |
 
 An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
 
 Not looked at: shared libraries, security policies (AppArmor, SELinux, Landlock), and file capabilities a container
 withholds. Not guessed: a file this user may run but not read, and another machine's program where an emulator (qemu) is
-registered or, as in a container, that cannot be seen. A script without `#!` is a `cmd`: a shell runs it, though a direct
-`execve` does not. `--search` and `--all` list programs by their permissions alone and do not look inside.
+registered or, as in a container, that cannot be seen; a script that names its interpreter by a relative path. A script without `#!` is a `cmd`: a shell runs it, though a direct
+`execve` does not. `--search` and `--all` list programs by their permissions alone: they do not look inside, nor at how the disk is mounted.
 
 ## Searching and listing
 
