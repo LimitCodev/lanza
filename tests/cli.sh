@@ -111,6 +111,14 @@ if [ "$(uname -m)" = x86_64 ]; then
     if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs '7f454c46.*b700' /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
     check why_other_machine "$(why zzarm)" "$want"
 fi
+# A Flatpak: its app belongs to it and not to the flatpak command, and a runtime, which has no program, is there by name.
+f=$tmp/flatpak; id=$(printf '%064d' 1)
+deploy() { mkdir -p "$f/$1/$id/export" && ln -s "$id" "$f/$1/active" && printf 'appdata-version\0%s\0' "$2" > "$f/$1/$id/deploy"; }
+deploy app/org.zz.App/x86_64/stable 1.2; deploy runtime/org.zz.Run/x86_64/25 3; deploy runtime/org.zz.Run/x86_64/26 4
+app org.zz.App "Zz Flat" zzp; mv "$tmp/applications/org.zz.App.desktop" "$f/app/org.zz.App/x86_64/stable/$id/export/"
+ln -s "$f/app/org.zz.App/x86_64/stable/active/export/org.zz.App.desktop" "$tmp/applications/"
+check flatpak_app "$(fake org.zz.App | tail -1 | cut -f2-)" "pkg	-	org.zz.App	1.2	Flatpak app: flatpak run org.zz.App"
+check flatpak_runtimes "$(fake org.zz.Run | tail -1 | cut -f2-)" "pkg	-	org.zz.Run	3	Flatpak runtime; also installed: 4"
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
 check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
 check path_unset "$(env -u PATH XDG_CACHE_HOME="$tmp/cache" "$bin" sh | tail -1 | cut -f2)" cmd

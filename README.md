@@ -45,8 +45,8 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
 | there, but this user cannot run it | no | does not say so | yes |
 
-Packages come from pacman's, dpkg's, apk's and rpm's own databases. On other systems (Nix, openSUSE) programs and apps are found,
-and `package` is `-`.
+Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
+and Homebrew are told by their paths. On other systems (openSUSE, Void) programs and apps are found, and `package` is `-`.
 
 ## For AI agents
 

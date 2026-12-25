@@ -14,19 +14,21 @@ commands they still ran.
    find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.
 3. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the
    output, or as a filter, would separate them.
-4. **Owners outside pacman, dpkg, apk and rpm.** Flatpak (`exports/bin/<app id>`: the app id and its version from the
-   deploy), Nix, and rpm in the formats before SQLite (openSUSE, RHEL 8). `package` is `-` there today, and a missing name says
-   that those packages are not read.
+4. **rpm before SQLite** (openSUSE, RHEL 8), and Void's xbps. `package` is `-` there today, and a missing name says that those
+   packages are not read. A Nix package by its own name, too: it is found only through its programs.
 5. **The program's own version**, read from files, never by running it: a package's version can differ from what the
    program prints.
 6. **Another round with agents** on the present command line.
+7. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
+   image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
+8. **`--root DIR`**: what an image or a mounted disk holds, without starting it.
 
 ## Launcher
 
-7. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+9. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-8. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-9. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+11. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).

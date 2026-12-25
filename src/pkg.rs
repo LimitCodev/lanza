@@ -4,6 +4,7 @@
 //! asked for, such as `/usr/lib/firefox`) are cached in `$XDG_CACHE_HOME/lsinstalled/pkgs` until a package is
 //! installed, removed or upgraded: each database moves the stamp of a file or a directory then.
 
+pub mod bypath;
 mod db;
 mod rpm;
 mod sqlite;
@@ -59,6 +60,9 @@ fn cached<T>(f: impl Fn(&str) -> (T, Option<String>)) -> T {
 /// `/bin/ls`, made by busybox) the owner of the file it ends at, which is what runs.
 fn owners_or_targets(root: &Path, paths: &[&str], path: &[String], text: &str) -> (Vec<Owner>, Option<String>) {
     let (mut found, mut new) = owners_at(root, paths, path, text);
+    for (o, p) in found.iter_mut().zip(paths).filter(|(o, p)| o.is_none() && !p.is_empty()) {
+        *o = bypath::owner(p);
+    }
     let target = |p: &str| {
         let t = fs::symlink_metadata(p).ok()?.is_symlink().then(|| fs::canonicalize(p).ok())??;
         packaged(&format!("/{}", t.strip_prefix(root).ok()?.to_str()?)).then(|| t.to_str().map(str::to_owned))?

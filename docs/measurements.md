@@ -374,3 +374,11 @@ After one call with files from 3000 directories of `/usr/share`, as an audit mak
 | the package cache | 2.5 MB | 0.16 MB |
 | making it again, after a package changes | 901 ms | 39 ms |
 | 100 calls at once then | 1.00 s | 0.06 s |
+
+## Packages told by their path
+
+Nothing is kept for them; each file no database owns has its links followed. `lsinstalled git` 0.65 ms before and after,
+`--all` 11.92 -> 12.38 ms on a desktop with one Flatpak.
+
+In Nix's container image all 181 programs have a package, 14 of them, each named as Nix's own `builtins.parseDrvName` names
+it. The versions of Flatpak's app and runtimes are those of `flatpak list`.

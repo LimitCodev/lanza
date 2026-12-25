@@ -159,7 +159,18 @@ fn packages(out: &mut [Answer]) -> bool {
     let (found, whole) = pkg::named(&names);
     let mut found = found.into_iter();
     for a in out.iter_mut().filter(|a| open(a)) {
-        let Some(p) = found.next().flatten() else { continue };
+        let Some(p) = found.next().flatten() else {
+            if let Some((what, mut versions)) = pkg::bypath::named(&a.query) {
+                let version = versions.remove(0);
+                let note =
+                    if versions.is_empty() { what } else { format!("{what}; also installed: {}", some(&versions)) };
+                *a = Answer {
+                    package: Some((a.query.clone(), version)),
+                    ..Answer::new(&a.query, "pkg", None, Some(note))
+                };
+            }
+            continue;
+        };
         let (path, mut note) = brings(&p.programs);
         if !p.others.is_empty() {
             let _ = write!(note, "; also installed: {}", some(&p.others));
