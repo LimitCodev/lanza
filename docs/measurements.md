@@ -286,3 +286,16 @@ Checked against each package manager, every installed package asked by name: non
 Arch (1344 packages), Alpine 3.25 (131), Debian 13 (78) and Ubuntu 24.04 (92). The owners of the first 150 programs of
 `--all` equal `apk info -W` in Alpine and `dpkg -S` in the other two, but for `awk`: dpkg says nobody owns that link,
 `lsinstalled` says `mawk`.
+
+## Reading and writing files others may have made
+
+Before and after checking each file read (regular, not too large, its owner) and creating the caches exclusively, in the
+same alternating rounds:
+
+| command | before ms | after ms |
+|---|---|---|
+| `lsinstalled brave` | 0.93 | 0.97 |
+| eight programs | 1.10 | 1.13 |
+| `lsinstalled ripgrep` (a package name) | 1.89 | 1.90 |
+| `lsinstalled --all` | 12.81 | 12.89 |
+| the package cache rebuilt | 42.2 | 40.7 |

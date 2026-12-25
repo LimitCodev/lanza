@@ -1,7 +1,7 @@
 //! How often each item was picked, in `$XDG_STATE_HOME/lanza/history`: one `count<TAB>key` line per item.
 
 use lsinstalled::item::{Action, Item};
-use std::{collections::HashMap, env, fmt::Write, fs, io, path::PathBuf};
+use std::{collections::HashMap, env, fmt::Write, io, path::PathBuf};
 
 fn path() -> Option<PathBuf> {
     let base = match env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
@@ -12,8 +12,8 @@ fn path() -> Option<PathBuf> {
 }
 
 fn load() -> HashMap<String, u32> {
-    let text = path().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    parse(&text)
+    let text = path().and_then(|p| lsinstalled::cache::own(&p)).unwrap_or_default();
+    parse(&String::from_utf8_lossy(&text))
 }
 
 fn parse(text: &str) -> HashMap<String, u32> {
@@ -45,10 +45,7 @@ pub fn bump(key: &str) -> io::Result<()> {
         let _ = writeln!(s, "{n}\t{k}");
         s
     });
-    fs::create_dir_all(p.parent().unwrap_or(&p))?;
-    let tmp = p.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(tmp, p)
+    lsinstalled::cache::replace(&p, text.as_bytes())
 }
 
 #[cfg(test)]

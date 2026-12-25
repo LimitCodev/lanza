@@ -137,8 +137,7 @@ fn parse(text: &str, dirs: &[String], stamp: impl Fn(&str) -> String, ok: impl F
 /// sorted by name. The index, not the path: the launcher never needs the path, and 3300 of them cost 0.1 ms.
 pub fn scan() -> Vec<(String, usize)> {
     let dirs = path_dirs();
-    let cached = crate::cache::path("lsinstalled/cmds")
-        .and_then(|p| fs::read_to_string(p).ok())
+    let cached = crate::cache::load("lsinstalled/cmds")
         .and_then(|t| parse(&t, &dirs, |d| crate::cache::stamp(Path::new(d)), |p| runnable(Path::new(p))));
     let mut f = cached.unwrap_or_else(|| {
         let (began, stamps) = (crate::cache::now(), stamps(&dirs));

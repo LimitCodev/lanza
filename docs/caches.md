@@ -87,12 +87,29 @@ Saves rasterizing the glyphs of the first frame (about 0.6 ms). Key: the font fi
 coverage of every glyph drawn at the current sizes, written at exit (after the picked program is already running) and
 only when the run drew new glyphs.
 
+## Who may write them
+
+A cache is believed when its stamps match, and anyone can read a stamp. So it matters who wrote the file:
+
+- It is read only when this user or root owns it and nobody else can write it. Otherwise it is ignored and made again.
+- It is created readable by this user alone (0600, in a 0700 directory): it tells what is installed.
+- The temporary file must not exist before, so a link planted under its name is not followed. In a directory of another
+  user nothing is written: root running with a user's `HOME` scans on every call instead.
+- Only regular files are read, up to 64 MB, and `.desktop` files up to 1 MB: a FIFO would never answer, `/dev/zero` never
+  end.
+
+This cannot tell apart two programs of the same user. **Do not let a sandbox write to the cache directory of the user
+outside it**: it could change what `lsinstalled` answers there and, through the `Exec` lines in `apps`, what the launcher
+starts. Mount it read-only, or point `XDG_CACHE_HOME` elsewhere inside; without a cache every answer is the same, later.
+
 ## Checks
 
 - Unit tests in `src/appcache.rs`, `src/cmds.rs`, `src/pkg/tests.rs` and `lanza/src/glyphcache.rs`: round trip, every kind of
   invalidation, a file cut short.
 - The owners were compared with `pacman -Qo` for all 3302 programs on the development machine and with `dpkg -S` for
   all 486 in the Ubuntu lab container: all equal.
+- `tests/cli.sh` puts a FIFO, `/dev/zero` and a forged list others can write where a cache or a `.desktop` file goes;
+  `tests/contract.sh` checks with `strace` that nothing else is written.
 - `scripts/apps-vs-glib.sh` passes with an empty and with a full cache.
 - The command list was compared with `find` and `shutil.which` with an empty and with a full cache, and eight changes
   were made live (add, add non-executable, `chmod +x`, new `PATH` directory, remove, dangling link, link fixed,

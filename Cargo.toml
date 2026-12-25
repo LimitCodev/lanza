@@ -19,8 +19,8 @@ categories = ["command-line-utilities"]
 workspace = true
 
 [dependencies]
-# access(X_OK): whether this user can run a file, as the kernel decides it.
-rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# access(X_OK): whether this user can run a file, as the kernel decides it. geteuid: whose cache is trusted.
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
 [dev-dependencies]
 # Property tests: random .desktop text, Exec lines and queries in tests/prop.rs.

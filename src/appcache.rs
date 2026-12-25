@@ -14,7 +14,6 @@ use crate::{
     desktop::{App, Entry, Scan},
 };
 use std::{
-    fs,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -31,7 +30,7 @@ pub fn key(dirs: &[PathBuf]) -> String {
 
 /// The cached entries, when the cache exists, matches `key` and every stamp still holds.
 pub fn load(key: &str) -> Option<Vec<Entry>> {
-    parse(&fs::read_to_string(cache::path("lsinstalled/apps")?).ok()?, key, |p| cache::stamp(Path::new(p)))
+    parse(&cache::load("lsinstalled/apps")?, key, |p| cache::stamp(Path::new(p)))
 }
 
 fn parse(text: &str, key: &str, stamp: impl Fn(&str) -> String) -> Option<Vec<Entry>> {
