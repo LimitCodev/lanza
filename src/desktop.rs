@@ -185,6 +185,8 @@ pub struct Entry {
 pub struct Scan {
     pub entries: Vec<Entry>,
     pub stamps: Vec<(String, String)>,
+    /// A directory is there and could not be listed (a sandbox): good for this answer, not for a cache.
+    pub unlisted: bool,
     seen: HashSet<String>,
 }
 
@@ -194,8 +196,8 @@ pub fn scan() -> Vec<Item> {
     let dirs = dirs();
     let key = crate::appcache::key(&dirs);
     let entries = crate::appcache::load(&key).unwrap_or_else(|| {
-        let s = scan_files(&dirs);
-        crate::appcache::save(&key, &s);
+        let (began, s) = (crate::cache::now(), scan_files(&dirs));
+        crate::appcache::save(&key, &s, began);
         s.entries
     });
     let mut out: Vec<Item> = entries
@@ -225,7 +227,10 @@ pub fn scan_files(dirs: &[PathBuf]) -> Scan {
 
 fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan) {
     s.stamps.push((dir.to_string_lossy().into_owned(), crate::cache::stamp(dir)));
-    let Ok(rd) = fs::read_dir(dir) else { return };
+    let Ok(rd) = fs::read_dir(dir) else {
+        s.unlisted |= dir.is_dir();
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if e.file_type().is_ok_and(|t| t.is_dir()) {

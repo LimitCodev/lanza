@@ -26,7 +26,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's or dpkg's database. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with neither. The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's or apk's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the three. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 A name is tried in this order, and the first that fits answers:
@@ -40,7 +40,8 @@ A name is tried in this order, and the first that fits answers:
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`. The note lists the programs it brings, `runs as rg`, or `no programs`.
 6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
-   --search code`. With `-` there, no program or app has it in its name.
+   --search code`. With `-` there, no program or app has it in its name. On a machine with an rpm, Nix or xbps database the
+   note adds `rpm packages are not read: it may be one`: there, `missing` is about programs and apps only.
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
@@ -87,13 +88,15 @@ lsinstalled --all > inventory.tsv                                     # everythi
 
 The lists come from the caches described in [caches.md](caches.md); every path printed is checked on the spot. A
 program removed since the cache was written is not printed, and one moved within `PATH` is looked up again. A new
-program shows on the next call: adding a file changes its directory's mtime, which the cache checks. Packages are cached
-until pacman or dpkg installs, removes or upgrades one.
+program shows on the next call: adding a file changes its directory's ctime, which the cache checks. Packages are cached
+until pacman, dpkg or apk installs, removes or upgrades one. While one of them works, or after it was killed halfway, the
+answer follows its journal and nothing is cached.
 
 ## Known limits
 
-- Packages are read from pacman and dpkg only; on rpm, Nix or Flatpak systems `package` is `-`.
-- An app started through another program (`env`, `sh -c`, `flatpak run`) shows that program as its path, and its package.
+- Packages are read from pacman, dpkg and apk only; on rpm, Nix or Flatpak systems `package` is `-`.
+- An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its
+  options change which program runs (`-S`, `PATH=`).
 - What a script wrapper finally runs is not said: `~/.local/bin/docker` may run podman.
 
 ## Cost

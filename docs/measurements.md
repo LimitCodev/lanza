@@ -262,3 +262,27 @@ freedesktop reference most toolkits use: 53 and 53, no difference. GLib's displa
 | `qemu.desktop` | no `Exec` and not `DBusActivatable` | skipped (it is also `NoDisplay`) |
 | `brave-browser.desktop` | `MimeType` inside a `Desktop Action` group | only `[Desktop Entry]` is read |
 | `thunar-bulk-rename.desktop` | an empty keyword in `Keywords[ca]` | empty keywords match nothing |
+
+## Package databases and stamps
+
+`lsinstalled` before and after reading apk, dpkg's journal and the owners of links and apps, in alternating rounds, each
+version with a cache directory of its own; medians of 300 to 400 runs, 60 for `--all`, 15 for the rebuild:
+
+| command | before ms | after ms |
+|---|---|---|
+| `lsinstalled brave` | 0.83 | 0.91 |
+| eight programs | 1.01 | 1.06 |
+| `lsinstalled ripgrep` (a package name) | 1.70 | 1.77 |
+| `lsinstalled zzz` (missing) | 1.75 | 1.83 |
+| `lsinstalled --all` | 11.49 | 11.99 |
+| the package cache rebuilt | 40.5 | 39.6 |
+
+What it costs is what it answers: four more stamps per call (dpkg's journal and diversions, apk's two places), and for `--all` a
+second pass for the links no package owns. Two mistakes on the way, found by counting system calls: the clock read once
+per stamp instead of once per scan (110 reads, 0.2 ms, on a machine whose clock source is `hpet`), and copying 20 MB of
+file lists already known to be UTF-8 (12 ms of the rebuild).
+
+Checked against each package manager, every installed package asked by name: none missing and no version different in
+Arch (1344 packages), Alpine 3.25 (131), Debian 13 (78) and Ubuntu 24.04 (92). The owners of the first 150 programs of
+`--all` equal `apk info -W` in Alpine and `dpkg -S` in the other two, but for `awk`: dpkg says nobody owns that link,
+`lsinstalled` says `mawk`.

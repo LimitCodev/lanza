@@ -1,6 +1,6 @@
 //! Rasterized glyphs kept between runs in `$XDG_CACHE_HOME/lanza/glyphs`, so the first frame copies coverage instead
 //! of rasterizing outlines (about 0.6 ms for the glyphs of one frame). Valid only for the same font file: its path
-//! and its stamp (inode, mtime in ns, size) are the key. Written to a temporary file and renamed; it ends with a
+//! and its stamp (inode, ctime in ns, size) are the key. Written to a temporary file and renamed; it ends with a
 //! marker, so a cut file is never used.
 
 use crate::canvas::Glyph;
