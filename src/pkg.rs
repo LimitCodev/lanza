@@ -10,13 +10,12 @@ pub use db::unread;
 use db::{Db, Owners, dir_key};
 use std::{
     collections::{HashMap, HashSet},
-    fmt::Write as _,
     fs,
     path::Path,
     time::Duration,
 };
 
-const MAGIC: &str = "lsinstalled-pkgs 4";
+const MAGIC: &str = "lsinstalled-pkgs 5";
 /// In place of a program's path, for a package without programs.
 const BARE: &str = "P";
 const SEP: char = '\x1f';
@@ -27,10 +26,23 @@ pub type Owner = Option<(String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Owner> {
-    let text = crate::cache::load("lsinstalled/pkgs").unwrap_or_default();
-    let (found, new) = owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), &text);
+    cached(|text| owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), text))
+}
+
+/// What `f` finds with the cache's text, and the cache saved when `f` made it again. When a package changed, one process
+/// makes it and those that came meanwhile wait and use it.
+fn cached<T>(f: impl Fn(&str) -> (T, Option<String>)) -> T {
+    const FILE: &str = "lsinstalled/pkgs";
+    let load = || crate::cache::load(FILE).unwrap_or_default();
+    let (mut text, st) = (load(), db::stamps(Path::new("/")));
+    let current = text.lines().take(2).eq([MAGIC, &st.join(&SEP.to_string())]);
+    let turn = (!current && st.iter().any(|s| s != "-")).then(|| crate::cache::turn(FILE));
+    if turn.is_some() {
+        text = load();
+    }
+    let (found, new) = f(&text);
     if let Some(t) = new {
-        crate::cache::save("lsinstalled/pkgs", t.as_bytes());
+        crate::cache::save(FILE, t.as_bytes());
     }
     found
 }
@@ -101,12 +113,7 @@ pub fn named(names: &[&str]) -> Vec<Option<Package>> {
     if names.is_empty() {
         return Vec::new();
     }
-    let text = crate::cache::load("lsinstalled/pkgs").unwrap_or_default();
-    let (found, new) = named_at(Path::new("/"), names, &crate::cmds::path_dirs(), &text);
-    if let Some(t) = new {
-        crate::cache::save("lsinstalled/pkgs", t.as_bytes());
-    }
-    found
+    cached(|text| named_at(Path::new("/"), names, &crate::cmds::path_dirs(), text))
 }
 
 fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Option<Package>>, Option<String>) {
@@ -186,34 +193,52 @@ fn stamps(root: &Path) -> String {
 
 /// The entries of the cache `text` for the paths in `want`, or `None` when it is not a whole cache for stamp `st`.
 fn lookup(text: &str, st: &str, want: &HashSet<&str>) -> Option<Owners> {
-    let mut lines = text.lines();
-    if lines.next()? != MAGIC || lines.next()? != st {
+    if !text.lines().take(2).eq([MAGIC, st]) || !text.ends_with("\nE\n") {
         return None;
     }
-    lines.next()?; // the directories, checked by the caller
-    let mut o = Owners::new();
-    for l in lines {
-        if l == "E" {
-            return Some(o);
-        }
-        let (p, rest) = l.split_once(SEP)?;
-        if want.contains(p) {
+    // After the line of directories, which the caller checked.
+    let lines = text.strip_suffix("E\n")?.splitn(4, '\n').nth(3)?;
+    // For a whole list, one pass beats that many searches.
+    if want.len() > 200 {
+        let entry = |l: &str| {
+            let (p, rest) = l.split_once(SEP).filter(|l| want.contains(l.0))?;
             let (n, v) = rest.split_once(SEP)?;
-            o.insert(p.into(), (n.into(), v.into()));
+            Some((p.to_owned(), (n.to_owned(), v.to_owned())))
+        };
+        return Some(lines.lines().filter_map(entry).collect());
+    }
+    let entry = |p: &&str| {
+        let (n, v) = find(lines, &format!("{p}{SEP}"))?.split_once(SEP)?;
+        Some(((*p).to_owned(), (n.to_owned(), v.to_owned())))
+    };
+    Some(want.iter().filter_map(entry).collect())
+}
+
+/// The rest of the line that starts with `key`, among `lines` in order: halving it 13 times instead of reading 4000.
+fn find<'t>(mut lines: &'t str, key: &str) -> Option<&'t str> {
+    while !lines.is_empty() {
+        let mid = lines.as_bytes()[..lines.len() / 2].iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1);
+        let end = mid + lines[mid..].find('\n')?;
+        let line = &lines[mid..end];
+        if let Some(rest) = line.strip_prefix(key) {
+            return Some(rest);
         }
+        lines = if line < key { &lines[end + 1..] } else { &lines[..mid] };
     }
     None
 }
 
 fn render(st: &str, extra: &[String], db: &Db) -> String {
-    let mut t = format!("{MAGIC}\n{st}\n{}\n", extra.join(":"));
+    let mut lines = Vec::with_capacity(db.owners.len() + db.bare.len());
     let bare = db.bare.iter().map(|(n, v)| (BARE, n, v));
     for (p, n, v) in db.owners.iter().map(|(p, (n, v))| (&p[..], n, v)).chain(bare) {
         if ![p, n, v].iter().any(|s| s.contains([SEP, '\n', '\r'])) {
-            let _ = writeln!(t, "{p}{SEP}{n}{SEP}{v}");
+            lines.push(format!("{p}{SEP}{n}{SEP}{v}\n"));
         }
     }
-    t + "E\n"
+    // In order, for `find`.
+    lines.sort_unstable();
+    format!("{MAGIC}\n{st}\n{}\n{}E\n", extra.join(":"), lines.concat())
 }
 
 #[cfg(test)]

@@ -285,3 +285,4 @@ fn says_which_package_manager_is_not_read() {
 }
 
 mod spelling;
+mod text;

@@ -38,12 +38,14 @@ place; each of those misses a change. See [research.md](research.md).
 ## `cmds`: the programs on `PATH`
 
 Saves a `stat` of every entry of every `PATH` directory (3400 on a desktop Arch: 11.2 ms to a drawn window in the
-commands mode, 4.5 ms with the cache). Key: the `PATH` directories in order, each once.
+commands mode, 4.5 ms with the cache). One list per directory, each with
+its stamp, and none for `PATH` as a whole: a terminal, the window manager and an agent have different ones, mostly of the
+same directories, and with one list for all of `PATH` each threw out the other's.
 
-Stamped: each `PATH` directory. Installing, removing or upgrading a package renames files in it, which moves its stamp.
-A directory that is there and cannot be listed is written down as such, and each start tries to list it again: were it
-only left out, a list written inside a sandbox would hide its programs outside too. Not saving at all would cost a scan
-on every call for good, since a `PATH` often holds a directory this user may never list.
+Stamped: each directory. Installing, removing or upgrading a package renames files in it, which moves its stamp, and
+that directory alone is read again. Two names of one directory (`/bin` on a merged `/usr`) share a list. A directory that
+is there and cannot be listed gets none, so each start tries it again: a list written inside a sandbox hides nothing
+outside. When a list is added, those of directories outside this `PATH` stay while their stamp holds, up to 64 in all.
 
 What a directory stamp cannot see is a file changing mode in place (`chmod +x`) or a symlink's target appearing. So
 the entries that failed the test (not runnable, dangling links) are stored apart and tested again on every start;
@@ -54,8 +56,8 @@ checks every path it prints.
 the kernel with `access(X_OK)`, as `command -v` does. The list equals `find -L $PATH -maxdepth 1 -type f -executable`
 and Python's `shutil.which` for every program.
 
-Stored sorted by name and without duplicates, so loading needs no sort (with 300 000 programs, 25 ms saved); a
-rejected entry that runs now is the one case that sorts again.
+Each list is stored sorted by name, so loading merges runs already in order; of two programs of one name, the one in the
+first directory of `PATH` stays.
 
 ## `pkgs`: which package owns each program
 
@@ -64,8 +66,12 @@ Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `
 `PATH` directory named otherwise (`/usr/bin/core_perl`), or in the directory of an app binary a query printed
 (`/usr/lib/firefox`), each with its directory resolved through symlinks (`/bin/ls` on a merged `/usr` is
 `/usr/bin/ls`), and the package and version that own it; then the name and version of each installed
-package that owns no program (`zlib`). A lookup reads the file in one pass and keeps only the paths
-it prints.
+package that owns no program (`zlib`). The lines are in order, so a name is found by
+halving them; more than 200 names are found in one pass.
+
+After an upgrade, agents may ask many things at once. The first call takes a lock (`pkgs.lock`, an empty file that stays)
+and makes the cache; the others wait and use it. The kernel frees the lock when its holder dies, and nobody waits more
+than 1 s: who has waited that long, or cannot write there, answers on its own.
 
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
 listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
@@ -104,12 +110,13 @@ starts. Mount it read-only, or point `XDG_CACHE_HOME` elsewhere inside; without 
 
 ## Checks
 
-- Unit tests in `src/appcache.rs`, `src/cmds.rs`, `src/pkg/tests.rs` and `lanza/src/glyphcache.rs`: round trip, every kind of
+- Unit tests in `src/appcache.rs`, `src/cmds/lists.rs`, `src/pkg/tests.rs` and `lanza/src/glyphcache.rs`: round trip, every kind of
   invalidation, a file cut short.
 - The owners were compared with `pacman -Qo` for all 3302 programs on the development machine and with `dpkg -S` for
   all 486 in the Ubuntu lab container: all equal.
 - `tests/cli.sh` puts a FIFO, `/dev/zero` and a forged list others can write where a cache or a `.desktop` file goes;
-  `tests/contract.sh` checks with `strace` that nothing else is written.
+  `tests/contract.sh` checks with `strace` that nothing else is written, that of 12 calls at once one makes the package
+  cache, and that a stopped one holds nobody.
 - `scripts/apps-vs-glib.sh` passes with an empty and with a full cache.
 - The command list was compared with `find` and `shutil.which` with an empty and with a full cache, and eight changes
   were made live (add, add non-executable, `chmod +x`, new `PATH` directory, remove, dangling link, link fixed,

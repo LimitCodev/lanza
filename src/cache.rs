@@ -7,7 +7,8 @@ use std::{
     io::{self, Read as _, Write as _},
     os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    thread::sleep,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// The most a cache may hold; the largest known, 300 000 programs, takes 6 MB.
@@ -87,16 +88,51 @@ pub fn save(name: &str, bytes: &[u8]) {
     }
 }
 
+/// The most a process waits for another that makes the same cache: many times what it takes, and no more than a caller
+/// would forgive when that one is stopped.
+const TURN: Duration = Duration::from_secs(1);
+
+/// Waits while another process makes the cache `name`; the caller then loads it again, and makes it if it still must. For
+/// the many calls agents start at once after an upgrade, which would each do the same work. The turn lasts until the
+/// file returned is dropped; the kernel ends it when the process dies. `None`, where there is no place for a cache or the
+/// wait took too long, means going on without: the answer never depends on the turn.
+pub fn turn(name: &str) -> Option<fs::File> {
+    use rustix::fs::{FlockOperation as Op, OFlags, flock};
+    let p = path(name)?.with_extension("lock");
+    private_dir(&p).ok()?;
+    let flags = (OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32;
+    let f =
+        fs::File::options().write(true).create(true).truncate(false).mode(0o600).custom_flags(flags).open(p).ok()?;
+    if flock(&f, Op::NonBlockingLockExclusive).is_ok() {
+        return Some(f);
+    }
+    // Shared from here: when the maker is done all go on at once.
+    let (start, mut nap) = (Instant::now(), 1);
+    while start.elapsed() < TURN {
+        match flock(&f, Op::NonBlockingLockShared) {
+            Ok(()) => return Some(f),
+            Err(rustix::io::Errno::WOULDBLOCK) => sleep(Duration::from_millis(nap)),
+            Err(_) => return None,
+        }
+        nap = (nap * 2).min(16);
+    }
+    None
+}
+
+/// Makes the directory of `p`, for this user alone, and fails when it is another's.
+fn private_dir(p: &Path) -> io::Result<()> {
+    let dir = p.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    let mine = fs::metadata(dir)?.uid() == rustix::process::geteuid().as_raw();
+    if mine { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
+}
+
 /// Writes `p` through a temporary file and a rename, so a reader sees the old file or the new one, never half of one.
 /// Readable by this user alone: it tells what is installed and what was launched. The temporary file must not exist, so
 /// a link planted under its name is not followed, and in another user's directory (root with `HOME` kept by sudo)
 /// nothing is written.
 pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = p.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    if fs::metadata(dir)?.uid() != rustix::process::geteuid().as_raw() {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
+    private_dir(p)?;
     // The time too: containers that share a cache directory have the same process ids.
     let tmp = p.with_extension(format!("tmp{}.{}", std::process::id(), now().as_nanos()));
     let mut f = fs::File::options().write(true).create_new(true).mode(0o600).open(&tmp)?;
@@ -110,7 +146,7 @@ pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{os::unix::fs::PermissionsExt as _, thread::sleep};
+    use std::os::unix::fs::PermissionsExt as _;
 
     #[test]
     fn a_stamp_moves_with_what_mtime_hides_and_says_when_it_is_too_fresh() {
