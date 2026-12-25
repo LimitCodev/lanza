@@ -91,6 +91,14 @@ check why_interpreter "$(why zzgone)" "noexec	there, but its interpreter is not 
 check why_crlf "$(why zzcrlf)" "noexec	there, but its interpreter is not there: /bin/sh\r"
 check why_env "$(fpath=$fpath:/usr/bin why zzenv)" "noexec	there, but its interpreter is not on PATH: zz-nope"
 check why_interpreter_denied "$(why zzvia)" "noexec	there, but its interpreter does not run: /b/zzdenied"
+# The kernel follows five scripts to a program and not six; env starts the count again.
+d=$tmp/a; s zz1 "#!$(command -v sh)\n"; for i in 2 3 4 5 6; do s zz$i "#!$d/zz$((i - 1))\n"; done
+check why_five_scripts "$(why zz5 | cut -f1) $(why zz6 | cut -f1) $("$d/zz5" && echo runs) $("$d/zz6" 2> /dev/null || echo fails)" \
+    "cmd noexec runs fails"
+s zzenvgone '#!/usr/bin/env zzgone\n'; s zzenvrel '#!/usr/bin/env ./zz-nope\n'
+check why_env_leads_to_broken "$(fpath=$fpath:/usr/bin why zzenvgone)" \
+    "noexec	there, but its interpreter does not start: /a/zzgone: its interpreter is not there: /opt/nope/python3"
+check why_env_relative "$(why zzenvrel)" "cmd	-"
 check why_loop "$(why zzloop)" "noexec	there, but its #! lines lead from script to script without end"
 check why_app "$(why "Zz Broken")" \
     "app	desktop id broken.desktop; its program does not run: its interpreter is not there: /opt/nope/python3"
@@ -103,6 +111,13 @@ if [ "$(uname -m)" = x86_64 ]; then
     if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs '7f454c46.*b700' /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
     check why_other_machine "$(why zzarm)" "$want"
 fi
+# PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
+check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
+check path_unset "$(env -u PATH XDG_CACHE_HOME="$tmp/cache" "$bin" sh | tail -1 | cut -f2)" cmd
+app latin1 "Zz Latin" $'zzp\nComment[fr]=caf\xe9'
+check desktop_file_not_utf8 "$(row "Zz Latin")" "app	/a/zzp	desktop id latin1.desktop"
+check error_escaped "$("$bin" $'--\e[31m' 2>&1 | head -c 40)" 'lsinstalled: unknown option --\x1b[31m ('
+(cd "$tmp/b" && env -u XDG_CACHE_HOME HOME= "$bin" sh > /dev/null); check empty_home_writes_nothing "$(ls -A "$tmp/b/.cache" 2> /dev/null)" ""
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
     json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }

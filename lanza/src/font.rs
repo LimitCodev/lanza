@@ -77,11 +77,12 @@ pub struct Fonts {
 impl Fonts {
     pub fn load(file: &Path) -> io::Result<Self> {
         let path = file.display();
+        // Before reading it: a font replaced meanwhile must not lend its stamp to the old one's glyphs.
+        let key = format!("{path} {}", lsinstalled::cache::stamp(file));
         let data = map(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
         let face = FontRef::try_from_slice(data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
         let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
-        let key = format!("{} {}", file.display(), lsinstalled::cache::stamp(file));
         Ok(Fonts { face, em_to_scale, cache: HashMap::new(), key, loaded: 0 })
     }
 

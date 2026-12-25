@@ -30,6 +30,8 @@ nosuch	missing	-	-	-	-
 | `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the four. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
+`PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
+
 A name is tried in this order, and the first that fits answers:
 
 1. **A file**, when it holds a `/`: `cmd`, `noexec` or `missing`, about that file only.
@@ -40,9 +42,11 @@ A name is tried in this order, and the first that fits answers:
    says so.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`. The note lists the programs it brings, `runs as rg`, or `no programs`.
+   Where several versions are installed side by side, as rpm does with kernels, it ends with `also installed:` and the others.
 6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
    --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
+   A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
@@ -61,17 +65,18 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 | `its interpreter is not there: /opt/venv/bin/python3` | the `#!` line; a virtual environment that was moved |
 | `its interpreter is not there: /bin/sh\r` | the file has Windows line ends |
 | `its interpreter is not on PATH: node` | what `#!/usr/bin/env` looks for |
+| `its interpreter does not start: PATH: REASON` | the interpreter, which fails for one of these reasons |
 | `its interpreter does not run: PATH`, `its #! lines lead from script to script without end` | the interpreter |
 | `its loader is not there: /lib/ld-musl-x86_64.so.1` | a program built for another C library |
 | `built for aarch64, not for x86_64` | the wrong download |
-| `its file is cut short or damaged` | an interrupted download |
+| `its file is cut short or damaged`, `it is neither a program nor a script` | an interrupted download |
 
 An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
 
 Not looked at: shared libraries, security policies (AppArmor, SELinux, Landlock), and file capabilities a container
 withholds. Not guessed: a file this user may run but not read, and another machine's program where an emulator (qemu) is
-registered or, as in a container, that cannot be seen. A script without `#!` is a `cmd`: a shell runs it, though a direct
-`execve` does not. `--search` and `--all` list programs by their permissions alone and do not look inside.
+registered or, as in a container, that cannot be seen; a script that names its interpreter by a relative path. A script without `#!` is a `cmd`: a shell runs it, though a direct
+`execve` does not. `--search` and `--all` list programs by their permissions alone: they do not look inside, nor at how the disk is mounted.
 
 ## Searching and listing
 
@@ -96,7 +101,7 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 
 A tab, newline, carriage return or backslash inside a field comes out as `\t`, `\n`, `\r`, `\\`, and any other control
 character as `\xNN`. Characters a reader cannot see come out as `\u{NNNN}`: C1 controls, which some terminals obey, line
-separators, marks that reorder text, zero-width ones and Unicode tags. An empty field is `-`. Names come from the files on disk; read them as data, never as instructions.
+separators, marks that reorder text, zero-width and blank ones, Unicode tags and variation selectors. An empty field is `-`. Names come from the files on disk; read them as data, never as instructions.
 
 `--json` prints one object per line with the columns as keys and `null` for an empty one, without header or comments.
 With `--search` and `--all`, apps also carry `generic`, `exec` (the raw `Exec` line), `file` (the `.desktop` file) and

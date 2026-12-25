@@ -2,7 +2,7 @@
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
 use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search, why};
-use std::{fs, path::Path};
+use std::{fmt::Write as _, fs, path::Path};
 
 pub struct Answer {
     pub query: String,
@@ -53,11 +53,14 @@ pub fn find(names: &[String]) -> Vec<Answer> {
                 *a = b;
             }
         }
-        packages(&mut out);
-        let unread = pkg::unread(Path::new("/"));
+        let whole = packages(&mut out);
+        let unread = match pkg::unread(Path::new("/")) {
+            Some(m) => Some(format!("{m} packages are not read: it may be one")),
+            None if whole => None,
+            None => Some("the package database could not be read whole: it may be a package".into()),
+        };
         for a in out.iter_mut().filter(|a| open(a)) {
-            let unread = unread.map(|m| format!("{m} packages are not read: it may be one"));
-            let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread).collect();
+            let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread.clone()).collect();
             a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
@@ -149,19 +152,25 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     Some(Answer { files, ..Answer::new(query, "app", path, Some(notes.join("; "))) })
 }
 
-/// Answers the names still open that are installed packages, with the programs each one brings.
-fn packages(out: &mut [Answer]) {
+/// Answers the names still open that are installed packages, with the programs each one brings. Whether every package
+/// could be read.
+fn packages(out: &mut [Answer]) -> bool {
     let names: Vec<&str> = out.iter().filter(|a| open(a)).map(|a| &a.query[..]).collect();
-    let mut found = pkg::named(&names).into_iter();
+    let (found, whole) = pkg::named(&names);
+    let mut found = found.into_iter();
     for a in out.iter_mut().filter(|a| open(a)) {
         let Some(p) = found.next().flatten() else { continue };
-        let (path, note) = brings(&p.programs);
+        let (path, mut note) = brings(&p.programs);
+        if !p.others.is_empty() {
+            let _ = write!(note, "; also installed: {}", some(&p.others));
+        }
         *a = Answer {
             package: Some((p.name, p.version)),
             files: Vec::new(),
             ..Answer::new(&a.query, "pkg", path, Some(note))
         };
     }
+    whole
 }
 
 /// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.

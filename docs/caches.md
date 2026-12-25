@@ -9,14 +9,16 @@ the old file or the new one, never half of one. Each ends with a marker line, so
 
 A stamp is `inode.ctime_seconds.ctime_nanoseconds.size` of a file or directory, or `-` when it does not exist. ctime, not
 mtime: it moves with every change mtime sees and with `chmod`, and no program can set it back, while `tar`, `rsync -t`
-and `cp -p` put mtime back. Four rules keep a stamp from vouching for something it did not see:
+and `cp -p` put mtime back. Five rules keep a stamp from vouching for something it did not see:
 
 1. It is taken **before** reading what it stands for, so a change during the read moves it.
 2. When the change it saw is less than 20 ms old (2 s on a file system that keeps whole seconds), another change could
    leave the same stamp: the answer is given and nothing is saved.
 3. When a directory or a database is there and cannot be read (a sandbox, mode 0711), or a package manager is at work,
    what was read is an answer and not a cache.
-4. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.
+4. The package databases are stamped again **after** reading: one that changed meanwhile is read again, twice at most, and a name
+   not found in one that never stood still says that it may be installed.
+5. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.
 
 Not covered: two disk images built whole, with every ctime set to the same second, that share one cache directory.
 
@@ -74,8 +76,9 @@ and makes the cache; the others wait and use it. The kernel frees the lock when 
 than 1 s: who has waited that long, or cannot write there, answers on its own.
 
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
-listed rebuilds the cache with that directory added to the ones already there, so the list only grows, to the few
-directories apps keep their binaries in and those of files asked for by path: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
+listed rebuilds the cache with that directory added to the ones already there: the few
+directories apps keep their binaries in and those of files asked for by path. At 64 it starts over with those asked for, since every file of
+every package is compared with the list, and a call that asks for more than 64 is answered and not kept: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
 
 Only directories a package can fill are added (`/usr`, `/opt`, `/etc`, not `/usr/local`, a home or `/tmp`): agents bring
 a new `PATH` directory per session, and each would rebuild the cache. One that no longer exists is dropped.
@@ -86,7 +89,7 @@ removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list
 rpm's `rpmdb.sqlite` with its log.
 Nothing is written on a machine without any of them, while pacman's `db.lck` exists, while dpkg's journal holds a file, while
 rpm's log holds changes,
-or when a file list cannot be read or, with pacman, is missing. A lock or a journal left by a killed package manager means
+or when a database cannot be read to its end or, with pacman, a file list is missing. In that last case a name not found says so in its note. A lock or a journal left by a killed package manager means
 a scan on every call until it is repaired; the answers stay right.
 
 ## `glyphs`: rasterized glyphs
@@ -103,6 +106,7 @@ A cache is believed when its stamps match, and anyone can read a stamp. So it ma
 - It is created readable by this user alone (0600, in a 0700 directory): it tells what is installed.
 - The temporary file must not exist before, so a link planted under its name is not followed. In a directory of another
   user nothing is written: root running with a user's `HOME` scans on every call instead.
+- A temporary file whose writer was killed goes when the same cache is next written, once it is a minute old.
 - Only regular files are read, up to 64 MB, and `.desktop` files up to 1 MB: a FIFO would never answer, `/dev/zero` never
   end.
 

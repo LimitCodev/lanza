@@ -247,9 +247,9 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
         }
         let file = p.to_string_lossy().into_owned();
         s.stamps.push((file.clone(), crate::cache::stamp(&p)));
-        if let Some(app) = crate::cache::text(&p, 1 << 20).and_then(|t| parse(&t, locs, desk)) {
-            s.entries.push(Entry { id, file, app });
-        }
+        let text = crate::cache::bytes(&p, 1 << 20).unwrap_or_default();
+        let app = parse(&String::from_utf8_lossy(&text), locs, desk);
+        s.entries.extend(app.map(|app| Entry { id, file, app }));
     }
 }
 

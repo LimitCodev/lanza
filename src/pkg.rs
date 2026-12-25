@@ -18,6 +18,9 @@ use std::{
 };
 
 const MAGIC: &str = "lsinstalled-pkgs 5";
+/// The most directories indexed besides `bin` and `sbin`: each file asked about by path may bring one, and every entry
+/// of every package is compared with them.
+const DIRS: usize = 64;
 /// In place of a program's path, for a package without programs.
 const BARE: &str = "P";
 const SEP: char = '\x1f';
@@ -28,6 +31,9 @@ pub type Owner = Option<(String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Owner> {
+    if paths.iter().all(|p| p.is_empty()) {
+        return vec![None; paths.len()];
+    }
     cached(|text| owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), text))
 }
 
@@ -105,22 +111,26 @@ fn owners_at(root: &Path, paths: &[&str], path: &[String], text: &str) -> (Vec<O
 pub struct Package {
     pub name: String,
     pub version: String,
+    /// Its other installed versions, in no order: rpm keeps a few kernels side by side.
+    pub others: Vec<String>,
     /// Its programs, as indexed (directories resolved), sorted; empty for a library, a font or a metapackage.
     pub programs: Vec<String>,
 }
 
 /// The installed package of each name, case aside, in order: how `ripgrep` finds `rg`, and how `zlib`, which has no
-/// program, is known to be there.
-pub fn named(names: &[&str]) -> Vec<Option<Package>> {
+/// program, is known to be there. And whether the databases were read whole: if not, one not found may be installed.
+pub fn named(names: &[&str]) -> (Vec<Option<Package>>, bool) {
     if names.is_empty() {
-        return Vec::new();
+        return (Vec::new(), true);
     }
     cached(|text| named_at(Path::new("/"), names, &crate::cmds::path_dirs(), text))
 }
 
-fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Option<Package>>, Option<String>) {
+type Named = (Vec<Option<Package>>, bool);
+
+fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Named, Option<String>) {
     let (began, st) = (crate::cache::now(), stamps(root));
-    let (mut new, mut keep) = (String::new(), false);
+    let (mut new, mut keep, mut all_read) = (String::new(), false, true);
     let (cached, extra) = (cached_dirs(text), others(path.iter().cloned()));
     let covered = extra.iter().all(|e| cached.contains(&e.as_str()));
     let whole = covered && text.lines().take(2).eq([MAGIC, st.as_str()]) && text.ends_with("\nE\n");
@@ -134,7 +144,9 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Op
     let text = if whole {
         text
     } else {
-        (_, new, keep) = rebuild(root, extra, &cached, &st, began);
+        let db;
+        (db, new, keep) = rebuild(root, extra, &cached, &st, began);
+        all_read = db.whole;
         &new
     };
     let mut found: Vec<Option<Package>> = vec![None; names.len()];
@@ -142,15 +154,18 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Vec<Op
         let mut f = l.split(SEP);
         let (Some(p), Some(n), Some(v)) = (f.next(), f.next(), f.next()) else { continue };
         for i in (0..names.len()).filter(|&i| names[i].eq_ignore_ascii_case(n)) {
-            let new = || Package { name: n.into(), version: v.into(), programs: Vec::new() };
+            let new = || Package { name: n.into(), version: v.into(), others: Vec::new(), programs: Vec::new() };
             let e = found[i].get_or_insert_with(new);
+            if v != e.version && !e.others.iter().any(|o| o == v) {
+                e.others.push(v.into());
+            }
             if p != BARE && program(p) {
                 e.programs.push(p.into());
             }
         }
     }
     found.iter_mut().flatten().for_each(|p| p.programs.sort());
-    (found, keep.then_some(new))
+    ((found, all_read), keep.then_some(new))
 }
 
 /// Whether a package can put a file at `p`. The rest (a home, `/tmp`, `/usr/local`, a project's `node_modules/.bin`) is
@@ -164,6 +179,8 @@ fn packaged(p: &str) -> bool {
 /// a file. Indexing any other would rebuild the cache for each new one, and an agent may bring one per session.
 fn others(dirs: impl Iterator<Item = String>) -> Vec<String> {
     let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
+    // `/usr/bin/` is `/usr/bin`.
+    let dirs = dirs.map(|d| d.trim_end_matches('/').to_owned());
     dirs.filter(|d| !named(d) && packaged(d) && !d.contains([':', '\n', '\r'])).collect()
 }
 
@@ -175,18 +192,40 @@ fn cached_dirs(text: &str) -> Vec<&str> {
 }
 
 /// Scans for `extra` and the `cached` directories, and renders the new cache; the last value says whether to keep it.
-/// The cached directories stay while they exist: asking for one app's directory never drops another's, so the list only
-/// grows, to the few directories apps keep their binaries in.
+/// The cached directories stay while they exist: asking for one app's directory does not drop another's, until there are
+/// `DIRS`; then it starts over with those asked for. A call that asks for more than that is answered and not kept.
 fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[&str], st: &str, began: Duration) -> (Db, String, bool) {
-    extra.extend(cached.iter().filter(|d| root.join(d.trim_start_matches('/')).is_dir()).map(|d| (*d).to_owned()));
-    extra.sort();
-    extra.dedup();
-    let db = db::scan(root, &extra);
-    let text = render(st, &extra, &db);
-    let keep = db.settled
-        && !(db.owners.is_empty() && db.bare.is_empty())
-        && !st.split(SEP).any(|s| crate::cache::fresh(s, began));
+    let there = |d: &&&str| root.join(d.trim_start_matches('/')).is_dir();
+    let mut all: Vec<String> = cached.iter().filter(there).map(|d| (*d).to_owned()).chain(extra.clone()).collect();
+    for v in [&mut extra, &mut all] {
+        v.sort();
+        v.dedup();
+    }
+    let extra = if all.len() > DIRS { extra } else { all };
+    let (mut db, st, steady) = steady(st, || stamps(root), || db::scan(root, &extra));
+    db.whole &= steady;
+    let text = render(&st, &extra, &db);
+    let empty = db.owners.is_empty() && db.bare.is_empty();
+    let recent = st.split(SEP).any(|s| crate::cache::fresh(s, began));
+    let keep = db.whole && !(db.busy || empty || recent || extra.len() > DIRS);
     (db, text, keep)
+}
+
+/// What `scan` says and the stamps it holds for, `st` being those from before it; and whether nothing changed meanwhile.
+/// Else it is read again, twice at most: a database read while it is written mixes two states of it, and a package in
+/// both can be missing from the mix.
+fn steady<T>(st: &str, stamps: impl Fn() -> String, scan: impl Fn() -> T) -> (T, String, bool) {
+    let mut st = st.to_owned();
+    for _ in 0..2 {
+        let (found, now) = (scan(), stamps());
+        if now == st {
+            return (found, st, true);
+        }
+        st = now;
+    }
+    let found = scan();
+    let same = stamps() == st;
+    (found, st, same)
 }
 
 fn stamps(root: &Path) -> String {

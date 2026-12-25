@@ -13,7 +13,8 @@ pub fn start(name: &str, f: fn() -> Result<i32, Box<dyn Error>>) -> ! {
         // A parent that ignores SIGPIPE (GitHub's runner does) passes that on: end as the signal would have.
         Err(e) if e.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe) => exit(141),
         Err(e) => {
-            eprintln!("{name}: {e}");
+            // It may quote an argument or a file on disk: no escape sequence in it reaches the terminal.
+            eprintln!("{name}: {}", crate::out::tsv(&[("", Some(&e.to_string()))]));
             exit(2)
         }
     }

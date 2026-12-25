@@ -30,6 +30,17 @@ fn reads_rpm_with_and_without_changes_in_the_log() {
 }
 
 #[test]
+fn a_change_written_in_part_to_the_log_is_not_read() {
+    let d = Root::new("rpm-torn");
+    d.write(PLACE, DB);
+    // The last byte of the first page of vim's update: only the checksum tells.
+    let mut log = LOG.to_vec();
+    log[32 + 24 + 511] ^= 1;
+    d.write(&format!("{PLACE}-wal"), log);
+    assert_eq!(d.named(&["vim"], "").0, ["vim 2:9.2-1.fc45 /usr/bin/vim"]);
+}
+
+#[test]
 fn a_damaged_rpm_database_never_panics_or_hangs_and_is_not_kept() {
     let d = Root::new("rpm-bad");
     let mut b = DB.to_vec();
@@ -48,8 +59,10 @@ fn a_damaged_rpm_database_never_panics_or_hangs_and_is_not_kept() {
         d.write(PLACE, &b);
         settle();
         let (found, cache) = d.named(&names, "");
+        let whole = named_at(&d.0, &names, &[], "").0.1;
         let missing = found.iter().filter(|f| f.is_empty()).count();
         assert!(missing == 0 || cache.is_none(), "{missing} missing and kept");
+        assert!(missing == 0 || !whole, "{missing} missing without a word");
         partial += usize::from(0 < missing && missing < names.len());
         b[at] = 13;
     }
@@ -79,4 +92,22 @@ fn a_tree_that_leads_back_to_itself_ends() {
     let t = std::time::Instant::now();
     assert_eq!(d.named(&["bash"], ""), (vec![String::new()], None));
     assert!(t.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn one_record_told_many_times_is_not_read_many_times() {
+    let d = Root::new("rpm-again");
+    let mut b = DB.to_vec();
+    // The cell of `big`, which goes on in other pages: its length, over 2048, takes two bytes, 16 or more in the first.
+    let cell = |p: &[u8], i: usize| usize::from(u16::from_be_bytes([p[8 + 2 * i], p[9 + 2 * i]]));
+    let leaves = (1..b.len() / 512).map(|n| n * 512).filter(|&at| DB[at] == 13);
+    let find = |at: usize| (0..usize::from(DB[at + 4])).map(|i| cell(&DB[at..], i)).find(|&c| DB[at + c] > 0x90);
+    let (at, c) = leaves.clone().find_map(|at| Some((at, find(at)?))).unwrap();
+    b[at + 4] = 60;
+    for i in 0..60 {
+        b[at + 8 + 2 * i..][..2].copy_from_slice(&(c as u16).to_be_bytes());
+    }
+    d.write(PLACE, &b);
+    let ((found, whole), _) = named_at(&d.0, &["big", "nope"], &[], "");
+    assert!(found[0].is_some() && !whole, "read, and then refused");
 }

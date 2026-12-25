@@ -4,12 +4,18 @@
 
 use std::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Path};
 
+/// The largest record read; rpm refuses a header above it too.
+const MAX: usize = 256 << 20;
+
 pub struct Sqlite {
     file: fs::File,
     page: usize,
     /// Bytes of a page in use: some files keep a few at its end for extensions.
     used: usize,
     pages: u32,
+    /// The most bytes one table can take to read: each page once, and each record once. Hostile files have many ways to
+    /// lead to the same bytes again.
+    budget: usize,
     /// Pages written since the last checkpoint, by number: where each is in the write-ahead log.
     newer: HashMap<u32, u64>,
     wal: Option<fs::File>,
@@ -35,6 +41,16 @@ fn varint(b: &[u8], at: usize) -> Option<(usize, usize)> {
     None
 }
 
+/// The log's checksum of `b`, going on from `s`; its header says which way round it read the words.
+fn checksum(mut s: [u32; 2], b: &[u8], little: bool) -> [u32; 2] {
+    let word = |w: &[u8; 4]| if little { u32::from_le_bytes(*w) } else { u32::from_be_bytes(*w) };
+    for [x, y] in b.as_chunks::<4>().0.as_chunks().0 {
+        s[0] = s[0].wrapping_add(word(x)).wrapping_add(s[1]);
+        s[1] = s[1].wrapping_add(word(y)).wrapping_add(s[0]);
+    }
+    s
+}
+
 impl Sqlite {
     pub fn open(p: &Path) -> Option<Self> {
         let file = fs::File::open(p).ok()?;
@@ -51,9 +67,11 @@ impl Sqlite {
         let mut wal_path = p.as_os_str().to_owned();
         wal_path.push("-wal");
         let wal = fs::File::open(wal_path).ok();
-        let mut s = Sqlite { file, page, used, pages: 0, newer: HashMap::new(), wal };
+        let mut s = Sqlite { file, page, used, pages: 0, budget: 0, newer: HashMap::new(), wal };
         s.log();
-        let pages = s.file.metadata().ok()?.len() / page as u64;
+        let size = |f: &fs::File| f.metadata().map_or(0, |m| m.len());
+        s.budget = usize::try_from(2 * (size(&s.file) + s.wal.as_ref().map_or(0, size))).ok()?;
+        let pages = size(&s.file) / page as u64;
         s.pages = u32::try_from(pages).ok()?.max(s.newer.keys().copied().max().unwrap_or(0));
         Some(s)
     }
@@ -63,8 +81,9 @@ impl Sqlite {
         !self.newer.is_empty()
     }
 
-    /// Finds the pages in the write-ahead log, up to its last whole transaction: frames with the header's salt, the last
-    /// of each transaction marked with the size of the file.
+    /// Finds the pages in the write-ahead log, up to its last whole transaction: frames with the header's salt and the
+    /// right running checksum (a crash can leave a frame written in part), the last of each transaction marked with the
+    /// size of the file.
     fn log(&mut self) -> Option<()> {
         let wal = self.wal.as_ref()?;
         let mut h = [0; 32];
@@ -72,8 +91,14 @@ impl Sqlite {
         if be(&h, 8, 4)? != self.page {
             return None;
         }
-        let (mut at, mut open, mut f) = (32, Vec::new(), [0; 24]);
+        let little = be(&h, 0, 4)? == 0x377f_0682;
+        let mut sum = checksum([0; 2], &h[..24], little);
+        let (mut at, mut open, mut f) = (32, Vec::new(), vec![0; 24 + self.page]);
         while wal.read_exact_at(&mut f, at).is_ok() && f[8..16] == h[16..24] {
+            sum = checksum(checksum(sum, &f[..8], little), &f[24..], little);
+            if f[16..24] != sum.map(u32::to_be_bytes).concat() {
+                break;
+            }
             open.push((u32::try_from(be(&f, 0, 4)?).ok()?, at + 24));
             if be(&f, 4, 4)? != 0 {
                 self.newer.extend(open.drain(..));
@@ -110,10 +135,10 @@ impl Sqlite {
     /// Calls `row` with each record of the tree at page `root`.
     fn walk(&self, root: usize, row: &mut impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
         let mut todo = vec![root];
-        // No tree has more pages than the file: a damaged one that leads back to itself ends here.
-        let mut left = self.pages;
+        // A damaged tree that leads back to itself ends here.
+        let mut left = self.budget;
         while let Some(n) = todo.pop() {
-            left = left.checked_sub(1)?;
+            left = left.checked_sub(self.page)?;
             let b = self.page(n)?;
             let at = if n == 1 { 100 } else { 0 };
             // Inner pages lead to others, leaves hold the records.
@@ -130,7 +155,8 @@ impl Sqlite {
                 if b[at] == 5 {
                     todo.push(be(&b, c, 4)?);
                 } else {
-                    row(&self.record(&b, c)?)?;
+                    let r = self.record(&b, c, &mut left)?;
+                    row(&r)?;
                 }
             }
         }
@@ -138,12 +164,13 @@ impl Sqlite {
     }
 
     /// The record of the cell at `at` in page `b`, gathered from the pages it continues in.
-    fn record(&self, b: &[u8], at: usize) -> Option<Vec<u8>> {
+    fn record(&self, b: &[u8], at: usize, left: &mut usize) -> Option<Vec<u8>> {
         let (len, n) = varint(b, at)?;
         let (_, m) = varint(b, at + n)?;
-        if len > self.pages as usize * self.page {
+        if len > MAX {
             return None;
         }
+        *left = left.checked_sub(len)?;
         // What stays in the first page, by the format's own rule.
         let (most, least) = (self.used - 35, (self.used - 12) * 32 / 255 - 23);
         let here = if len <= most {

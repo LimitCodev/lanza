@@ -27,10 +27,13 @@ pub type Owners = HashMap<String, (String, String)>;
 /// What the databases say.
 pub struct Db {
     pub owners: Owners,
-    /// (package, version) of the installed packages that own no program.
+    /// (package, version) of the installed packages that own no program: a version all of
+    /// whose programs belong to another one of the package too.
     pub bare: Vec<(String, String)>,
-    /// Whether everything was read and no package manager was at work: else good for one answer, not for a cache.
-    pub settled: bool,
+    /// Whether every database there could be read to its end: else a package missing here may be installed.
+    pub whole: bool,
+    /// Whether a package manager was at work: this is good for one answer, not for a cache.
+    pub busy: bool,
 }
 
 /// The state of every file and directory `scan` depends on.
@@ -49,7 +52,10 @@ pub fn stamps(root: &Path) -> Vec<String> {
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
 pub fn unread(root: &Path) -> Option<&'static str> {
     let read = |m: &str| m == "rpm" && rpm::open(root).is_some();
-    let there = |p: &str| fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some());
+    let there = |p: &str| match fs::read_dir(root.join(p)) {
+        Ok(mut d) => d.next().is_some(),
+        Err(e) => e.kind() == io::ErrorKind::PermissionDenied,
+    };
     UNREAD.iter().find(|(p, m)| there(p) && !read(m)).map(|u| u.1)
 }
 
@@ -77,7 +83,8 @@ struct Scan<'a> {
     dirs: HashMap<String, Option<String>>,
     owners: Owners,
     all: Vec<(String, String)>,
-    settled: bool,
+    whole: bool,
+    busy: bool,
 }
 
 impl Scan<'_> {
@@ -92,7 +99,7 @@ impl Scan<'_> {
     /// The text of `p`, empty when it does not exist. There and not readable (a sandbox) is not the same as empty.
     fn text(&mut self, p: &str) -> String {
         read(&self.root.join(p)).unwrap_or_else(|e| {
-            self.settled &= e.kind() == io::ErrorKind::NotFound;
+            self.whole &= e.kind() == io::ErrorKind::NotFound;
             String::new()
         })
     }
@@ -102,7 +109,7 @@ impl Scan<'_> {
         match fs::read_dir(self.root.join(p)) {
             Ok(d) => d.flatten().map(|e| e.path()).collect(),
             Err(e) => {
-                self.settled &= e.kind() == io::ErrorKind::NotFound;
+                self.whole &= e.kind() == io::ErrorKind::NotFound;
                 Vec::new()
             }
         }
@@ -132,13 +139,13 @@ impl Scan<'_> {
     /// One directory per package, named `name-version-release`, with a `files` list after `%FILES%`.
     fn pacman(&mut self) {
         // Held while packages are added or removed: their directories come before their files.
-        self.settled &= !self.root.join("var/lib/pacman/db.lck").exists();
+        self.busy |= self.root.join("var/lib/pacman/db.lck").exists();
         for e in self.list(PACMAN) {
             let d = file_name(&e);
             let mut p = d.rsplitn(3, '-');
             let (Some(rel), Some(ver), Some(name)) = (p.next(), p.next(), p.next()) else { continue };
             let Ok(t) = read(&e.join("files")) else {
-                self.settled = false;
+                self.whole = false;
                 continue;
             };
             let files = t.lines().skip_while(|l| *l != "%FILES%").skip(1).take_while(|l| !l.is_empty());
@@ -152,10 +159,15 @@ impl Scan<'_> {
         stanzas(&self.text(DPKG_STATUS), &mut vers);
         // The journal of a dpkg at work, or killed: whole stanzas newer than `status`, in files named by number.
         let mut journal = self.list(DPKG_UPDATES);
-        self.settled &= journal.is_empty();
+        self.busy |= !journal.is_empty();
         journal.retain(|p| file_name(p).bytes().all(|b| b.is_ascii_digit()));
         journal.sort();
-        journal.iter().filter_map(|p| read(p).ok()).for_each(|t| stanzas(&t, &mut vers));
+        for p in journal {
+            match read(&p) {
+                Ok(t) => stanzas(&t, &mut vers),
+                Err(_) => self.whole = false,
+            }
+        }
         // Files moved aside, three lines each: from, to, and the package whose own file stays at `from`.
         let moved = self.text(DPKG_DIVERSIONS);
         let moved: Vec<&str> = moved.lines().collect();
@@ -168,7 +180,7 @@ impl Scan<'_> {
             let name = stem.split(':').next().unwrap_or(stem);
             let Some((key, ver)) = vers.get_key_value(stem).or_else(|| vers.get_key_value(name)) else { continue };
             let Ok(t) = read(&e) else {
-                self.settled = false;
+                self.whole = false;
                 continue;
             };
             let files = t.lines().map(|f| match moved.get(f) {
@@ -204,14 +216,14 @@ impl Scan<'_> {
 
     fn rpm(&mut self) {
         let Some(db) = rpm::open(self.root) else { return };
-        self.settled &= !db.at_work();
+        self.busy |= db.at_work();
         let whole = rpm::packages(&db, |name, ver, files| {
             for (dir, file) in files {
                 self.own(dir.trim_matches('/'), file, name, ver);
             }
             self.all.push((name.into(), ver.into()));
         });
-        self.settled &= whole.is_some();
+        self.whole &= whole.is_some();
     }
 }
 
@@ -248,12 +260,13 @@ fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
 /// `bin` or `sbin` directory, or in one of `extra` (directories named otherwise, such as `/usr/bin/core_perl`).
 pub fn scan(root: &Path, extra: &[String]) -> Db {
     let extra = extra.iter().map(|e| e.trim_start_matches('/')).collect();
-    let mut s = Scan { root, extra, dirs: HashMap::new(), owners: Owners::new(), all: Vec::new(), settled: true };
+    let mut s =
+        Scan { root, extra, dirs: HashMap::new(), owners: Owners::new(), all: Vec::new(), whole: true, busy: false };
     s.pacman();
     s.dpkg();
     s.apk();
     s.rpm();
-    let with: HashSet<&str> = s.owners.values().map(|(n, _)| &n[..]).collect();
-    s.all.retain(|(n, _)| !with.contains(&n[..]));
-    Db { owners: s.owners, bare: s.all, settled: s.settled }
+    let with: HashSet<&(String, String)> = s.owners.values().collect();
+    s.all.retain(|p| !with.contains(p));
+    Db { owners: s.owners, bare: s.all, whole: s.whole, busy: s.busy }
 }
