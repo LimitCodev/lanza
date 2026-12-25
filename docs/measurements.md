@@ -491,6 +491,8 @@ tables (no difference).
 | `pacman -Qkk` | 73 s | |
 | `lsinstalled --audit` in a Fedora image, every file read | 0.17 s | |
 | in an Alpine image, the same | 0.08 s | |
+| on GitHub's Ubuntu runner, 85 826 of 193 285 files read, none of them in memory | 207 s | |
+| the same again, with the files in memory | 9 s | |
 
 `--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
 `src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.

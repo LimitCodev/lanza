@@ -23,13 +23,15 @@ commands they still ran.
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
 8. **`--root DIR`**: what an image or a mounted disk holds, without starting it. With `--audit --deep`, the only audit that does not
    trust the kernel it runs on.
+9. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
+   memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
 ## Launcher
 
-9. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+10. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+11. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-11. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+12. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).

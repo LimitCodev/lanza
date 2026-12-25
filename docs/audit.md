@@ -47,6 +47,8 @@ name, and no call sets it back: `touch -d` and `cp -p` forge the mtime alone. So
 Everything else is read and compared. That is every file when the times prove nothing:
 
 - **An image or a restored copy.** Its times are of the copying. The record gives itself away, as its mtime is older than its ctime.
+  A cloud machine is often half of each: GitHub's Ubuntu runner has 193 285 files of packages, and 85 826 of them came with its base
+  image. Its first audit takes 3 min 27 s, which is its disk, and the next one 9 s.
 - **A record touched later.** The installation would have lasted more than ten minutes, or the package's other files are older
   than it.
 - **A package that took longer** to install than dpkg's three seconds or rpm's ten: right, only slower.
@@ -65,8 +67,7 @@ Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the
 - **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities (`getcap -r /usr`),
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
-  directory. One replaced by a link is what administrators do to move it to another disk: it and its files are looked at where the
-  link leads, and the link itself is not told.
+  directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.
 - **A huge file** put in the place of one that dpkg or apk brought is read to its end, as they record no sizes.
 - In a container that does not know a file's user or group, that one is not compared.
 
