@@ -81,7 +81,7 @@ check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" z
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
 # Files that never end or never answer, and names that hide something.
 mkfifo "$tmp/applications/fifo.desktop" && ln -s /dev/zero "$tmp/applications/zero.desktop"
-app hidden $'Zz \u202eHid\u009bden' zzp
+app hidden $'Zz \xe2\x80\xaeHid\xc2\x9bden' zzp
 check endless_desktop_files "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
 check hidden_characters "$(fake --search hid | grep -c '\\u{202e}Hid\\u{9b}den')" 1
 c=$tmp/cache/lsinstalled; check private_cache "$(stat -c %a "$c" "$c/cmds" | tr '\n' ' ')" "700 600 "
