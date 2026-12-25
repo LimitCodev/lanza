@@ -247,7 +247,7 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
         }
         let file = p.to_string_lossy().into_owned();
         s.stamps.push((file.clone(), crate::cache::stamp(&p)));
-        if let Some(app) = fs::read_to_string(&p).ok().and_then(|t| parse(&t, locs, desk)) {
+        if let Some(app) = crate::cache::text(&p, 1 << 20).and_then(|t| parse(&t, locs, desk)) {
             s.entries.push(Entry { id, file, app });
         }
     }

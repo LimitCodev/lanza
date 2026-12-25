@@ -1,13 +1,17 @@
-//! What the caches under `$XDG_CACHE_HOME` share: where they live, how a file's state is told apart, and an
-//! atomic write. Each cache checks its own stamps on load; any mismatch means scanning again, never stale data.
+//! What the caches under `$XDG_CACHE_HOME` share: where they live, how a file's state is told apart, and reads and writes
+//! that another user's file cannot turn against this one. Each cache checks its own stamps on load; any mismatch means
+//! scanning again, never stale data.
 
 use std::{
     fs,
-    io::Write,
-    os::unix::fs::MetadataExt,
+    io::{self, Read as _, Write as _},
+    os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+/// The most a cache may hold; the largest known, 300 000 programs, takes 6 MB.
+const MAX: u64 = 64 << 20;
 
 /// `$XDG_CACHE_HOME/<name>`, or `~/.cache/<name>`; `name` starts with the program's own directory.
 pub fn path(name: &str) -> Option<PathBuf> {
@@ -42,17 +46,65 @@ pub fn fresh(stamp: &str, began: Duration) -> bool {
     Duration::new(s, ns as u32) + margin > began
 }
 
-/// Writes the cache `name` through a temporary file and a rename, so a reader sees the old file or the new one,
-/// never half of one. A failure only means the next start scans again.
+/// Opens `p` when it is a regular file of at most `max` bytes. Without blocking: opening a FIFO nobody writes to would
+/// wait for ever, and `/dev/zero` never ends.
+fn open(p: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
+    let flags = rustix::fs::OFlags::NONBLOCK.bits() as i32;
+    let f = fs::File::options().read(true).custom_flags(flags).open(p)?;
+    let m = f.metadata()?;
+    if m.is_file() && m.len() <= max { Ok((f, m)) } else { Err(io::ErrorKind::InvalidData.into()) }
+}
+
+fn read(f: fs::File, m: &fs::Metadata, max: u64) -> io::Result<Vec<u8>> {
+    let mut b = Vec::with_capacity(m.len() as usize + 1);
+    f.take(max).read_to_end(&mut b)?;
+    Ok(b)
+}
+
+/// The text of `p`, a file anyone may have written, when it is a regular one of at most `max` bytes.
+pub fn text(p: &Path, max: u64) -> Option<String> {
+    let (f, m) = open(p, max).ok()?;
+    String::from_utf8(read(f, &m, max).ok()?).ok()
+}
+
+/// The bytes of `p`, a file of this program's own: a cache, the launcher's history. Only when this user or root wrote it
+/// and nobody else can: its stamps prove nothing against another user, who can read them too.
+pub fn own(p: &Path) -> Option<Vec<u8>> {
+    let (f, m) = open(p, MAX).ok()?;
+    let trusted = (m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw()) && m.mode() & 0o022 == 0;
+    trusted.then(|| read(f, &m, MAX).ok())?
+}
+
+/// The text of the cache `name`, or nothing.
+pub fn load(name: &str) -> Option<String> {
+    String::from_utf8(own(&path(name)?)?).ok()
+}
+
+/// Writes the cache `name`. A failure only means the next start scans again.
 pub fn save(name: &str, bytes: &[u8]) {
-    let Some(p) = path(name) else { return };
-    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
-    let ok = p.parent().is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && fs::File::create(&tmp).and_then(|mut f| f.write_all(bytes)).is_ok()
-        && fs::rename(&tmp, &p).is_ok();
-    if !ok {
+    if let Some(p) = path(name) {
+        let _ = replace(&p, bytes);
+    }
+}
+
+/// Writes `p` through a temporary file and a rename, so a reader sees the old file or the new one, never half of one.
+/// Readable by this user alone: it tells what is installed and what was launched. The temporary file must not exist, so
+/// a link planted under its name is not followed, and in another user's directory (root with `HOME` kept by sudo)
+/// nothing is written.
+pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = p.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    if fs::metadata(dir)?.uid() != rustix::process::geteuid().as_raw() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    // The time too: containers that share a cache directory have the same process ids.
+    let tmp = p.with_extension(format!("tmp{}.{}", std::process::id(), now().as_nanos()));
+    let mut f = fs::File::options().write(true).create_new(true).mode(0o600).open(&tmp)?;
+    let done = f.write_all(bytes).and_then(|()| fs::rename(&tmp, p));
+    if done.is_err() {
         let _ = fs::remove_file(&tmp);
     }
+    done
 }
 
 #[cfg(test)]
@@ -83,5 +135,32 @@ mod tests {
         fs::remove_file(&p).unwrap();
         assert_eq!(stamp(&p), "-");
         assert!(!fresh("-", now()), "a missing directory can be cached: creating it moves the stamp");
+    }
+
+    #[test]
+    fn reads_only_regular_files_of_a_sane_size_and_trusts_only_its_own() {
+        let d = std::env::temp_dir().join(format!("lsinstalled-own-{}", std::process::id()));
+        let (f, fifo, link) = (d.join("sub/f"), d.join("sub/fifo"), d.join("sub/zero"));
+        replace(&f, b"hello").unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().mode() & 0o777;
+        assert_eq!((mode(&d.join("sub")), mode(&f)), (0o700, 0o600));
+        assert_eq!(own(&f).as_deref(), Some(&b"hello"[..]));
+        assert_eq!((text(&f, 5).as_deref(), text(&f, 4)), (Some("hello"), None), "too long");
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            &fifo,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+            0,
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("/dev/zero", &link).unwrap();
+        assert_eq!((text(&fifo, 9), text(&link, 9), own(&fifo)), (None, None, None), "neither waits nor fills memory");
+        fs::set_permissions(&f, fs::Permissions::from_mode(0o620)).unwrap();
+        assert_eq!(own(&f), None, "others can write it");
+        replace(&f, b"new").unwrap();
+        assert_eq!(own(&f).as_deref(), Some(&b"new"[..]), "replaced, private again");
+        assert_eq!(fs::read_dir(d.join("sub")).unwrap().count(), 3, "no temporary file left");
+        fs::remove_dir_all(&d).unwrap();
     }
 }

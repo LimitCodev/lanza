@@ -1,7 +1,7 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
 use crate::canvas::{Brush, Glyph};
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontRef, OutlinedGlyph, PxScale, ScaleFont, point};
 use std::{
     collections::HashMap,
     io,
@@ -87,7 +87,9 @@ impl Fonts {
 
     /// Fills the glyph cache from the one an earlier run saved for the same font file.
     pub fn load_cache(&mut self) {
-        let Some(b) = lsinstalled::cache::path("lanza/glyphs").and_then(|p| std::fs::read(p).ok()) else { return };
+        let Some(b) = lsinstalled::cache::path("lanza/glyphs").and_then(|p| lsinstalled::cache::own(&p)) else {
+            return;
+        };
         for (c, em, mut g) in crate::glyphcache::decode(&b, &self.key).unwrap_or_default() {
             g.id = self.cache.len() as u32;
             self.cache.entry((c, em)).or_insert(g);
@@ -136,7 +138,11 @@ impl Fonts {
             let s = face.as_scaled(scale);
             let gid = s.glyph_id(c);
             let adv = s.h_advance(gid);
-            let Some(o) = face.outline_glyph(gid.with_scale_and_position(scale, point(0.0, 0.0))) else {
+            // A font file can claim any size; one no screen shows is drawn as nothing instead of filling memory.
+            let sane = |o: &OutlinedGlyph| {
+                o.px_bounds().width().max(o.px_bounds().height()) <= crate::glyphcache::MAX_SIDE as f32
+            };
+            let Some(o) = face.outline_glyph(gid.with_scale_and_position(scale, point(0.0, 0.0))).filter(sane) else {
                 return Glyph { id, left: 0, top: 0, w: 0, adv, cov: Vec::new() };
             };
             let b = o.px_bounds();

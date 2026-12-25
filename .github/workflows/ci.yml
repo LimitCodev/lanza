@@ -10,17 +10,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      # Actions by commit: a tag can be moved to other code, as happened to tj-actions/changed-files in 2025.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: System packages (X for e2e and bench tools, GLib for the app list check)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libx11-dev libxdamage-dev \
-            libxtst-dev shellcheck python3-gi gir1.2-glib-2.0
-      - uses: dtolnay/rust-toolchain@stable
+            libxtst-dev shellcheck strace python3-gi gir1.2-glib-2.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
         with:
           tool: cargo-deny
       - name: scripts/check.sh

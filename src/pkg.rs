@@ -27,7 +27,7 @@ pub type Owner = Option<(String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Owner> {
-    let text = crate::cache::path("lsinstalled/pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = crate::cache::load("lsinstalled/pkgs").unwrap_or_default();
     let (found, new) = owners_or_targets(Path::new("/"), paths, &crate::cmds::path_dirs(), &text);
     if let Some(t) = new {
         crate::cache::save("lsinstalled/pkgs", t.as_bytes());
@@ -101,7 +101,7 @@ pub fn named(names: &[&str]) -> Vec<Option<Package>> {
     if names.is_empty() {
         return Vec::new();
     }
-    let text = crate::cache::path("lsinstalled/pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = crate::cache::load("lsinstalled/pkgs").unwrap_or_default();
     let (found, new) = named_at(Path::new("/"), names, &crate::cmds::path_dirs(), &text);
     if let Some(t) = new {
         crate::cache::save("lsinstalled/pkgs", t.as_bytes());

@@ -46,8 +46,8 @@ printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" | tee "$tmp"/{a/zzp,b/zzp,b/zzdenied
 chmod 755 "$tmp"/{a/zzp,b/zzp,b/zzdeniedx,b/ZZCase} && chmod 600 "$tmp/b/zzdenied"
 app() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$2" "$3" > "$tmp/applications/$1.desktop"; }
 app ok "Zz Café" "zzp %U"; app gone "Zz Gone" zz-gone
-fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$bin" "$@"; }
-fpath=$tmp/a:$tmp/link:$tmp/b
+fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$limit" 10 "$bin" "$@"; }
+limit=$(command -v timeout) fpath=$tmp/a:$tmp/link:$tmp/b
 row() { fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp##g"; }
 check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
 check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but this user cannot run it"
@@ -72,6 +72,16 @@ check mtime_put_back "$(fake --search zznew | tail -1 | cut -f2)" zznew
 chmod 755 "$tmp/c"
 check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" zzhidden
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+# Files that never end or never answer, and names that hide something.
+mkfifo "$tmp/applications/fifo.desktop" && ln -s /dev/zero "$tmp/applications/zero.desktop"
+app hidden $'Zz \u202eHid\u009bden' zzp
+check endless_desktop_files "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
+check hidden_characters "$(fake --search hid | grep -c '\\u{202e}Hid\\u{9b}den')" 1
+c=$tmp/cache/lsinstalled; check private_cache "$(stat -c %a "$c" "$c/cmds" | tr '\n' ' ')" "700 600 "
+# Another user's word is not taken: a list others can write is made again, a FIFO in its place is not waited for.
+sleep 0.05; sed -i 's/zzdeniedx/zzforged/' "$c/cmds"; chmod 622 "$c/cmds"
+check writable_cache "$(fake --search zzforged | tail -1)" "# no match: zzforged"
+rm "$c/cmds" && mkfifo "$c/cmds"; check fifo_cache "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
     json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
