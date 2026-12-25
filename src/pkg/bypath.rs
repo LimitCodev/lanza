@@ -2,7 +2,8 @@
 //! snap and Homebrew. Nothing here needs a list of files, so nothing is cached.
 
 use super::Owner;
-use crate::cache::{base, bytes};
+use crate::cache::{base, try_bytes};
+use crate::cmds::told;
 use crate::sys::prelude::*;
 use crate::sys::{
     fs,
@@ -21,7 +22,7 @@ pub fn owner(p: &str) -> Owner {
     if let Some(o) = snap_owner(p) {
         return Some(o);
     }
-    let real = fs::canonicalize(p).ok()?;
+    let real = told(fs::canonicalize(p))?;
     store(real.to_str()?).or_else(|| flatpak(&real)).or_else(|| keg(&real))
 }
 
@@ -30,7 +31,7 @@ pub fn owner(p: &str) -> Owner {
 fn snap_owner(p: &str) -> Owner {
     let (dir, file) = p.rsplit_once('/')?;
     if let Some(mount) = dir.strip_suffix("/bin").filter(|d| d.ends_with("/snap")) {
-        let to = fs::read_link(p).ok()?;
+        let to = told(fs::read_link(p))?;
         let to = to.to_str()?.rsplit('/').next()?;
         let name = if to == "snap" { file } else { to }.split('.').next()?;
         return Some((name.into(), snap_version(Path::new(mount), name)?));
@@ -40,7 +41,7 @@ fn snap_owner(p: &str) -> Owner {
 }
 
 fn snap_version(mount: &Path, name: &str) -> Option<String> {
-    let t = bytes(&mount.join(name).join("current/meta/snap.yaml"), MAX)?;
+    let t = told(try_bytes(&mount.join(name).join("current/meta/snap.yaml"), MAX))?;
     let t = String::from_utf8_lossy(&t);
     let v = t.lines().find_map(|l| l.strip_prefix("version:")).unwrap_or_default();
     Some(v.trim().trim_matches(['"', '\'']).into())
@@ -59,7 +60,7 @@ fn store(p: &str) -> Owner {
 
 /// `<installation>/app/<id>/<arch>/<branch>/<commit>/export/bin/<id>`: the commit's directory holds a file `deploy`.
 fn flatpak(real: &Path) -> Owner {
-    let d = real.ancestors().find(|d| d.file_name().is_some_and(|n| n.len() == 64) && d.join("deploy").is_file())?;
+    let d = real.ancestors().find(|d| d.file_name().is_some_and(|n| n.len() == 64) && file(&d.join("deploy")))?;
     Some((d.ancestors().nth(3)?.file_name()?.to_str()?.into(), deployed(d)?))
 }
 
@@ -67,7 +68,7 @@ fn flatpak(real: &Path) -> Owner {
 /// a NUL, and this name, 16 bytes long at a multiple of 8, needs no filling before its text.
 fn deployed(d: &Path) -> Option<String> {
     const KEY: &[u8] = b"appdata-version\0";
-    let b = bytes(&d.join("deploy"), MAX)?;
+    let b = told(try_bytes(&d.join("deploy"), MAX))?;
     let at = b.windows(KEY.len()).position(|w| w == KEY).map(|i| i + KEY.len());
     let v = at.and_then(|i| b.get(i..)?.split(|c| *c == 0).next()).unwrap_or_default();
     Some(String::from_utf8_lossy(v).into_owned())
@@ -80,7 +81,7 @@ fn keg(real: &Path) -> Owner {
     let mut f = rest.split('/');
     let (name, ver) = (f.next()?, f.next()?);
     let receipt = format!("{prefix}/Cellar/{name}/{ver}/INSTALL_RECEIPT.json");
-    Path::new(&receipt).is_file().then(|| (name.into(), ver.into()))
+    file(Path::new(&receipt)).then(|| (name.into(), ver.into()))
 }
 
 /// The package called `name`, for those that bring no program or none on `PATH`: what it is, and its versions.
@@ -110,6 +111,10 @@ fn named_in(name: &str, flatpaks: &[PathBuf], snaps: &[PathBuf], cellar: &Path) 
     let used = fs::canonicalize(cellar.with_file_name("opt").join(name)).ok();
     let kegs = first(used.into_iter(), list(&cellar.join(name)).into_iter(), |d| keg(&d.join("x")).map(|k| k.1));
     (!kegs.is_empty()).then(|| ("Homebrew formula".into(), kegs))
+}
+
+fn file(p: &Path) -> bool {
+    told(fs::metadata(p)).is_some_and(|m| m.is_file())
 }
 
 fn list(d: &Path) -> Vec<PathBuf> {

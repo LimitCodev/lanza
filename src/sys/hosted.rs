@@ -22,8 +22,8 @@ pub mod call {
     }
 
     /// Whether this user, by its real id as `access` asks, may run `p`.
-    pub fn may_run(p: &Path) -> bool {
-        access(p, Access::EXEC_OK).is_ok()
+    pub fn may_run(p: &Path) -> io::Result<()> {
+        Ok(access(p, Access::EXEC_OK)?)
     }
 
     /// Whether `p` is on a mount that runs nothing.

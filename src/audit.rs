@@ -3,15 +3,15 @@
 
 mod apk;
 mod check;
-mod digest;
+pub(crate) mod digest;
 mod dirs;
 mod dpkg;
 mod globs;
 mod inflate;
 mod pacman;
-mod programs;
+pub(crate) mod programs;
 mod rpm;
-mod times;
+pub(crate) mod times;
 
 use crate::sys::prelude::*;
 use crate::sys::{
@@ -19,7 +19,10 @@ use crate::sys::{
     io::{self, Write},
     path::Path,
 };
-use crate::{out, pkg};
+use crate::{
+    pkg,
+    report::{self, CAP},
+};
 use check::Audit;
 
 /// What a line can say, the worst first.
@@ -44,15 +47,7 @@ impl Kind {
     ];
 }
 
-pub struct Row {
-    pub kind: Kind,
-    pub path: String,
-    pub package: Option<(String, String)>,
-    pub note: String,
-}
-
-/// Lines of one kind, unless all are asked for: a directory of documents that someone deleted must not hide the rest.
-const CAP: usize = 100;
+type Row = report::Row<Kind>;
 
 /// Prints what is not as installed, and the totals. `deep` reads every file; `all` prints every line. Returns whether
 /// every file is known to be as its package installed it, edited configuration aside.
@@ -67,36 +62,10 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     a.rows.sort_by(|x, y| (x.kind, &x.path).cmp(&(y.kind, &y.path)));
     let clean = sure(&a) && pkg::unread(root).is_none() && a.rows.iter().all(|r| r.kind > Kind::Unread);
 
-    if !json {
-        writeln!(o, "kind\tpath\tpackage\tversion\tnote")?;
-    }
-    let mut line = |kind: &str, r: [&str; 4]| {
-        let keys = ["path", "package", "version", "note"];
-        let mut f = vec![("kind", Some(kind))];
-        f.extend(keys.into_iter().zip(r.map(Some)));
-        writeln!(o, "{}", if json { out::json(&f) } else { out::tsv(&f) })
-    };
-    let mut hidden = String::new();
-    for (k, name) in Kind::ALL {
-        let of = a.rows.iter().filter(|r| r.kind == k);
-        // Edited configuration is what it is for: counted, and told when all is asked for.
-        let cap = if all {
-            usize::MAX
-        } else if k == Kind::Config {
-            0
-        } else {
-            CAP
-        };
-        for r in of.clone().take(cap) {
-            let (p, v) = r.package.as_ref().map_or(("", ""), |p| (&p.0, &p.1));
-            line(name, [&r.path, p, v, &r.note])?;
-        }
-        let more = of.skip(cap).count();
-        if more > 0 {
-            let _ = write!(hidden, "; not shown: {more} {name}, see lsinstalled --audit --all");
-        }
-    }
-    line("total", ["", "", "", &(total(&a, root) + &hidden)])?;
+    // Edited configuration is what it is for: counted, and told when all is asked for.
+    let cap = |k| if all { usize::MAX } else { [CAP, 0][usize::from(k == Kind::Config)] };
+    let hidden = report::rows(o, &a.rows, &Kind::ALL, cap, "lsinstalled --audit --all", json)?;
+    report::last(o, "total", "", &(total(&a, root) + &hidden), json)?;
     Ok(clean)
 }
 

@@ -8,13 +8,15 @@ use crate::sys::{
     ffi::OsString,
     io::{self, BufWriter, Write},
 };
-use crate::{audit, lookup, out, search};
+use crate::{audit, lookup, out, search, state};
 
 const HELP: &str = "\
 usage: lsinstalled NAME...                       is each one installed: path, package, version
        lsinstalled --search [--all] WORDS...     apps and programs matching every word
        lsinstalled --all                         every app and program
        lsinstalled --audit [--all] [--deep]      files that are not as their package installed them
+       lsinstalled --state                       a short id of what is installed now
+       lsinstalled --since ID [--all]            what was installed, upgraded or removed after that id
 Lists what is installed on this machine. Not for a project's dependencies. Reads files only: it never runs the programs
 it describes, and needs no display.
 
@@ -33,7 +35,13 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   dpkg records neither permissions nor owners, rpm only which files are root's: the rest of those is not compared
   Files that the kernel says nobody changed since their installation are not read; --deep reads every one
 
-  --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread
+--state and --since print: kind path package version note    and always end with a line of kind state: its version is the id
+  kind: added | changed (a package's note has the version it was) | removed
+  Of: the packages of pacman, dpkg, apk and rpm, and the programs on PATH that none of them has. Not Flatpak's apps
+  The states are kept in this user's cache, the last 64; files changed inside a package are for --audit
+
+  --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread;
+              with --since, unless nothing changed
   --json      one JSON object per line, null for an empty field
   --          what follows is a name, even if it starts with '-'
 exit: 0 answered, even if something is missing; 1 --need failed or --search found nothing; 2 bad usage";
@@ -41,9 +49,10 @@ exit: 0 answered, even if something is missing; 1 --need failed or --search foun
 /// Runs the command line `args` and returns the exit status.
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> {
     let (mut all, mut json, mut need, mut search, mut flags) = (false, false, false, false, true);
-    let (mut audit, mut deep) = (false, false);
+    let (mut audit, mut deep, mut state, mut since) = (false, false, false, None);
     let mut words = Vec::new();
-    for a in args {
+    let mut args = args;
+    while let Some(a) = args.next() {
         // Said, not converted: a name changed on the way in would be reported as missing.
         let a = a.into_string().map_err(|a| format!("not valid UTF-8: {}", a.display()))?;
         match a.as_str() {
@@ -53,6 +62,12 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
             "--json" if flags => json = true,
             "--need" if flags => need = true,
             "--search" if flags => search = true,
+            "--state" if flags => state = true,
+            "--since" if flags && since.is_some() => return Err("--since takes one id (see --help)".into()),
+            "--since" if flags => {
+                let id = args.next().and_then(|a| a.into_string().ok()).filter(|a| state::is_id(a));
+                since = Some(id.ok_or("--since needs the 16 digits that --state gave (see --help)")?);
+            }
             "--" if flags => flags = false,
             "-h" | "--help" if flags => {
                 writeln!(io::stdout(), "{HELP}")?;
@@ -67,15 +82,18 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
             _ => words.push(a),
         }
     }
-    let wrong = match (audit, search || !words.is_empty()) {
-        (true, true) => Some("--audit is of the whole machine: it takes no names"),
-        (false, _) if deep => Some("--deep goes with --audit only"),
+    let machine = usize::from(audit) + usize::from(state) + usize::from(since.is_some());
+    let wrong = match (machine, search || !words.is_empty()) {
+        (2.., _) => Some("one of --audit, --state and --since"),
+        (1, true) => Some("--audit, --state and --since are of the whole machine: they take no names"),
+        _ if deep && !audit => Some("--deep goes with --audit only"),
         _ => None,
     };
     let wrong = wrong.or(match (search, all, words.is_empty()) {
         (true, _, true) => Some("--search needs words"),
         (false, true, false) => Some("--all takes no names; use --search --all WORDS"),
-        _ if audit => None,
+        _ if state && all => Some("--state prints one line; --all lists everything"),
+        _ if machine > 0 => None,
         _ if need && (search || all) => Some("--need goes with names only"),
         (false, false, true) => Some("no names given"),
         _ => None,
@@ -88,6 +106,12 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         let clean = audit::run(&mut o, all, deep, json)?;
         o.flush()?;
         return Ok(i32::from(need && !clean));
+    }
+    if state || since.is_some() {
+        let same = state::run(&mut o, since.as_deref(), all, json)?;
+        let same = same.ok_or("no such state is kept here: take one with --state")?;
+        o.flush()?;
+        return Ok(i32::from(need && !same));
     }
     if search || all {
         let n = search::run(&mut o, &words.join(" "), all, json)?;

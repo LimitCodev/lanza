@@ -24,6 +24,8 @@ for round in cold cached; do
     check "search_$round" "$(broken "$bin" --search a)"
     check "all_$round" "$(broken "$bin" --all --json)"
     check "audit_$round" "$(broken "$bin" --audit)"
+    check "state_$round" "$(broken "$bin" --state)"
+    check "since_$round" "$(broken "$bin" --since "$("$bin" --state | tail -1 | cut -f4)")"
 done
 [ -s "$tmp/cache/lsinstalled/cmds" ] || check caches_were_written "no cache: the cold round tested less than it says"
 
@@ -56,6 +58,35 @@ for call in getdents64 read; do
     if [ "$said" = "1 total could not be read whole" ]; then said=; fi
     check "audit_$call" "$said"
 done
+
+# A program written to twice within a tick of the kernel's clock can keep its stamp: a state waits for the tick to end.
+mkdir "$tmp/fresh"; printf '#!/bin/sh\n' > "$tmp/fresh/zz"; chmod +x "$tmp/fresh/zz"
+# On a slow machine the tick may be over before it looks: any of ten.
+for _ in $(seq 10); do
+    touch "$tmp/fresh/zz"
+    PATH=$tmp/fresh:$PATH strace -qq -e trace=nanosleep,clock_nanosleep -o "$tmp/waits" "$bin" --state > /dev/null 2>&1
+    [ ! -s "$tmp/waits" ] || break
+done
+check state_waits "$([ -s "$tmp/waits" ] || echo "it did not wait")"
+
+# Nor may a state be named after a part of what is installed.
+# Without a cache to write, all is read each time. Every call that asks for few is failed once; of the thousands of the
+# others some, evenly spread from another start each time.
+id=$("$bin" --state | tail -1 | cut -f4)
+one() {
+    said=$(XDG_CACHE_HOME=/proc timeout 20 strace -o /dev/null -e trace="$1" -e inject="$1:error=EIO:when=$2" \
+        "$bin" --state 2> /dev/null | tail -1 | cut -f4)
+    [ "$said" = "$id" ] || [ "$said" = - ] || echo "$1 $2: named $said, and it is $id"
+}
+export -f one; export bin id
+wrong=$(for call in getdents64 faccessat statx readlinkat openat read; do
+    XDG_CACHE_HOME=/proc strace -o "$tmp/calls" -e trace=$call "$bin" --state > /dev/null 2>&1
+    n=$(wc -l < "$tmp/calls") step=$((n / 60 + 1))
+    seq $((RANDOM % step + 1)) $step "$n" | sed "s/^/$call /"
+    # Each that follows /usr/bin, where the programs would be nobody's.
+    [ $call != readlinkat ] || grep -n '"/usr/bin"' "$tmp/calls" | sed 's/:.*//;s/^/readlinkat /'
+done | xargs -P "$(nproc)" -L 1 bash -c "one \"\$@\"" one)
+check state_after_an_error "$wrong"
 
 elf=$(LC_ALL=C readelf -hldW "$bin")
 grep -q 'Type:.*DYN' <<< "$elf" || check position_independent "loaded at a fixed address"

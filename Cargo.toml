@@ -8,11 +8,11 @@ name = "lsinstalled"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "List what is installed on a Linux machine: path, package and version, for AI agents and scripts"
+description = "System inventory and audit for AI agents: what is installed on a Linux machine, what changed, which files were altered"
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/LimitCodev/lanza"
-keywords = ["installed", "packages", "inventory", "agents", "which"]
+keywords = ["inventory", "audit", "packages", "agents", "integrity"]
 categories = ["command-line-utilities"]
 
 [lints]

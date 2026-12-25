@@ -20,7 +20,7 @@ step "tests";   $nice cargo test --locked --release
 step "files under 300 lines"
 if git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 >= 300 { print; bad = 1 } END { exit !bad }'; then exit 1; fi
 step "build";   $nice cargo build --locked --release
-step "cli";     tests/cli.sh
+step "cli";     tests/cli.sh; tests/state.sh
 step "twins";   $nice tests/twins.sh
 step "contract"; if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
 step "no X11 in lsinstalled"

@@ -6,6 +6,7 @@
 //! installed package (`p` and the name in lower case, name, version, its programs). The lines are in blocks, and
 //! the guide has the size and the first key of each; the sizes add up to the end of the file, or it was cut short.
 
+use super::all::Installed;
 use super::{Owners, SEP, db::Db};
 use crate::sys::prelude::*;
 use crate::sys::{
@@ -152,6 +153,25 @@ impl<'a> Index<'a> {
             for l in String::from_utf8_lossy(&self.block.1).lines() {
                 if let Some((p, rest)) = l.split_once(SEP).filter(|l| want.contains(l.0)) {
                     found.extend(pair(rest).map(|o| (p.to_owned(), o)));
+                }
+            }
+        }
+        Some(found)
+    }
+
+    /// Every installed package. `None` as in `load`.
+    pub fn packages(&mut self) -> Option<Vec<Installed>> {
+        let mut found = Vec::new();
+        for n in 0..self.guide.len() {
+            // Paths come before: a block is passed over when the next one starts with a path too.
+            if self.guide.get(n + 1).is_some_and(|g| g.1.starts_with('/')) {
+                continue;
+            }
+            self.load(n)?;
+            for l in String::from_utf8_lossy(&self.block.1).lines().filter(|l| l.starts_with('p')) {
+                let mut f = l.split(SEP).skip(1).map(str::to_owned);
+                if let (Some(name), Some(version)) = (f.next(), f.next()) {
+                    found.push((name, version, f.collect()));
                 }
             }
         }

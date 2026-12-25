@@ -1,8 +1,8 @@
-//! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`) and apk
-//! (`lib/apk/db/installed`), and rpm's (`rpm.rs`). Read as bytes: none of them checks encodings, and one odd byte in one package must not
-//! hide all the others.
+//! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`), apk
+//! (`lib/apk/db/installed`) and rpm (`rpm.rs`). As bytes: one odd one in one package must not hide all the others.
 
 use super::rpm;
+use crate::cmds::told;
 use crate::sys::prelude::*;
 use crate::sys::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -11,16 +11,13 @@ use crate::sys::{
 };
 
 pub const PACMAN: &str = "var/lib/pacman/local";
+pub const PACMAN_LOCK: &str = "var/lib/pacman/db.lck";
 pub const DPKG_INFO: &str = "var/lib/dpkg/info";
 pub const DPKG_STATUS: &str = "var/lib/dpkg/status";
 pub const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
 pub const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
 /// apk 3 moves its database under `usr`.
 pub const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
-/// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 4] =
-    [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
-
 /// Program path, its directory resolved (`/bin/ls` and `/usr/bin/ls` are one file on a merged `/usr`) ->
 /// (package, version).
 pub type Owners = HashMap<String, (String, String)>;
@@ -50,20 +47,10 @@ pub fn stamps(root: &Path) -> Vec<String> {
     st
 }
 
-/// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
-pub fn unread(root: &Path) -> Option<&'static str> {
-    let read = |m: &str| m == "rpm" && rpm::open(root).is_some();
-    let there = |p: &str| match fs::read_dir(root.join(p)) {
-        Ok(mut d) => d.next().is_some(),
-        Err(e) => e.kind() == io::ErrorKind::PermissionDenied,
-    };
-    UNREAD.iter().find(|(p, m)| there(p) && !read(m)).map(|u| u.1)
-}
-
 /// `dir` resolved through symlinks, relative to `root`, between slashes: `/usr/bin/`.
 pub fn dir_key(root: &Path, dir: &Path) -> Option<String> {
-    let d = fs::canonicalize(dir).ok()?;
-    let rel = d.strip_prefix(fs::canonicalize(root).ok()?).ok()?.display().to_string();
+    let d = told(fs::canonicalize(dir))?;
+    let rel = d.strip_prefix(told(fs::canonicalize(root))?).ok()?.display().to_string();
     Some(if rel.is_empty() { "/".into() } else { format!("/{rel}/") })
 }
 
@@ -139,7 +126,11 @@ impl Scan<'_> {
             return;
         }
         if !self.dirs.contains_key(dir) {
-            self.dirs.insert(dir.into(), dir_key(self.root, &self.root.join(dir)));
+            let key = dir_key(self.root, &self.root.join(dir));
+            // There, and not found out: its programs would be nobody's.
+            self.whole &=
+                key.is_some() || fs::canonicalize(self.root.join(dir)).is_err_and(|e| crate::cmds::closed(&e));
+            self.dirs.insert(dir.into(), key);
         }
         if let Some(d) = &self.dirs[dir] {
             self.owners.insert(format!("{d}{name}"), (pkg.into(), ver.into()));
@@ -158,7 +149,7 @@ impl Scan<'_> {
     /// One directory per package, named `name-version-release`, with a `files` list after `%FILES%`.
     fn pacman(&mut self) {
         // Held while packages are added or removed: their directories come before their files.
-        self.busy |= self.root.join("var/lib/pacman/db.lck").exists();
+        self.busy |= self.root.join(PACMAN_LOCK).exists();
         for e in self.list(PACMAN) {
             let d = file_name(&e);
             let Some((name, ver)) = pacman_name(&d) else { continue };
@@ -230,7 +221,10 @@ impl Scan<'_> {
     }
 
     fn rpm(&mut self) {
-        let Some(db) = rpm::open(self.root) else { return };
+        let Some(db) = rpm::open(self.root) else {
+            self.whole &= !rpm::there(self.root);
+            return;
+        };
         self.busy |= db.at_work();
         let whole = rpm::packages(&db, |name, ver, files| {
             for (dir, file) in files {

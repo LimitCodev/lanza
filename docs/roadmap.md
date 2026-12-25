@@ -3,6 +3,19 @@
 Measured state and the reasons behind each number are in [measurements.md](measurements.md) and
 [lsinstalled.md](lsinstalled.md). Items here are open; each is done only when measured or tested as the rest.
 
+## Next
+
+- **There, but not on `PATH`.** A `missing` program that nvm, rustup, pyenv, cargo, or `/usr/lib/jvm` has: a shell that reads no
+  startup file, as an agent's, does not find it. Said in the note, with its path, and looked for only when the name is missing. First because
+  agents are the ones who meet it: the shell they get can lack what the person's has
+  ([a report](https://github.com/anthropics/claude-code/issues/89422)).
+- **`--audit` on several threads.** On a desktop it reads 593 files and asks for the state of 390 000: 0.55 of its 0.87 s. The same
+  questions from 2, 4, 8 and 16 threads take 0.28, 0.14, 0.08 and 0.05 s (a trial apart, 8 cores). `io_uring` would not
+  help: the kernel hands each `statx` to a thread of its own.
+- **Programs that run as root whoever starts them**, of no package, wherever they are: `--audit` looks on `PATH` only.
+- **Compared with paccheck, debsums and [paketkoll](https://github.com/VorpalBlade/paketkoll)**, the closest tool there is: `pacman -Qkk`, which
+  `audit.md` compares with, is the slowest of all.
+
 ## `lsinstalled`
 
 The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 to 3 are the extra
@@ -26,12 +39,22 @@ commands they still ran.
 9. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
+10. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
+   disk are not, and `--state` would name a list with fewer packages.
+
 ## Launcher
 
-10. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+11. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-11. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+12. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-12. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+13. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+
+## Decided against
+
+- **A daemon with the index in memory.** `lsinstalled git` takes 0.3 ms and `--version`, which reads nothing, 0.19: a client that
+  asks a daemon costs those 0.19 too. It would save 0.1 ms for a process that never ends.
+- **A one-line summary of the machine** (`compilers: ..., containers: ...`): the groups would be a guess, and the versions are of
+  packages. `lsinstalled gcc rustc podman` answers what was asked, one line each.

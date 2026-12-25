@@ -45,7 +45,8 @@ as skipped has not passed.
 
 ## Git
 
-Commits in the author's name. Nobody merges, force-pushes or creates the remote without the maintainer's say.
+Commits in the author's name, and in nobody else's: no `Co-Authored-By`, "Generated with" or other credit to an AI tool, in commits,
+pull requests, comments or docs. All of it in English, as the code is. Nobody merges, force-pushes or creates the remote without the maintainer's say.
 
 ## Using it from an agent
 

@@ -5,6 +5,8 @@ lsinstalled [--need] [--json] [--] NAME...
 lsinstalled --search [--all] [--json] WORDS...
 lsinstalled --all [--json]
 lsinstalled --audit [--all] [--deep] [--need] [--json]
+lsinstalled --state [--json]
+lsinstalled --since ID [--all] [--need] [--json]
 ```
 
 It starts no program, opens no socket and writes nothing but its caches: `tests/contract.sh` checks it with `strace` on
@@ -103,6 +105,11 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 `--audit` tells which files are not as their package installed them, and which programs no package owns. It has its own page:
 [audit.md](audit.md).
 
+## What changed
+
+`--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it:
+[state.md](state.md).
+
 ## Escapes and JSON
 
 A tab, newline, carriage return or backslash inside a field comes out as `\t`, `\n`, `\r`, `\\`, and any other control
@@ -119,7 +126,9 @@ With `--search` and `--all`, apps also carry `generic`, `exec` (the raw `Exec` l
 lsinstalled --need git jq || exit 1                                   # stop a script when something is missing
 lsinstalled git jq fd | awk -F'\t' '$2 == "missing" {print $1}'       # which ones are missing
 lsinstalled python3 | awk -F'\t' 'NR == 2 {print $5}'                 # one version
-lsinstalled --all > inventory.tsv                                     # everything, to compare later
+lsinstalled --all > inventory.tsv                                     # everything
+lsinstalled --state                                                   # note the id, before a change or at the end of a session
+lsinstalled --since 26588b108e01d478                                  # what changed after it
 lsinstalled --audit                                                   # what was changed, and what is nobody's
 lsinstalled --audit --need > /dev/null || echo look                   # only whether there is something
 ```
