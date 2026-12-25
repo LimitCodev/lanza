@@ -61,6 +61,8 @@ check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is
 check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
 check partial "$(row zzde)" "missing	-	partial matches: 1, see lsinstalled --search zzde"
 check partial_search "$(fake --search zzde | cut -f2 | tail -n +2 | tr '\n' ' ')" "zzdeniedx "
+app env "Zz Env" "env A=1 zzp %U"
+check app_env "$(row "Zz Env")" "app	/a/zzp	desktop id env.desktop"
 # Changes a cache could miss: a directory whose mtime is put back, as tar and rsync do, and one that could not be read.
 mkdir "$tmp/c" && cp "$tmp/a/zzp" "$tmp/c/zzhidden" && chmod 311 "$tmp/c" && touch -d @946684800 "$tmp/b"
 fpath=$fpath:$tmp/c; sleep 0.05
