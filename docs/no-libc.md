@@ -1,0 +1,62 @@
+# Without std or a C library
+
+On `x86_64` the command `lsinstalled` is Rust and the kernel, with nothing in between: no std, no libc, no loader. Starting
+those was the largest part of a query, and none of it was the answer. This page says how that is built and what keeps it honest;
+the numbers are in [measurements.md](measurements.md).
+
+## One source, built twice
+
+Every module says `use crate::sys::...` where it would say `use std::...`. What `sys` is depends on who builds it:
+
+| | `sys` is | for |
+|---|---|---|
+| the library | std, plus four questions to the kernel through rustix (`src/sys/hosted.rs`) | `lanza`, and every unit test |
+| the command on `x86_64` | `src/sys/mod.rs`, with std's names and std's answers | agents and scripts |
+| the command elsewhere, or with `LSINSTALLED_STD=1` | std again, on the C library | other machines, and the comparison below |
+
+`build.rs` decides. There is one set of modules: nothing about packages, apps or `PATH` is written twice.
+
+## The parts
+
+| File | In place of |
+|---|---|
+| `sys/start.rs` | the C start code: puts the addresses of the binary right, as it is loaded at a random place, makes them read-only, and calls `main` |
+| `sys/call.rs` | the C functions around system calls, one safe function for each of the 24 used |
+| `sys/heap.rs` | `malloc` |
+| `sys/bytes.rs` | `memcpy`, `memmove`, `memset`, `memcmp` |
+| `sys/{fs,meta,stat,dir,resolve,path,ffi,io,env,time,sync}.rs` | the module of std with that name, as far as it is used |
+
+`HashMap` is a `BTreeMap` here. Making the package cache, the only place with thousands of keys, is no slower for it on a
+desktop with 1300 packages. With 5000 packages and file lists of over a megabyte it takes 7 to 10 % longer than on std, once
+after each upgrade.
+
+## What is kept from before
+
+- The binary is still position independent, loaded at a random address, its relocated data read-only and its stack not
+  executable: `tests/contract.sh` looks at the file and at the running process.
+- File descriptors 0 to 2 are opened when closed, a broken pipe ends with 141, a bug ends with a message and 134.
+- A call that a signal cuts short is made again; a directory that cannot be read ends its list, as in std.
+- Files are asked about with `statx`, as std does: the older call tells of the empty place under a directory that is mounted
+  only when used, and a cache stamped with that would stay when what is mounted changes.
+
+## `unsafe`
+
+Rust cannot check a system call, a start address or an allocator, so this layer has the `unsafe` that std and glibc had for
+us: in eight files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
+wrote (databases, `.desktop` files, scripts, ELF headers), has none.
+
+## What keeps it right
+
+- `src/sys/tests*` ask std and this layer the same: 4000 random paths, copies that overlap, every kind of link, file, error and
+  path length, directories that go away, an allocator put through 60 000 random steps.
+- `tests/twins.sh` builds the command both ways and compares every answer, error, exit code and cache, byte by byte: this machine's
+  programs, and directories made to be awkward.
+- `tests/contract.sh` cuts system calls short on purpose, makes every directory unreadable, takes the memory away and `statx` too,
+  and looks for libraries, threads and writable code.
+
+## What it costs
+
+- A new system call, or a part of std not used so far, has to be written in `src/sys/` before a module can use it. The library and
+  its tests build without it; the command does not, so it cannot be forgotten.
+- Another architecture needs its start code and its call numbers. Until then it gets the build on std.
+- Memory freed is used again, not given back: making the package cache peaks at 10 MB instead of 7.

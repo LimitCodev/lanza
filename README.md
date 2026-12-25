@@ -81,6 +81,7 @@ scripts/check.sh      # format, clippy (pedantic), tests, cargo-deny, the app li
 
 Rules for changes, by people or agents: [AGENTS.md](AGENTS.md). Caches: [docs/caches.md](docs/caches.md).
 How answers are checked: [docs/testing.md](docs/testing.md).
+Why there is no std or C library in `lsinstalled`: [docs/no-libc.md](docs/no-libc.md).
 
 ## License
 
