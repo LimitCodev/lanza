@@ -93,3 +93,21 @@ fn a_tree_that_leads_back_to_itself_ends() {
     assert_eq!(d.named(&["bash"], ""), (vec![String::new()], None));
     assert!(t.elapsed().as_secs() < 5);
 }
+
+#[test]
+fn one_record_told_many_times_is_not_read_many_times() {
+    let d = Root::new("rpm-again");
+    let mut b = DB.to_vec();
+    // The cell of `big`, which goes on in other pages: its length, over 2048, takes two bytes, 16 or more in the first.
+    let cell = |p: &[u8], i: usize| usize::from(u16::from_be_bytes([p[8 + 2 * i], p[9 + 2 * i]]));
+    let leaves = (1..b.len() / 512).map(|n| n * 512).filter(|&at| DB[at] == 13);
+    let find = |at: usize| (0..usize::from(DB[at + 4])).map(|i| cell(&DB[at..], i)).find(|&c| DB[at + c] > 0x90);
+    let (at, c) = leaves.clone().find_map(|at| Some((at, find(at)?))).unwrap();
+    b[at + 4] = 60;
+    for i in 0..60 {
+        b[at + 8 + 2 * i..][..2].copy_from_slice(&(c as u16).to_be_bytes());
+    }
+    d.write(PLACE, &b);
+    let ((found, whole), _) = named_at(&d.0, &["big", "nope"], &[], "");
+    assert!(found[0].is_some() && !whole, "read, and then refused");
+}
