@@ -1,21 +1,30 @@
+# Two packages: `lsinstalled` here (the command and its library, no X11) and `lanza`, the launcher built on it.
+[workspace]
+members = ["lanza"]
+default-members = [".", "lanza"]
+
 [package]
-name = "lanza"
+name = "lsinstalled"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "An X11 application launcher on screen in under 3 ms, and a JSON answer to \"is it installed?\" for agents"
+description = "List what is installed on a Linux machine: path, package and version, for AI agents and scripts"
 license = "MIT"
 readme = "README.md"
-keywords = ["launcher", "x11", "i3", "dmenu", "rofi"]
-categories = ["command-line-utilities", "gui"]
+repository = "https://github.com/LimitCodev/lanza"
+keywords = ["installed", "packages", "inventory", "agents", "which"]
+categories = ["command-line-utilities"]
+
+[lints]
+workspace = true
 
 [dependencies]
-# The X11 protocol in Rust, without libX11 or libxcb. randr: the monitor under the pointer.
-x11rb = { version = "0.13", default-features = false, features = ["randr", "render"] }
-# mmap for the font file and access(X_OK) for programs; x11rb already pulls it in.
-rustix = { version = "1", default-features = false, features = ["fs", "mm", "std"] }
-# Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.
-ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+# access(X_OK): whether this user can run a file, as the kernel decides it.
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+
+[dev-dependencies]
+# Property tests: random .desktop text, Exec lines and queries in tests/prop.rs.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = 3
@@ -24,15 +33,11 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-[dev-dependencies]
-# Property tests: random .desktop text, Exec lines and queries in tests/prop.rs.
-proptest = { version = "1", default-features = false, features = ["std"] }
-
-[lints.rust]
+[workspace.lints.rust]
 # Denied everywhere; the two exceptions, Canvas::bytes and font::map, say why next to their SAFETY comments.
 unsafe_code = "deny"
 
-[lints.clippy]
+[workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 # Pixel geometry: coordinates and sizes are bounded by the monitor (a few thousand), far from any type's limits, and
 # X11 wants i16/u16 on the wire. A checked conversion at every cast would hide the drawing code.

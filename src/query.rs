@@ -1,4 +1,4 @@
-//! `lanza query [-a] [--json] [--] [words]`: what is installed, for agents and scripts. No window, no X connection, no
+//! `lsinstalled [-a] [--json] [--] [words]`: what is installed, for agents and scripts. No window, no X connection, no
 //! font: it runs over ssh, in a container or in an agent's sandbox. It ranks apps and `PATH` programs together, the
 //! way the launcher does, exact names first, and prints one line per match: tab-separated by default, the fewest bytes
 //! (and tokens) that answer "is it installed, where, from which package and version"; every field with `--json`.
@@ -139,7 +139,7 @@ fn has_ignoring_case(hay: &[u8], t: &[u8]) -> bool {
 /// Prints the matches for `args` (flags and words) and returns the exit status.
 /// English only, whatever the locale: its readers are agents and scripts.
 const HELP: &str = "\
-usage: lanza query [-a] [--json] [--] [words...]
+usage: lsinstalled [-a] [--json] [--] [words...]
 Installed apps (.desktop files) and PATH programs matching every word (any case, any part of the name, generic name
 or keywords, translated or not), exact names first. Paths are checked live. No display needed.
 output: a header, then one tab-separated line per match, at most 20, then '# N more: ...' if cut. Comment lines
@@ -164,7 +164,7 @@ pub fn run(args: &[String]) -> io::Result<i32> {
                 return Ok(0);
             }
             f if flags && f.starts_with('-') && f.len() > 1 => {
-                eprintln!("lanza query: unknown option {f} (lanza query --help)");
+                eprintln!("lsinstalled: unknown option {f} (lsinstalled --help)");
                 return Ok(2);
             }
             w => words.push(w),
@@ -244,7 +244,7 @@ pub fn run(args: &[String]) -> io::Result<i32> {
     if more > 0 && !json {
         // After exact lines, what is left out can only be partial matches: said, so no one reruns with -a to check.
         let what = if hits.iter().any(|h| h.exact) { "partial matches not shown" } else { "more" };
-        writeln!(out, "# {more} {what}: lanza query -a {asked}")?;
+        writeln!(out, "# {more} {what}: lsinstalled -a {asked}")?;
     }
     out.flush()?;
     Ok(i32::from(hits.iter().all(|h| h.kind == "noexec")))

@@ -1,10 +1,10 @@
 //! The commands mode: every executable in `PATH`, once each, by name.
 //!
 //! A scan stats every entry of every `PATH` directory (3400 on a desktop Arch, 8 ms). The names are kept in
-//! `$XDG_CACHE_HOME/lanza/cmds` with the stamp of each directory: adding, removing or renaming a program moves its
+//! `$XDG_CACHE_HOME/lsinstalled/cmds` with the stamp of each directory: adding, removing or renaming a program moves its
 //! directory's mtime, and a package upgrade renames. What a stamp cannot see is a file changing mode in place, so the
 //! entries that failed the test (not executable, dangling links) are kept apart and tested again on every start.
-//! `which` checks the one program asked about, so what lanza reports as installed is never stale.
+//! `which` checks the one program asked about, so what lsinstalled reports as installed is never stale.
 
 use std::{
     collections::HashSet,
@@ -15,7 +15,7 @@ use std::{
     path::Path,
 };
 
-const MAGIC: &str = "lanza-cmds 2";
+const MAGIC: &str = "lsinstalled-cmds 2";
 const SEP: char = '\x1f';
 
 /// The directories of `PATH` in order, each once: session scripts often prepend the same ones again.
@@ -117,13 +117,13 @@ fn parse(text: &str, dirs: &[String], stamp: impl Fn(&str) -> String, ok: impl F
 /// sorted by name. The index, not the path: the launcher never needs the path, and 3300 of them cost 0.1 ms.
 pub fn scan() -> Vec<(String, usize)> {
     let dirs = path_dirs();
-    let cached = crate::cache::path("cmds")
+    let cached = crate::cache::path("lsinstalled/cmds")
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|t| parse(&t, &dirs, |d| crate::cache::stamp(Path::new(d)), |p| runnable(Path::new(p))));
     let mut f = cached.unwrap_or_else(|| {
         let f = scan_dirs(&dirs);
         if let Some(t) = render(&dirs, &f) {
-            crate::cache::save("cmds", t.as_bytes());
+            crate::cache::save("lsinstalled/cmds", t.as_bytes());
         }
         f
     });
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn copies_in_path_order_with_runnable() {
         use std::os::unix::fs::PermissionsExt as _;
-        let d = std::env::temp_dir().join(format!("lanza-copies-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("lsinstalled-copies-{}", std::process::id()));
         let dirs: Vec<String> = ["a", "b", "c"].map(|x| d.join(x).to_string_lossy().into_owned()).into();
         for (dir, mode) in dirs.iter().zip([0o600, 0o755, 0o755]) {
             fs::create_dir_all(dir).unwrap();
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn scans_executables_once_and_keeps_the_rest_to_retest() {
-        let base = env::temp_dir().join(format!("lanza-cmds-{}", std::process::id()));
+        let base = env::temp_dir().join(format!("lsinstalled-cmds-{}", std::process::id()));
         let (a, b) = (base.join("a"), base.join("b"));
         fs::create_dir_all(a.join("sub")).unwrap();
         fs::create_dir_all(&b).unwrap();

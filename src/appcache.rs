@@ -1,4 +1,4 @@
-//! The parsed `.desktop` files kept between runs in `$XDG_CACHE_HOME/lanza/apps`, so a start reads one file and
+//! The parsed `.desktop` files kept between runs in `$XDG_CACHE_HOME/lsinstalled/apps`, so a start reads one file and
 //! stats each directory and `.desktop` file instead of reading and parsing them all (1.1-1.6 ms with 80 files).
 //!
 //! The cache is used only when nothing it was built from changed:
@@ -7,7 +7,7 @@
 //!   any of them shows; a missing directory is stamped too, so creating it shows;
 //! - every `.desktop` file read: inode, mtime in ns and size, so an edit in place shows.
 //!
-//! It is written to a temporary file and renamed, so two lanzas starting at once never read half a cache.
+//! It is written to a temporary file and renamed, so two lsinstalled processes starting at once never read half a cache.
 
 use crate::{
     cache,
@@ -18,19 +18,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAGIC: &str = "lanza-apps 2";
+const MAGIC: &str = "lsinstalled-apps 2";
 const SEP: char = '\x1f';
 
 /// Everything besides the files themselves that changes what a scan returns.
 pub fn key(dirs: &[PathBuf]) -> String {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let dirs: Vec<_> = dirs.iter().map(|d| d.to_string_lossy()).collect();
-    clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::msg::locale(), dirs.join(":")))
+    clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::desktop::locale(), dirs.join(":")))
 }
 
 /// The cached entries, when the cache exists, matches `key` and every stamp still holds.
 pub fn load(key: &str) -> Option<Vec<Entry>> {
-    parse(&fs::read_to_string(cache::path("apps")?).ok()?, key, |p| cache::stamp(Path::new(p)))
+    parse(&fs::read_to_string(cache::path("lsinstalled/apps")?).ok()?, key, |p| cache::stamp(Path::new(p)))
 }
 
 fn parse(text: &str, key: &str, stamp: impl Fn(&str) -> String) -> Option<Vec<Entry>> {
@@ -92,7 +92,7 @@ fn clean(s: &str) -> String {
 /// Writes the cache; nothing when a value cannot be stored.
 pub fn save(key: &str, s: &Scan) {
     if let Some(text) = render(key, s) {
-        cache::save("apps", text.as_bytes());
+        cache::save("lsinstalled/apps", text.as_bytes());
     }
 }
 
@@ -129,7 +129,7 @@ mod tests {
         assert!(parse(&text, "other key", stamps).is_none(), "key");
         assert!(parse(&text, "k", |p| if p == "/a" { "1.2.3.9".into() } else { stamps(p) }).is_none(), "directory");
         assert!(parse(&text, "k", |p| if p == "/a" { stamps(p) } else { "-".into() }).is_none(), "file removed");
-        assert!(parse(&text.replace(MAGIC, "lanza-apps 0"), "k", stamps).is_none(), "format");
+        assert!(parse(&text.replace(MAGIC, "lsinstalled-apps 0"), "k", stamps).is_none(), "format");
         let cut = text.rfind("A\x1f").unwrap();
         assert!(parse(&text[..cut], "k", stamps).is_none(), "cut at a line boundary");
     }

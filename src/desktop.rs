@@ -21,6 +21,14 @@ pub struct App {
     pub dir: Option<String>,
 }
 
+/// The locale for messages, as the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set: `es_PE.UTF-8`, `C`, or empty.
+pub fn locale() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default()
+}
+
 /// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: `lang_COUNTRY@MOD`, `lang_COUNTRY`, `lang@MOD`, `lang`).
 pub fn locales(var: &str) -> Vec<String> {
     let (base, modi) = match var.split_once('@') {
@@ -205,7 +213,7 @@ pub fn scan() -> Vec<Item> {
 
 /// Reads every `.desktop` file under `dirs`.
 pub fn scan_files(dirs: &[PathBuf]) -> Scan {
-    let locs = locales(&crate::msg::locale());
+    let locs = locales(&locale());
     let desktops: Vec<String> =
         env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
     let mut s = Scan::default();

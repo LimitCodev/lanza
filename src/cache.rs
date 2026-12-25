@@ -1,4 +1,4 @@
-//! What the caches under `$XDG_CACHE_HOME/lanza` share: where they live, how a file's state is told apart, and an
+//! What the caches under `$XDG_CACHE_HOME` share: where they live, how a file's state is told apart, and an
 //! atomic write. Each cache checks its own stamps on load; any mismatch means scanning again, never stale data.
 
 use std::{
@@ -8,13 +8,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `$XDG_CACHE_HOME/lanza/<name>`, or `~/.cache/lanza/<name>`.
+/// `$XDG_CACHE_HOME/<name>`, or `~/.cache/<name>`; `name` starts with the program's own directory.
 pub fn path(name: &str) -> Option<PathBuf> {
     let base = match std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
         None => PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
     };
-    Some(base.join("lanza").join(name))
+    Some(base.join(name))
 }
 
 /// What identifies the state of a file or directory: inode, mtime in ns and size; `-` when it does not exist.

@@ -11,7 +11,7 @@ grab.
 | `measure.c` | what `startup.sh` runs: one launcher, one line of numbers | libX11, libXdamage |
 | `vs-terminal.sh <bin> [terminal=alacritty] [runs=7]` | lanza's commands mode against typing into bash in a new terminal: open to drawn, and Return to the picked program running | xdotool, libXtst |
 | `enter.c` | what `vs-terminal.sh` runs: sends Return through XTest and waits for a stamp program to write the time | libX11, libXtst |
-| `../tests/parity.sh <bin> <backend> [scale]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
+| `../lanza/tests/parity.sh <bin> <backend> [scale]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
 
 `LANZA_TRACE=1` makes lanza print `T <paint µs> <send µs>` to stderr per frame; `keys.sh` reads it.
 

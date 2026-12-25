@@ -2,7 +2,7 @@
 //! `var/lib/pacman/local` and dpkg's `var/lib/dpkg`. `pacman -Qo` costs 15 ms per file; reading every package's file
 //! list costs tens of ms, so the owners of programs (files in a `bin` or `sbin` directory, in a `PATH` directory, or
 //! in the directory of an app's binary once one was asked for, such as `/usr/lib/firefox`) are cached in
-//! `$XDG_CACHE_HOME/lanza/pkgs` until a package is installed, removed or upgraded: both databases add or remove an
+//! `$XDG_CACHE_HOME/lsinstalled/pkgs` until a package is installed, removed or upgraded: both databases add or remove an
 //! entry in a directory then, which moves its mtime.
 
 use std::{
@@ -12,7 +12,7 @@ use std::{
     path::Path,
 };
 
-const MAGIC: &str = "lanza-pkgs 2";
+const MAGIC: &str = "lsinstalled-pkgs 2";
 const SEP: char = '\x1f';
 const PACMAN: &str = "var/lib/pacman/local";
 const DPKG_INFO: &str = "var/lib/dpkg/info";
@@ -25,10 +25,10 @@ type Owners = HashMap<String, (String, String)>;
 /// The package and version that own each of `paths` (programs as `cmds` found them), in order. The cache is read in
 /// one pass that keeps only these paths; it is rebuilt when a package changed since it was written.
 pub fn owners(paths: &[&str]) -> Vec<Option<(String, String)>> {
-    let text = crate::cache::path("pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = crate::cache::path("lsinstalled/pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
     let (found, new) = owners_at(Path::new("/"), paths, &crate::cmds::path_dirs(), &text);
     if let Some(t) = new {
-        crate::cache::save("pkgs", t.as_bytes());
+        crate::cache::save("lsinstalled/pkgs", t.as_bytes());
     }
     found
 }
@@ -69,12 +69,12 @@ fn owners_at(
     (keys.iter().map(|k| table.get(k.as_deref()?).cloned()).collect(), new)
 }
 
-/// The programs package `name` owns, as indexed (directories resolved), sorted: how `lanza query ripgrep` finds `rg`.
+/// The programs package `name` owns, as indexed (directories resolved), sorted: how `lsinstalled ripgrep` finds `rg`.
 pub fn provides(name: &str) -> Vec<String> {
-    let text = crate::cache::path("pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = crate::cache::path("lsinstalled/pkgs").and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
     let (found, new) = provides_at(Path::new("/"), name, &crate::cmds::path_dirs(), &text);
     if let Some(t) = new {
-        crate::cache::save("pkgs", t.as_bytes());
+        crate::cache::save("lsinstalled/pkgs", t.as_bytes());
     }
     found
 }
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn reads_pacman_and_dpkg_and_resolves_merged_usr() {
-        let root = std::env::temp_dir().join(format!("lanza-pkg-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("lsinstalled-pkg-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let w = |p: &str, t: &str| {
             let p = root.join(p);

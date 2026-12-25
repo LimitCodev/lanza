@@ -31,7 +31,7 @@ as skipped has not passed.
 
 ## Correctness
 
-- The golden frames in `tests/golden/` must stay byte-identical. A change meant to look different updates them with
+- The golden frames in `lanza/tests/golden/` must stay byte-identical. A change meant to look different updates them with
   `LANZA_GOLDEN=update cargo test --release --test golden`, after looking at the new PNG.
 - A test that never failed proves nothing: break the code on purpose once and watch the test fail.
 - `lanza query` is read by agents. Its columns and fields are documented in `docs/query.md`; renaming, removing or

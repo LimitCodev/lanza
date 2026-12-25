@@ -4,11 +4,11 @@
 use lanza::{
     canvas::Canvas,
     font::Fonts,
-    item::{Action, Item},
     layout::Layout,
     state::{Key, Mode, State},
     view,
 };
+use lsinstalled::item::{Action, Item};
 use std::path::Path;
 
 pub const APPS: [(&str, &str); 12] = [
