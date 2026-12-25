@@ -22,7 +22,7 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   kind: cmd (a program: path is what the name runs) | app (a desktop app) | pkg (an installed package of that name;
         note lists its programs) | noexec (there, but it does not run: note says why)
         | missing
-  version is the package's, as the package manager (pacman, dpkg or apk) gives it
+  version is the package's, as the package manager (pacman, dpkg, apk or rpm) gives it
 --search and --all print: kind name path package version id    20 lines at most, unless --all
 
   --need      exit 1 unless every NAME is installed and usable

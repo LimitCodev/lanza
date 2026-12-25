@@ -5,6 +5,8 @@
 //! installed, removed or upgraded: each database moves the stamp of a file or a directory then.
 
 mod db;
+mod rpm;
+mod sqlite;
 
 pub use db::unread;
 use db::{Db, Owners, dir_key};

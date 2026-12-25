@@ -345,3 +345,12 @@ Alternating rounds, each version with its own cache; medians:
 | 40 calls at once | 3122 ms, 209 ms | 67 ms, 54 ms |
 
 The launcher, in a container on Xvfb, medians of 24: apps 2.5 and 2.5 ms to drawn, commands 2.5 and 2.5 ms.
+
+## rpm's packages
+
+Read from the database's own file, 8 MB on Fedora 45's container image: 148 packages in 10.4 ms the first time, then from
+the cache as the others. AlmaLinux 9: 159 packages in 6.5 ms. On Arch, two more stamps per call: one name 0.58 -> 0.60 ms,
+`--all` 11.7 ms before and after.
+
+Compared with `dnf repoquery --installed` on Fedora and with rpm's Python module on AlmaLinux: every package asked by name
+is found with the same version, and the owners of all 324 and 495 programs on `PATH` are the same.

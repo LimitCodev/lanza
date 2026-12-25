@@ -1,7 +1,8 @@
 //! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`) and apk
-//! (`lib/apk/db/installed`). Read as bytes: none of them checks encodings, and one odd byte in one package must not
+//! (`lib/apk/db/installed`), and rpm's (`rpm.rs`). Read as bytes: none of them checks encodings, and one odd byte in one package must not
 //! hide all the others.
 
+use super::rpm;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs, io,
@@ -35,12 +36,21 @@ pub struct Db {
 /// The state of every file and directory `scan` depends on.
 pub fn stamps(root: &Path) -> Vec<String> {
     let all = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, APK[0], APK[1]];
-    all.map(|p| crate::cache::stamp(&root.join(p))).to_vec()
+    let mut st = all.map(|p| crate::cache::stamp(&root.join(p))).to_vec();
+    // With its log, which a change reaches first.
+    for p in rpm::PLACES {
+        let main = crate::cache::stamp(&root.join(p));
+        let log = if main == "-" { "-".into() } else { crate::cache::stamp(&root.join(format!("{p}-wal"))) };
+        st.extend([main, log]);
+    }
+    st
 }
 
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
 pub fn unread(root: &Path) -> Option<&'static str> {
-    UNREAD.iter().find(|(p, _)| fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some())).map(|u| u.1)
+    let read = |m: &str| m == "rpm" && rpm::open(root).is_some();
+    let there = |p: &str| fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some());
+    UNREAD.iter().find(|(p, m)| there(p) && !read(m)).map(|u| u.1)
 }
 
 /// `dir` resolved through symlinks, relative to `root`, between slashes: `/usr/bin/`.
@@ -191,6 +201,18 @@ impl Scan<'_> {
             }
         }
     }
+
+    fn rpm(&mut self) {
+        let Some(db) = rpm::open(self.root) else { return };
+        self.settled &= !db.at_work();
+        let whole = rpm::packages(&db, |name, ver, files| {
+            for (dir, file) in files {
+                self.own(dir.trim_matches('/'), file, name, ver);
+            }
+            self.all.push((name.into(), ver.into()));
+        });
+        self.settled &= whole.is_some();
+    }
 }
 
 /// Applies the dpkg stanzas of `t` to `vers`: package, or package:arch where several architectures can be installed
@@ -230,6 +252,7 @@ pub fn scan(root: &Path, extra: &[String]) -> Db {
     s.pacman();
     s.dpkg();
     s.apk();
+    s.rpm();
     let with: HashSet<&str> = s.owners.values().map(|(n, _)| &n[..]).collect();
     s.all.retain(|(n, _)| !with.contains(&n[..]));
     Db { owners: s.owners, bare: s.all, settled: s.settled }
