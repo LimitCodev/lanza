@@ -59,9 +59,7 @@ pub fn app_id(it: &Item) -> Option<&str> {
 pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result<usize> {
     let toks = rank::tokens(words);
     let items: Vec<Item> = desktop::scan().into_iter().chain(programs(&cmds::scan(), &toks)).collect();
-    let whole = toks.join(" ");
-    let mut found = rank::filter(&items, &toks);
-    found.sort_by_key(|&i| items[i as usize].fname() != whole);
+    let found = rank::filter(&items, &toks);
     let dirs = cmds::path_dirs();
     let mut rest = found.iter().map(|&i| &items[i as usize]);
     let hits: Vec<(&Item, Option<String>)> = rest

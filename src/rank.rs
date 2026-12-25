@@ -33,9 +33,9 @@ pub fn hits(items: &[Item], toks: &[String], among: impl Iterator<Item = u32>) -
     among.filter_map(|i| Some((tier(&items[i as usize], toks)?, i))).collect()
 }
 
-/// Hits best first: by tier, then by picks, then by the order given (by name). Linear: one bucket per tier, filled in
-/// index order, and only the few items ever picked get sorted.
-pub fn order(items: &[Item], hits: &[(u8, u32)]) -> Vec<u32> {
+/// Hits best first: a name that is the whole query, then by tier, then by picks, then by the order given (by name).
+/// Linear: one bucket per tier, filled in index order, and only the few items ever picked get sorted.
+pub fn order(items: &[Item], hits: &[(u8, u32)], toks: &[String]) -> Vec<u32> {
     let mut picked: Vec<(u8, Reverse<u32>, u32)> = Vec::new();
     let mut tiers: [Vec<u32>; 5] = Default::default();
     for &(t, i) in hits {
@@ -50,12 +50,18 @@ pub fn order(items: &[Item], hits: &[(u8, u32)]) -> Vec<u32> {
         out.extend(picked.iter().filter(|p| usize::from(p.0) == t).map(|p| p.2));
         out.extend(list);
     }
+    // Else `git` and Enter would start a `github-desktop` picked more often.
+    let whole = toks.join(" ");
+    let exact = |&i: &u32| items[i as usize].fname() == whole;
+    if !whole.is_empty() && out.iter().any(exact) {
+        out.sort_by_key(|i| !exact(i));
+    }
     out
 }
 
 /// Indexes of the matching items, best first.
 pub fn filter(items: &[Item], toks: &[String]) -> Vec<u32> {
-    order(items, &hits(items, toks, 0..items.len() as u32))
+    order(items, &hits(items, toks, 0..items.len() as u32), toks)
 }
 
 /// Which chars of the name the query matched, to draw them lit.
@@ -104,6 +110,20 @@ mod tests {
         let mut v = items();
         v[2].uses = 5;
         assert_eq!(filter(&v, &tokens("a"))[0], 2);
+    }
+
+    #[test]
+    fn the_whole_name_beats_more_picks_and_better_tiers() {
+        let mk = |n: &str, uses| {
+            let mut i = Item::new(n.into(), String::new(), "", String::new(), Action::Line);
+            i.uses = uses;
+            i
+        };
+        let v = vec![mk("git", 0), mk("git gui", 3), mk("github-desktop", 5), mk("GUI git", 9), mk("legit", 7)];
+        let names = |q: &str| filter(&v, &tokens(q)).iter().map(|&i| v[i as usize].name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names("git"), ["git", "github-desktop", "git gui", "GUI git", "legit"]);
+        assert_eq!(names("gui  GIT"), ["GUI git", "git gui"]);
+        assert_eq!(names("")[0], "GUI git", "nothing typed: by picks");
     }
 
     #[test]

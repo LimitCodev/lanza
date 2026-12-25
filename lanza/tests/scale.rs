@@ -62,7 +62,7 @@ fn scale() {
         let h = rank::hits(&items, &toks, 0..items.len() as u32);
         let th = t.elapsed();
         let t = Instant::now();
-        std::hint::black_box(rank::order(&items, &h));
+        std::hint::black_box(rank::order(&items, &h, &toks));
         println!("  first key: search {} us, order {} us, {} hits", th.as_micros(), t.elapsed().as_micros(), h.len());
         // Typing "firefox git" one key at a time, as the launcher does: each key refilters.
         let mut st = State::new(Mode::Cmds, items, None);

@@ -109,7 +109,7 @@ impl State {
             rank::hits(items, &self.toks, 0..items.len() as u32)
         };
         self.hits_for = Some((self.mode, self.query.clone()));
-        self.shown = rank::order(items, &self.hits);
+        self.shown = rank::order(items, &self.hits, &self.toks);
         (self.sel, self.top) = (0, 0);
     }
 
