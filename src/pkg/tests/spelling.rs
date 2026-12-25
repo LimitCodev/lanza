@@ -45,7 +45,7 @@ fn programs_of_a_package_follow_path_and_not_what_was_asked_before() {
     settle();
     let cache = d.owners(&["usr/lib/a.so"], "").1.unwrap();
     assert_eq!(d.named(&["a"], &cache), (vec!["a 1-1 /usr/bin/x".into()], None), "a library is no program");
-    let ((p, _), new) = named_at(&d.0, &["a"], &["/usr/games".into()], &cache);
+    let ((p, _), new) = named(&d.0, &["a"], &["/usr/games".into()], &cache);
     assert_eq!(p[0].as_ref().unwrap().programs, ["/usr/bin/x", "/usr/games/y"], "PATH has a directory the cache lacks");
     assert!(new.is_some());
 }
@@ -57,17 +57,56 @@ fn versions_side_by_side_are_all_told() {
         "lib/apk/db/installed",
         "P:kernel\nV:7.3.6\n\nP:kernel\nV:7.2.1\nF:usr/bin\nR:k\n\nP:kernel\nV:7.3.6\nF:usr/bin\nR:k\n\n",
     );
-    let ((p, whole), _) = named_at(&d.0, &["kernel"], &[], "");
+    let ((p, whole), _) = named(&d.0, &["kernel"], &[], "");
     let p = p[0].as_ref().unwrap();
     let last = ("7.3.6", &["7.2.1".to_owned()][..], true);
     assert_eq!((&p.version[..], &p.others[..], whole), last, "the one its program is of first");
+}
+
+/// The version told is that of the program told, whatever order versions and names have.
+#[test]
+fn the_version_that_owns_the_first_program_goes_first() {
+    let d = Root::new("order");
+    let one = |n: &str, v: u8, f: &str| format!("P:{n}\nV:{v}\nF:usr/bin\n{f}\n\n");
+    let db = [
+        one("foo", 1, "R:foo21"),
+        one("foo", 2, "R:foo9\nR:foo8\nR:foo7\nR:foo6\nR:foo5\nR:foo2\nR:foo4\nR:foo3"),
+        one("Bar", 1, "R:zb"),
+        one("bar", 2, "R:ab"),
+    ];
+    d.write("lib/apk/db/installed", db.concat() + "P:BAR\nV:1\n\nP:foo\nV:0\n\n");
+    settle();
+    let ((cold, _), cache) = named(&d.0, &["foo", "bar"], &[], "");
+    let (warm, _) = named(&d.0, &["foo", "bar"], &[], &cache.unwrap());
+    for p in [cold, warm.0] {
+        let said =
+            |i: usize| p[i].as_ref().map(|p| (&p.name[..], &p.version[..], p.others.join(" "), &p.programs[0][..]));
+        assert_eq!(said(0), Some(("foo", "2", "1 0".into(), "/usr/bin/foo2")));
+        assert_eq!(said(1), Some(("bar", "2", "1".into(), "/usr/bin/ab")), "each version once");
+    }
+    assert!(warm.1, "a cache is only kept of what was read whole");
+}
+
+/// A file list that ends in zeros after a power cut, and a name with the separator of the cache in it.
+#[test]
+fn odd_bytes_hide_no_package_and_find_none() {
+    let d = Root::new("odd");
+    d.write("var/lib/pacman/local/zlib-1.3-1/files", "%FILES%\nusr/\n");
+    d.write("var/lib/pacman/local/bad-1-1/files", "%FILES%\nusr/bin/ba\0\0\0\0");
+    d.write("var/lib/pacman/local/git-2-1/files", "%FILES%\nusr/bin/git\n");
+    settle();
+    let asked = ["zlib", "bad", "git\x1fgit", "git"];
+    let want = ["zlib 1.3-1 ", "bad 1-1 ", "", "git 2-1 /usr/bin/git"].map(str::to_owned).to_vec();
+    let (o, cache) = d.named(&asked, "");
+    assert_eq!(o, want);
+    assert_eq!(d.named(&asked, &cache.unwrap()), (want, None), "from the cache");
 }
 
 #[test]
 fn a_database_not_read_whole_says_so() {
     let d = Root::new("part");
     d.write("var/lib/pacman/local/zlib-1-1/files", "%FILES%\n");
-    let whole = || named_at(&d.0, &["zlib", "gone"], &[], "").0.1;
+    let whole = || named(&d.0, &["zlib", "gone"], &[], "").0.1;
     assert!(whole());
     fs::create_dir_all(d.0.join("var/lib/pacman/local/half-1-1")).unwrap();
     assert!(!whole(), "a package without its file list");
@@ -93,8 +132,8 @@ fn a_flood_of_directories_does_not_stay() {
     let mut text = String::new();
     for p in &paths {
         text = d.owners(&[p], &text).1.expect("a new directory: made again and kept");
-        let dirs = cached_dirs(&text);
-        assert!(dirs.len() <= DIRS && dirs.contains(&&format!("/{}", &p[..p.len() - 2])[..]), "{}", dirs.len());
+        let dirs = open(&text).unwrap().dirs;
+        assert!(dirs.len() <= DIRS && dirs.contains(&format!("/{}", &p[..p.len() - 2])), "{}", dirs.len());
     }
 }
 
@@ -117,4 +156,11 @@ fn what_changes_while_it_is_read_is_read_again() {
 fn a_path_entry_with_a_slash_at_its_end() {
     let dirs = ["/usr/lib/zz/", "/usr/bin/", "/", "/usr/lib/zz"].map(str::to_owned);
     assert_eq!(others(dirs.into_iter()), ["/usr/lib/zz", "/usr/lib/zz"]);
+}
+
+#[test]
+fn only_directories_a_package_can_fill_are_indexed() {
+    let dirs =
+        ["/usr/bin", "/usr/bin/core_perl", "/opt/x", "/usr/local/games", "/home/u/p/node_modules/.bin", "/tmp/s1"];
+    assert_eq!(others(dirs.map(str::to_owned).into_iter()), ["/usr/bin/core_perl", "/opt/x"]);
 }

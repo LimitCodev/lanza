@@ -59,7 +59,7 @@ fn a_damaged_rpm_database_never_panics_or_hangs_and_is_not_kept() {
         d.write(PLACE, &b);
         settle();
         let (found, cache) = d.named(&names, "");
-        let whole = named_at(&d.0, &names, &[], "").0.1;
+        let whole = named(&d.0, &names, &[], "").0.1;
         let missing = found.iter().filter(|f| f.is_empty()).count();
         assert!(missing == 0 || cache.is_none(), "{missing} missing and kept");
         assert!(missing == 0 || !whole, "{missing} missing without a word");
@@ -108,6 +108,6 @@ fn one_record_told_many_times_is_not_read_many_times() {
         b[at + 8 + 2 * i..][..2].copy_from_slice(&(c as u16).to_be_bytes());
     }
     d.write(PLACE, &b);
-    let ((found, whole), _) = named_at(&d.0, &["big", "nope"], &[], "");
+    let ((found, whole), _) = named(&d.0, &["big", "nope"], &[], "");
     assert!(found[0].is_some() && !whole, "read, and then refused");
 }

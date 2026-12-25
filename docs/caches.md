@@ -5,7 +5,7 @@ shares, and `lanza` one more, `glyphs`, in its own directory. They exist only to
 again, never showing something stale. Deleting them is always safe.
 
 They are written to a temporary file and renamed into place, so one process starting while another writes reads
-the old file or the new one, never half of one. Each ends with a marker line, so a file cut short is never used.
+the old file or the new one, never half of one. Each ends with a marker line, or tells its size, so a file cut short is never used.
 
 A stamp is `inode.ctime_seconds.ctime_nanoseconds.size` of a file or directory, or `-` when it does not exist. ctime, not
 mtime: it moves with every change mtime sees and with `chmod`, and no program can set it back, while `tar`, `rsync -t`
@@ -64,12 +64,18 @@ first directory of `PATH` stays.
 ## `pkgs`: which package owns each program
 
 Used by `lsinstalled` only. Saves reading every package's file list: 1345 packages and 380 000 lines on a desktop
-Arch, 39 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, in a
+Arch, 42 ms; `pacman -Qo` would cost 15 ms per program. Stored: the files in a `bin` or `sbin` directory, in a
 `PATH` directory named otherwise (`/usr/bin/core_perl`), or in the directory of an app binary a query printed
 (`/usr/lib/firefox`), each with its directory resolved through symlinks (`/bin/ls` on a merged `/usr` is
-`/usr/bin/ls`), and the package and version that own it; then the name and version of each installed
-package that owns no program (`zlib`). The lines are in order, so a name is found by
-halving them; more than 200 names are found in one pass.
+`/usr/bin/ls`), and the package and version that own it; then each installed package by its name in lower case, with its version and
+its programs, if any (`zlib` has none).
+
+The file is not loaded. It has 260 KB, and each 4 KB of them brought into a new process costs a page fault, more than
+finding the line does. So the lines are in order, in blocks of 4 KB, and the fourth line of the file is a guide: the size
+of each block and the first key in it. A name takes two small reads: the head with the guide, and its block. More than 32
+programs are found in one pass over every block with programs. A block that cannot be read, or that holds zeros after a
+power cut, makes the cache count as none: a line not seen would say that no package owns the program. See
+`src/pkg/index.rs`.
 
 After an upgrade, agents may ask many things at once. The first call takes a lock (`pkgs.lock`, an empty file that stays)
 and makes the cache; the others wait and use it. The kernel frees the lock when its holder dies, and nobody waits more
@@ -78,7 +84,7 @@ than 1 s: who has waited that long, or cannot write there, answers on its own.
 The third line lists the directories indexed besides `bin` and `sbin`. A query that prints a path in a directory not
 listed rebuilds the cache with that directory added to the ones already there: the few
 directories apps keep their binaries in and those of files asked for by path. At 64 it starts over with those asked for, since every file of
-every package is compared with the list, and a call that asks for more than 64 is answered and not kept: the first `lsinstalled firefox` costs 54 ms, every later one 2 ms.
+every package is compared with the list, and a call that asks for more than 64 is answered and not kept: the first `lsinstalled firefox` costs 45 ms, every later one 2 ms.
 
 Only directories a package can fill are added (`/usr`, `/opt`, `/etc`, not `/usr/local`, a home or `/tmp`): agents bring
 a new `PATH` directory per session, and each would rebuild the cache. One that no longer exists is dropped.

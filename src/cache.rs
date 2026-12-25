@@ -75,10 +75,21 @@ pub fn bytes(p: &Path, max: u64) -> Option<Vec<u8>> {
 /// The bytes of `p`, a file of this program's own, when this user or root owns it, and its mode.
 pub fn mine(p: &Path) -> io::Result<(Vec<u8>, u32)> {
     let (f, m) = open(p, MAX)?;
-    if m.uid() != 0 && m.uid() != rustix::process::geteuid().as_raw() {
+    if !my(&m) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok((read(f, &m, MAX)?, m.mode()))
+}
+
+/// The cache `name`, open, and its length: `own`, for one that is not read whole.
+pub fn open_own(name: &str) -> Option<(fs::File, u64)> {
+    let (f, m) = open(&path(name)?, MAX).ok()?;
+    (my(&m) && m.mode() & 0o022 == 0).then_some((f, m.len()))
+}
+
+/// Whether this user or root owns the file.
+fn my(m: &fs::Metadata) -> bool {
+    m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw()
 }
 
 /// The bytes of the cache `p`, only when nobody else can write it: its stamps prove nothing against another user, who can
