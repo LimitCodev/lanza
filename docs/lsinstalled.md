@@ -40,6 +40,7 @@ A name is tried in this order, and the first that fits answers:
    says so.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`. The note lists the programs it brings, `runs as rg`, or `no programs`.
+   Where several versions are installed side by side, as rpm does with kernels, it ends with `also installed:` and the others.
 6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
    --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.

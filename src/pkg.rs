@@ -105,6 +105,8 @@ fn owners_at(root: &Path, paths: &[&str], path: &[String], text: &str) -> (Vec<O
 pub struct Package {
     pub name: String,
     pub version: String,
+    /// Its other installed versions, in no order: rpm keeps a few kernels side by side.
+    pub others: Vec<String>,
     /// Its programs, as indexed (directories resolved), sorted; empty for a library, a font or a metapackage.
     pub programs: Vec<String>,
 }
@@ -146,8 +148,11 @@ fn named_at(root: &Path, names: &[&str], path: &[String], text: &str) -> (Named,
         let mut f = l.split(SEP);
         let (Some(p), Some(n), Some(v)) = (f.next(), f.next(), f.next()) else { continue };
         for i in (0..names.len()).filter(|&i| names[i].eq_ignore_ascii_case(n)) {
-            let new = || Package { name: n.into(), version: v.into(), programs: Vec::new() };
+            let new = || Package { name: n.into(), version: v.into(), others: Vec::new(), programs: Vec::new() };
             let e = found[i].get_or_insert_with(new);
+            if v != e.version && !e.others.iter().any(|o| o == v) {
+                e.others.push(v.into());
+            }
             if p != BARE && program(p) {
                 e.programs.push(p.into());
             }

@@ -51,6 +51,15 @@ fn programs_of_a_package_follow_path_and_not_what_was_asked_before() {
 }
 
 #[test]
+fn versions_side_by_side_are_all_told() {
+    let d = Root::new("side");
+    d.write("lib/apk/db/installed", "P:kernel\nV:7.3.6\n\nP:kernel\nV:7.2.1\n\nP:kernel\nV:7.3.6\n\n");
+    let ((p, whole), _) = named_at(&d.0, &["kernel"], &[], "");
+    let p = p[0].as_ref().unwrap();
+    assert_eq!((&p.version[..], &p.others[..], whole), ("7.2.1", &["7.3.6".to_owned()][..], true));
+}
+
+#[test]
 fn a_database_not_read_whole_says_so() {
     let d = Root::new("part");
     d.write("var/lib/pacman/local/zlib-1-1/files", "%FILES%\n");

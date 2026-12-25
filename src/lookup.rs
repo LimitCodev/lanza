@@ -2,7 +2,7 @@
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
 use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search, why};
-use std::{fs, path::Path};
+use std::{fmt::Write as _, fs, path::Path};
 
 pub struct Answer {
     pub query: String,
@@ -160,7 +160,10 @@ fn packages(out: &mut [Answer]) -> bool {
     let mut found = found.into_iter();
     for a in out.iter_mut().filter(|a| open(a)) {
         let Some(p) = found.next().flatten() else { continue };
-        let (path, note) = brings(&p.programs);
+        let (path, mut note) = brings(&p.programs);
+        if !p.others.is_empty() {
+            let _ = write!(note, "; also installed: {}", some(&p.others));
+        }
         *a = Answer {
             package: Some((p.name, p.version)),
             files: Vec::new(),
