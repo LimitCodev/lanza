@@ -1,0 +1,118 @@
+//! Packages of managers that give each one a directory of its own, so that a file's path names its package: Flatpak, Nix,
+//! snap and Homebrew. Nothing here needs a list of files, so nothing is cached.
+
+use super::Owner;
+use crate::cache::{base, bytes};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// The most read of a file that tells a version; the real ones hold a few KB.
+const MAX: u64 = 1 << 20;
+/// Where snaps are mounted; the second on distributions that keep `/` to themselves (Fedora, Arch).
+const SNAP: [&str; 2] = ["/snap", "/var/lib/snapd/snap"];
+const CELLAR: &str = "/home/linuxbrew/.linuxbrew/Cellar";
+
+/// The package of the file `p`, its version empty when the package gives none.
+pub fn owner(p: &str) -> Owner {
+    // Before following links: every program of every snap is a link to `snap` itself.
+    if let Some(o) = snap_owner(p) {
+        return Some(o);
+    }
+    let real = fs::canonicalize(p).ok()?;
+    store(real.to_str()?).or_else(|| flatpak(&real)).or_else(|| keg(&real))
+}
+
+/// `/snap/bin/firefox`, `/snap/bin/lxd.lxc`, the link `/snap/bin/lxc` to that one, and `.desktop` files, named
+/// `firefox_firefox.desktop`.
+fn snap_owner(p: &str) -> Owner {
+    let (dir, file) = p.rsplit_once('/')?;
+    if let Some(mount) = dir.strip_suffix("/bin").filter(|d| d.ends_with("/snap")) {
+        let to = fs::read_link(p).ok()?;
+        let to = to.to_str()?.rsplit('/').next()?;
+        let name = if to == "snap" { file } else { to }.split('.').next()?;
+        return Some((name.into(), snap_version(Path::new(mount), name)?));
+    }
+    let name = file.split_once('_').filter(|_| dir.ends_with("/snapd/desktop/applications"))?.0;
+    Some((name.into(), SNAP.iter().find_map(|m| snap_version(Path::new(m), name))?))
+}
+
+fn snap_version(mount: &Path, name: &str) -> Option<String> {
+    let t = bytes(&mount.join(name).join("current/meta/snap.yaml"), MAX)?;
+    let t = String::from_utf8_lossy(&t);
+    let v = t.lines().find_map(|l| l.strip_prefix("version:")).unwrap_or_default();
+    Some(v.trim().trim_matches(['"', '\'']).into())
+}
+
+/// `/nix/store/<32 characters>-ripgrep-14.1.1/bin/rg`. Nix's own rule: the version starts after the first dash that no
+/// letter follows. The programs of a package split in parts are in the one called `bin`.
+fn store(p: &str) -> Owner {
+    let (hash, name) = p.split_once("/nix/store/")?.1.split('/').next()?.split_at_checked(32)?;
+    let name = name.strip_prefix('-').filter(|_| hash.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+    let name = name.strip_suffix("-bin").unwrap_or(name);
+    let dash = name.match_indices('-').find(|(i, _)| name[i + 1..].starts_with(|c: char| !c.is_ascii_alphabetic()));
+    let (name, ver) = dash.map_or((name, ""), |(i, _)| (&name[..i], &name[i + 1..]));
+    Some((name.into(), ver.into()))
+}
+
+/// `<installation>/app/<id>/<arch>/<branch>/<commit>/export/bin/<id>`: the commit's directory holds a file `deploy`.
+fn flatpak(real: &Path) -> Owner {
+    let d = real.ancestors().find(|d| d.file_name().is_some_and(|n| n.len() == 64) && d.join("deploy").is_file())?;
+    Some((d.ancestors().nth(3)?.file_name()?.to_str()?.into(), deployed(d)?))
+}
+
+/// The version of the Flatpak at `d`, as `flatpak list` gives it. `deploy` is a `GVariant`: names and texts end with
+/// a NUL, and this name, 16 bytes long at a multiple of 8, needs no filling before its text.
+fn deployed(d: &Path) -> Option<String> {
+    const KEY: &[u8] = b"appdata-version\0";
+    let b = bytes(&d.join("deploy"), MAX)?;
+    let at = b.windows(KEY.len()).position(|w| w == KEY).map(|i| i + KEY.len());
+    let v = at.and_then(|i| b.get(i..)?.split(|c| *c == 0).next()).unwrap_or_default();
+    Some(String::from_utf8_lossy(v).into_owned())
+}
+
+/// `<prefix>/Cellar/<formula>/<version>/bin/x`: each version leaves a receipt.
+fn keg(real: &Path) -> Owner {
+    // The path first: every file no package owns comes through here.
+    let (prefix, rest) = real.to_str()?.split_once("/Cellar/")?;
+    let mut f = rest.split('/');
+    let (name, ver) = (f.next()?, f.next()?);
+    let receipt = format!("{prefix}/Cellar/{name}/{ver}/INSTALL_RECEIPT.json");
+    Path::new(&receipt).is_file().then(|| (name.into(), ver.into()))
+}
+
+/// The package called `name`, for those that bring no program or none on `PATH`: what it is, and its versions.
+pub fn named(name: &str) -> Option<(String, Vec<String>)> {
+    let mut flatpaks = vec![PathBuf::from("/var/lib/flatpak")];
+    flatpaks.extend(base("XDG_DATA_HOME", ".local/share").map(|d| d.join("flatpak")));
+    named_in(name, &flatpaks, &SNAP.map(PathBuf::from), Path::new(CELLAR))
+}
+
+fn named_in(name: &str, flatpaks: &[PathBuf], snaps: &[PathBuf], cellar: &Path) -> Option<(String, Vec<String>)> {
+    // `..` is a directory of all of these.
+    if name.is_empty() || name.starts_with('.') || name.contains('/') {
+        return None;
+    }
+    let list = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    for (kind, what) in [("app", format!("Flatpak app: flatpak run {name}")), ("runtime", "Flatpak runtime".into())] {
+        // <arch>/<branch>/active, a link to the commit in use.
+        let arches = flatpaks.iter().flat_map(|f| list(&f.join(kind).join(name)));
+        let branches = arches.flat_map(|a| list(&a));
+        let mut found: Vec<String> = branches.filter_map(|b| deployed(&b.join("active"))).collect();
+        found.sort();
+        found.dedup();
+        if !found.is_empty() {
+            return Some((what, found));
+        }
+    }
+    if let Some(v) = snaps.iter().find_map(|m| snap_version(m, name)) {
+        return Some(("snap".into(), vec![v]));
+    }
+    let kegs = list(&cellar.join(name)).into_iter().filter(|d| d.join("INSTALL_RECEIPT.json").is_file());
+    let kegs: Vec<String> = kegs.filter_map(|d| Some(d.file_name()?.to_str()?.to_owned())).collect();
+    (!kegs.is_empty()).then(|| ("Homebrew formula".into(), kegs))
+}
+
+#[cfg(test)]
+mod tests;

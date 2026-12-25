@@ -27,7 +27,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install) or a system with none of the four. The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install). The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 `PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
@@ -41,7 +41,7 @@ A name is tried in this order, and the first that fits answers:
 3. **A desktop app** of that name, case and accents aside: `app`. When its program is gone, `path` is `-` and the note
    says so.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
-5. **An installed package**: `pkg`. The note lists the programs it brings, `runs as rg`, or `no programs`.
+5. **An installed package**: `pkg`, of the four databases or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
    Where several versions are installed side by side, as rpm does with kernels, it ends with `also installed:` and the others.
 6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
    --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
@@ -126,8 +126,9 @@ answer follows its journal and nothing is cached.
 
 ## Known limits
 
-- Packages are read from pacman, dpkg, apk and rpm only (rpm where its database is SQLite: Fedora, RHEL 9 and later, not
-  openSUSE or RHEL 8); for those of Nix or Flatpak `package` is `-`.
+- rpm's packages are read where its database is SQLite: Fedora, RHEL 9 and later, not openSUSE or RHEL 8.
+- A Nix package is told for a program (`rg` is of `ripgrep`) and is not found by its own name. Flatpaks are looked for in the
+  system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
 - An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its
   options change which program runs (`-S`, `PATH=`).
 - What a script wrapper finally runs is not said: `~/.local/bin/docker` may run podman.
