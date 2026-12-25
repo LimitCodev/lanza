@@ -51,10 +51,12 @@ fn flatpak_apps_and_runtimes() {
             (&format!("{app}/deploy"), deploy),
             (&format!("{app}/export/bin/org.x.App"), b""),
             (&format!("{run}/deploy"), b"flathub\0no version"),
+            (&format!("flatpak/app/org.x.App/x86_64/beta/{COMMIT}/deploy"), b"appdata-version\0v3\0"),
         ],
         &[
             ("flatpak/app/org.x.App/current", "x86_64/stable"),
             ("flatpak/app/org.x.App/x86_64/stable/active", COMMIT),
+            ("flatpak/app/org.x.App/x86_64/beta/active", COMMIT),
             ("flatpak/runtime/org.x.Platform/x86_64/25.08/active", COMMIT),
             ("flatpak/exports/bin/org.x.App", "../../app/org.x.App/current/active/export/bin/org.x.App"),
         ],
@@ -62,7 +64,8 @@ fn flatpak_apps_and_runtimes() {
     assert_eq!(t.owner("flatpak/exports/bin/org.x.App"), "org.x.App v4.3.0");
     let named = |n| named_in(n, &[t.0.join("flatpak")], &[], &t.0);
     let one = |what: &str, v: &str| Some((what.to_owned(), vec![v.to_owned()]));
-    assert_eq!(named("org.x.App"), one("Flatpak app: flatpak run org.x.App", "v4.3.0"), "once, not again by `current`");
+    let app = ("Flatpak app: flatpak run org.x.App".to_owned(), vec!["v4.3.0".to_owned(), "v3".to_owned()]);
+    assert_eq!(named("org.x.App"), Some(app), "the one `flatpak run` starts first");
     assert_eq!(named("org.x.Platform"), one("Flatpak runtime", ""));
     assert_eq!((named("org.x"), named(".."), named("")), (None, None, None));
 }
@@ -109,11 +112,13 @@ fn homebrew_kegs() {
         &[
             ("Cellar/ripgrep/15.1.0/INSTALL_RECEIPT.json", b"{}"),
             ("Cellar/ripgrep/15.1.0/bin/rg", b""),
+            ("Cellar/ripgrep/14.0/INSTALL_RECEIPT.json", b"{}"),
+            ("Cellar/ripgrep/9.0/INSTALL_RECEIPT.json", b"{}"),
             ("Cellar/x/1/bin/x", b""),
         ],
-        &[("bin/rg", "../Cellar/ripgrep/15.1.0/bin/rg")],
+        &[("bin/rg", "../Cellar/ripgrep/15.1.0/bin/rg"), ("opt/ripgrep", "../Cellar/ripgrep/15.1.0")],
     );
     assert_eq!((t.owner("bin/rg"), t.owner("Cellar/x/1/bin/x")), ("ripgrep 15.1.0".into(), "-".into()));
     let named = named_in("ripgrep", &[], &[], &t.0.join("Cellar"));
-    assert_eq!(named, Some(("Homebrew formula".into(), vec!["15.1.0".into()])));
+    assert_eq!(named, Some(("Homebrew formula".into(), ["15.1.0", "14.0", "9.0"].map(str::to_owned).into())));
 }

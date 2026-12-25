@@ -94,14 +94,11 @@ fn named_in(name: &str, flatpaks: &[PathBuf], snaps: &[PathBuf], cellar: &Path) 
     if name.is_empty() || name.starts_with('.') || name.contains('/') {
         return None;
     }
-    let list = |d: &Path| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
     for (kind, what) in [("app", format!("Flatpak app: flatpak run {name}")), ("runtime", "Flatpak runtime".into())] {
-        // <arch>/<branch>/active, a link to the commit in use.
-        let arches = flatpaks.iter().flat_map(|f| list(&f.join(kind).join(name)));
-        let branches = arches.flat_map(|a| list(&a));
-        let mut found: Vec<String> = branches.filter_map(|b| deployed(&b.join("active"))).collect();
-        found.sort();
-        found.dedup();
+        let dirs = flatpaks.iter().map(|f| f.join(kind).join(name));
+        // <arch>/<branch>/active, a link to the commit in use; `current`, to the <arch>/<branch> that `flatpak run` starts.
+        let all = dirs.clone().flat_map(|d| list(&d)).flat_map(|arch| list(&arch));
+        let found = first(dirs.map(|d| d.join("current")), all, |b| deployed(&b.join("active")));
         if !found.is_empty() {
             return Some((what, found));
         }
@@ -109,9 +106,27 @@ fn named_in(name: &str, flatpaks: &[PathBuf], snaps: &[PathBuf], cellar: &Path) 
     if let Some(v) = snaps.iter().find_map(|m| snap_version(m, name)) {
         return Some(("snap".into(), vec![v]));
     }
-    let kegs = list(&cellar.join(name)).into_iter().filter(|d| d.join("INSTALL_RECEIPT.json").is_file());
-    let kegs: Vec<String> = kegs.filter_map(|d| Some(d.file_name()?.to_str()?.to_owned())).collect();
+    let used = fs::canonicalize(cellar.with_file_name("opt").join(name)).ok();
+    let kegs = first(used.into_iter(), list(&cellar.join(name)).into_iter(), |d| keg(&d.join("x")).map(|k| k.1));
     (!kegs.is_empty()).then(|| ("Homebrew formula".into(), kegs))
+}
+
+fn list(d: &Path) -> Vec<PathBuf> {
+    fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect()
+}
+
+/// The versions at the paths of `used`, which run when nothing else is said, and then the others, each once.
+fn first(
+    used: impl Iterator<Item = PathBuf>,
+    all: impl Iterator<Item = PathBuf>,
+    version: impl Fn(&Path) -> Option<String>,
+) -> Vec<String> {
+    let mut found: Vec<String> = used.filter_map(|p| version(&p)).collect();
+    let mut rest: Vec<String> = all.filter_map(|p| version(&p)).filter(|v| !found.contains(v)).collect();
+    rest.sort();
+    rest.dedup();
+    found.append(&mut rest);
+    found
 }
 
 #[cfg(test)]
