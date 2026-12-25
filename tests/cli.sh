@@ -50,7 +50,7 @@ fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_H
 limit=$(command -v timeout) fpath=$tmp/a:$tmp/link:$tmp/b
 row() { fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp##g"; }
 check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
-check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but this user cannot run it"
+check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but not executable: mode 0600"
 check noexec_fails_need "$(status fake --need zzdenied)" 1
 check other_case "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
 check file "$(row "$tmp/b/zzp")" "cmd	/b/zzp	-"
@@ -82,6 +82,27 @@ c=$tmp/cache/lsinstalled; check private_cache "$(stat -c %a "$c" "$c/cmds" | tr 
 sleep 0.05; sed -i 's/zzdeniedx/zzforged/' "$c/cmds"; chmod 622 "$c/cmds"
 check writable_cache "$(fake --search zzforged | tail -1)" "# no match: zzforged"
 rm "$c/cmds" && mkfifo "$c/cmds"; check fifo_cache "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
+# Programs that are there with their permissions and still fail to start: the kernel's answer would be "No such file".
+s() { printf '%b' "$2" > "$tmp/a/$1" && chmod 755 "$tmp/a/$1"; }
+s zzgone '#!/opt/nope/python3\n'; s zzcrlf '#!/bin/sh\r\n'; s zzenv '#!/usr/bin/env zz-nope\n'; s zzplain 'echo\n'; s zzempty '#!\n'
+s zzloop "#!$tmp/a/zzloop\n"; s zzvia "#!$tmp/b/zzdenied\n"; app broken "Zz Broken" zzgone
+why() { fake "$@" | tail -1 | cut -f2,6 | sed "s#$tmp##g"; }
+check why_interpreter "$(why zzgone)" "noexec	there, but its interpreter is not there: /opt/nope/python3"
+check why_crlf "$(why zzcrlf)" "noexec	there, but its interpreter is not there: /bin/sh\r"
+check why_env "$(fpath=$fpath:/usr/bin why zzenv)" "noexec	there, but its interpreter is not on PATH: zz-nope"
+check why_interpreter_denied "$(why zzvia)" "noexec	there, but its interpreter does not run: /b/zzdenied"
+check why_loop "$(why zzloop)" "noexec	there, but its #! lines lead from script to script without end"
+check why_app "$(why "Zz Broken")" \
+    "app	desktop id broken.desktop; its program does not run: its interpreter is not there: /opt/nope/python3"
+check why_fails_need "$(status fake --need zzgone) $(status fake --need "Zz Broken")" "1 1"
+check no_shebang_runs_in_a_shell "$(why zzplain) $(why zzempty)" "cmd	- cmd	-"
+if [ "$(uname -m)" = x86_64 ]; then
+    { head -c 18 "$bin"; printf '\xb7\0'; tail -c +21 "$bin"; } > "$tmp/a/zzarm" && chmod 755 "$tmp/a/zzarm"
+    want="noexec	there, but built for aarch64, not for x86_64"
+    # Where qemu is registered, or a container hides whether it is, nothing is claimed.
+    if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs 7f454c46.*b700 /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
+    check why_other_machine "$(why zzarm)" "$want"
+fi
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
     json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }

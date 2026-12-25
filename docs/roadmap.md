@@ -8,8 +8,8 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 to 3 are the extra
 commands they still ran.
 
-1. **Why `noexec`.** Say why a file does not run for this user: its mode, owner and group (`0700 root`,
-   `0750 root:wireshark`) and file capabilities.
+1. **File capabilities in `noexec`.** A program whose capabilities a container withholds fails with "Operation not
+   permitted" and is still a `cmd`. The other reasons are told ([why](lsinstalled.md#why-it-does-not-run)).
 2. **What a wrapper runs.** `~/.local/bin/docker` is a shell script that `exec`s podman; agents read the file to
    find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.
 3. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the

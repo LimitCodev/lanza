@@ -18,7 +18,7 @@ One header line, then one line per name, in the order asked, the missing ones in
 query	kind	path	package	version	note
 Brave	app	/usr/bin/brave	brave-bin	1:1.96.61-1	desktop id brave-browser.desktop
 ripgrep	pkg	/usr/bin/rg	ripgrep	16.0.0-1	runs as rg
-cupsd	noexec	/usr/bin/cupsd	cups	2:2.4.20-2	there, but this user cannot run it
+cupsd	noexec	/usr/bin/cupsd	cups	2:2.4.20-2	there, but this user cannot run it: mode 0700, owner root:root
 nosuch	missing	-	-	-	-
 ```
 
@@ -33,8 +33,8 @@ nosuch	missing	-	-	-	-
 A name is tried in this order, and the first that fits answers:
 
 1. **A file**, when it holds a `/`: `cmd`, `noexec` or `missing`, about that file only.
-2. **A program on `PATH`** of exactly that name: `cmd`, or `noexec` when no copy of it can be run by this user. Other
-   copies are in the note: `also /usr/bin/docker (shadowed)`. A file reached through two names of one directory (`/bin`
+2. **A program on `PATH`** of exactly that name: `cmd`, or `noexec` when it does not run ([why](#why-it-does-not-run)).
+   Other copies are in the note: `also /usr/bin/docker (shadowed)`. A file reached through two names of one directory (`/bin`
    and `/usr/bin` on a merged `/usr`) counts once.
 3. **A desktop app** of that name, case and accents aside: `app`. When its program is gone, `path` is `-` and the note
    says so.
@@ -46,7 +46,32 @@ A name is tried in this order, and the first that fits answers:
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
-and usable: not `missing`, not `noexec`, and no app without its program.
+and usable: not `missing`, not `noexec`, and no app whose program is gone or does not run.
+
+## Why it does not run
+
+A file can be there, with its permissions, and still fail with "No such file or directory" or "Exec format error". The
+file's first bytes tell, read as the kernel reads them; the program is not started. The note of a `noexec` says which:
+
+| note, after `there, but` | what to look at |
+|---|---|
+| `not executable: mode 0644` | nobody may run it |
+| `this user cannot run it: mode 0750, owner root:wireshark` | the group or user to be |
+| `on a file system mounted noexec` | the mount |
+| `its interpreter is not there: /opt/venv/bin/python3` | the `#!` line; a virtual environment that was moved |
+| `its interpreter is not there: /bin/sh\r` | the file has Windows line ends |
+| `its interpreter is not on PATH: node` | what `#!/usr/bin/env` looks for |
+| `its interpreter does not run: PATH`, `its #! lines lead from script to script without end` | the interpreter |
+| `its loader is not there: /lib/ld-musl-x86_64.so.1` | a program built for another C library |
+| `built for aarch64, not for x86_64` | the wrong download |
+| `its file is cut short or damaged` | an interrupted download |
+
+An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
+
+Not looked at: shared libraries, security policies (AppArmor, SELinux, Landlock), and file capabilities a container
+withholds. Not guessed: a file this user may run but not read, and another machine's program where an emulator (qemu) is
+registered or, as in a container, that cannot be seen. A script without `#!` is a `cmd`: a shell runs it, though a direct
+`execve` does not. `--search` and `--all` list programs by their permissions alone and do not look inside.
 
 ## Searching and listing
 

@@ -1,7 +1,7 @@
 //! Is each of these names installed: one answer per name, in the order asked, the missing ones included. A name is a
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
-use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search};
+use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search, why};
 use std::{fs, path::Path};
 
 pub struct Answer {
@@ -14,6 +14,8 @@ pub struct Answer {
     pub package: Option<(String, String)>,
     /// The files whose owner is asked for (for an app, see `search::owner`), while `package` is not known.
     files: Vec<String>,
+    /// Whether starting `path` is known to fail.
+    broken: bool,
     /// For a reader: other copies, the program that runs, why it does not.
     pub note: Option<String>,
 }
@@ -21,12 +23,12 @@ pub struct Answer {
 impl Answer {
     fn new(query: &str, kind: &'static str, path: Option<String>, note: Option<String>) -> Self {
         let files = path.iter().cloned().collect();
-        Answer { query: query.into(), kind, path, package: None, files, note }
+        Answer { query: query.into(), kind, path, package: None, files, broken: false, note }
     }
 
-    /// Installed and usable: not missing, not forbidden to this user, not an app whose program is gone.
+    /// Installed and usable: not missing, not a program that does not run, not an app whose program is gone or does not.
     pub fn usable(&self) -> bool {
-        matches!((self.kind, &self.path), ("cmd" | "app", Some(_)) | ("pkg", _))
+        !self.broken && matches!((self.kind, &self.path), ("cmd" | "app", Some(_)) | ("pkg", _))
     }
 }
 
@@ -59,10 +61,27 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
+    for a in out.iter_mut().filter(|a| a.usable()) {
+        does_it_start(a);
+    }
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
     assign(&mut out, owners);
     out
+}
+
+/// Looks inside the program of an answer: one that cannot start is `noexec`, and an app or package says so.
+fn does_it_start(a: &mut Answer) {
+    let Some(why) = a.path.as_deref().and_then(why::broken) else { return };
+    let why = if a.kind == "cmd" { format!("there, but {why}") } else { format!("its program does not run: {why}") };
+    let old = a.note.take();
+    // The reason first for a program, whose note may go on with a list of copies.
+    let notes = if a.kind == "cmd" { [Some(why), old] } else { [old, Some(why)] };
+    a.note = Some(notes.into_iter().flatten().collect::<Vec<_>>().join("; "));
+    a.broken = true;
+    if a.kind == "cmd" {
+        a.kind = "noexec";
+    }
 }
 
 /// Gives each answer its package, from the `owners` of all their files in order. Every owner is taken, needed or not:
@@ -87,13 +106,11 @@ fn file(p: &str) -> (&str, Option<Answer>) {
     let there = fs::metadata(p).is_ok_and(|m| m.is_file());
     let a = match cmds::which(p) {
         Some(q) => Some(Answer::new(p, "cmd", Some(q), None)),
-        None if there => Some(Answer::new(p, "noexec", Some(p.into()), Some(NOEXEC.into()))),
+        None if there => Some(Answer::new(p, "noexec", Some(p.into()), Some(why::denied(p)))),
         None => None,
     };
     (p, a)
 }
-
-const NOEXEC: &str = "there, but this user cannot run it";
 
 /// The program `name`, asked for as `query`: the first copy in `PATH` that runs, the others in the note.
 fn program<'a>(query: &'a str, name: &str, dirs: &[String]) -> (&'a str, Option<Answer>) {
@@ -108,7 +125,7 @@ fn program<'a>(query: &'a str, name: &str, dirs: &[String]) -> (&'a str, Option<
         notes.push(format!("runs as {name}"));
     }
     if first.is_none() {
-        notes.push(NOEXEC.into());
+        notes.push(why::denied(&path));
     }
     if !copies.is_empty() {
         let kind = |runs| if runs { "shadowed" } else { "noexec" };

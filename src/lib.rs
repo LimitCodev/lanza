@@ -16,3 +16,4 @@ pub mod out;
 pub mod pkg;
 pub mod rank;
 pub mod search;
+pub mod why;
