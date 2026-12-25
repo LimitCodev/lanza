@@ -9,14 +9,16 @@ the old file or the new one, never half of one. Each ends with a marker line, so
 
 A stamp is `inode.ctime_seconds.ctime_nanoseconds.size` of a file or directory, or `-` when it does not exist. ctime, not
 mtime: it moves with every change mtime sees and with `chmod`, and no program can set it back, while `tar`, `rsync -t`
-and `cp -p` put mtime back. Four rules keep a stamp from vouching for something it did not see:
+and `cp -p` put mtime back. Five rules keep a stamp from vouching for something it did not see:
 
 1. It is taken **before** reading what it stands for, so a change during the read moves it.
 2. When the change it saw is less than 20 ms old (2 s on a file system that keeps whole seconds), another change could
    leave the same stamp: the answer is given and nothing is saved.
 3. When a directory or a database is there and cannot be read (a sandbox, mode 0711), or a package manager is at work,
    what was read is an answer and not a cache.
-4. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.
+4. The package databases are stamped again **after** reading: one that changed meanwhile is read again, twice at most, and a name
+   not found in one that never stood still says that it may be installed.
+5. The device is not part of it: it changes with every container of one image, and the cache would never serve twice.
 
 Not covered: two disk images built whole, with every ctime set to the same second, that share one cache directory.
 

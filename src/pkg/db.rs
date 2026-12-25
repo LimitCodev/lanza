@@ -27,7 +27,8 @@ pub type Owners = HashMap<String, (String, String)>;
 /// What the databases say.
 pub struct Db {
     pub owners: Owners,
-    /// (package, version) of the installed packages that own no program.
+    /// (package, version) of the installed packages that own no program: a version all of
+    /// whose programs belong to another one of the package too.
     pub bare: Vec<(String, String)>,
     /// Whether every database there could be read to its end: else a package missing here may be installed.
     pub whole: bool,
@@ -265,7 +266,7 @@ pub fn scan(root: &Path, extra: &[String]) -> Db {
     s.dpkg();
     s.apk();
     s.rpm();
-    let with: HashSet<&str> = s.owners.values().map(|(n, _)| &n[..]).collect();
-    s.all.retain(|(n, _)| !with.contains(&n[..]));
+    let with: HashSet<&(String, String)> = s.owners.values().collect();
+    s.all.retain(|p| !with.contains(p));
     Db { owners: s.owners, bare: s.all, whole: s.whole, busy: s.busy }
 }
