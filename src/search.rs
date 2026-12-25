@@ -1,12 +1,13 @@
 //! `--search` and `--all`: apps and `PATH` programs ranked together, the way the launcher does, exact names first.
 //! Every path is checked on the spot, so a stale cache never shows a program that is gone.
 
+use crate::sys::io::{self, Write};
+use crate::sys::prelude::*;
 use crate::{
     cmds, desktop, exec,
     item::{Action, Item},
     needle, out, pkg, rank,
 };
-use std::io::{self, Write};
 
 const CAP: usize = 20;
 

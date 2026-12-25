@@ -1,6 +1,7 @@
 //! One line the launcher can show: its text, the same text folded for matching, how often it was picked, what picking it does.
 
 use crate::fold::fold;
+use crate::sys::prelude::*;
 
 pub enum Action {
     /// A `.desktop` app: its raw `Exec`, run through `exec::argv` only when picked.

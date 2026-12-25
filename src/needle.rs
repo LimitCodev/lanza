@@ -1,6 +1,8 @@
 //! Which names can match the words asked, without looking at each of the thousands that cannot. A first look only: it lets
 //! through every name that could match, and `rank` or the caller decides.
 
+use crate::sys::prelude::*;
+
 /// What is asked for: a name fits when it may match every word of any one of these lists. An empty list fits all.
 pub type Asked = [Vec<String>];
 
@@ -20,7 +22,7 @@ pub fn may(name: &str, toks: &[String]) -> bool {
 
 /// Whether an item with these texts can fit `asked`: each word may be in another of them.
 pub fn fit(texts: &[&str], asked: &Asked) -> bool {
-    let has = |t: &String| texts.iter().any(|s| may(s, std::slice::from_ref(t)));
+    let has = |t: &String| texts.iter().any(|s| may(s, crate::sys::slice::from_ref(t)));
     asked.iter().any(|toks| toks.iter().all(has))
 }
 

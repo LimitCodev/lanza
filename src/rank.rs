@@ -1,7 +1,8 @@
 //! Which items match the query and in what order: every word must appear; the name beats the generic name and keywords.
 
+use crate::sys::cmp::Reverse;
+use crate::sys::prelude::*;
 use crate::{fold::fold, item::Item};
-use std::cmp::Reverse;
 
 pub fn tokens(query: &str) -> Vec<String> {
     query.split_whitespace().map(|w| fold(w).into_iter().collect()).collect()

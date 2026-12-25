@@ -2,7 +2,8 @@
 //! packages in such a file. Pages are read one at a time, never the whole file (100 MB on a desktop), and nothing in it is
 //! trusted: every number is checked, and a damaged file ends in `None`.
 
-use std::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Path};
+use crate::sys::prelude::*;
+use crate::sys::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Path};
 
 /// The largest record read; rpm refuses a header above it too.
 const MAX: usize = 256 << 20;

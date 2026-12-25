@@ -1,15 +1,16 @@
 //! Apps from `.desktop` files (Desktop Entry spec 1.5): where they live, which to show, their name in the user's language.
 
+use crate::sys::prelude::*;
+use crate::sys::{
+    collections::HashSet,
+    env, fs,
+    path::{Path, PathBuf},
+};
 use crate::{
     cmds,
     item::{Action, Item},
     locale::{locale, locales},
     needle::{ALL, Asked, fit},
-};
-use std::{
-    collections::HashSet,
-    env, fs,
-    path::{Path, PathBuf},
 };
 
 #[derive(Default, Debug, PartialEq)]

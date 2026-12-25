@@ -2,7 +2,8 @@
 //! list of tagged values (<https://rpm.org/docs/latest/manual/format_header.html>).
 
 use super::sqlite::{Sqlite, columns};
-use std::path::Path;
+use crate::sys::path::Path;
+use crate::sys::prelude::*;
 
 /// Fedora's place, and the older one; on Fedora the second is a link to the first.
 pub const PLACES: [&str; 2] = ["usr/lib/sysimage/rpm/rpmdb.sqlite", "var/lib/rpm/rpmdb.sqlite"];

@@ -1,8 +1,9 @@
 //! Is each of these names installed: one answer per name, in the order asked, the missing ones included. A name is a
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
+use crate::sys::prelude::*;
+use crate::sys::{fmt::Write as _, fs, path::Path};
 use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search, why};
-use std::{fmt::Write as _, fs, path::Path};
 
 pub struct Answer {
     pub query: String,

@@ -1,6 +1,7 @@
 //! The user's language, as the translated keys of a `.desktop` file name it.
 
-use std::env;
+use crate::sys::env;
+use crate::sys::prelude::*;
 
 /// The locale for messages, as the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set: `es_PE.UTF-8`, `C`, or empty.
 pub fn locale() -> String {

@@ -19,3 +19,6 @@ pub mod pkg;
 pub mod rank;
 pub mod search;
 pub mod why;
+
+#[path = "sys/hosted.rs"]
+mod sys;

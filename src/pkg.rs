@@ -10,15 +10,16 @@ mod index;
 mod rpm;
 mod sqlite;
 
-pub use db::unread;
-use db::{Db, Owners, dir_key};
-use index::{Index, Source};
-use std::{
+use crate::sys::prelude::*;
+use crate::sys::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
     time::Duration,
 };
+pub use db::unread;
+use db::{Db, Owners, dir_key};
+use index::{Index, Source};
 
 /// The most directories indexed besides `bin` and `sbin`: each file asked about by path may bring one, and every entry
 /// of every package is compared with them.

@@ -2,8 +2,9 @@
 //! that another user's file cannot turn against this one. Each cache checks its own stamps on load; any mismatch means
 //! scanning again, never stale data.
 
-use std::{
-    fs,
+use crate::sys::prelude::*;
+use crate::sys::{
+    call, fs,
     io::{self, Read as _, Write as _},
     os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _},
     path::{Path, PathBuf},
@@ -18,7 +19,7 @@ const MAX: u64 = 64 << 20;
 /// The directory in the variable `xdg`, or `~/<under>`. One that is not absolute counts as not set, as the XDG rules say:
 /// with an empty `HOME`, files would go wherever the caller stood.
 pub fn base(xdg: &str, under: &str) -> Option<PathBuf> {
-    let dir = |v| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute());
+    let dir = |v| crate::sys::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute());
     dir(xdg).or_else(|| Some(dir("HOME")?.join(under)))
 }
 
@@ -72,8 +73,7 @@ pub fn fresh(stamp: &str, began: Duration) -> bool {
 /// Opens `p` when it is a regular file of at most `max` bytes. Without blocking: opening a FIFO nobody writes to would
 /// wait for ever, and `/dev/zero` never ends.
 fn open(p: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
-    let flags = rustix::fs::OFlags::NONBLOCK.bits() as i32;
-    let f = fs::File::options().read(true).custom_flags(flags).open(p)?;
+    let f = fs::File::options().read(true).custom_flags(call::NONBLOCK).open(p)?;
     let m = f.metadata()?;
     if m.is_file() && m.len() <= max { Ok((f, m)) } else { Err(io::ErrorKind::InvalidData.into()) }
 }
@@ -107,7 +107,7 @@ pub fn open_own(name: &str) -> Option<(fs::File, u64)> {
 
 /// Whether this user or root owns the file.
 fn my(m: &fs::Metadata) -> bool {
-    m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw()
+    m.uid() == 0 || m.uid() == call::geteuid()
 }
 
 /// The bytes of the cache `p`, only when nobody else can write it: its stamps prove nothing against another user, who can
@@ -137,7 +137,6 @@ const TURN: Duration = Duration::from_secs(1);
 /// file returned is dropped; the kernel ends it when the process dies. `None`, where there is no place for a cache or the
 /// wait took too long, means going on without: the answer never depends on the turn.
 pub fn turn(name: &str) -> Option<fs::File> {
-    use rustix::fs::{FlockOperation as Op, OFlags, flock};
     // Asked for again after waiting in vain: once is enough for one process.
     static GAVE_UP: AtomicBool = AtomicBool::new(false);
     if GAVE_UP.load(Ordering::Relaxed) {
@@ -145,18 +144,18 @@ pub fn turn(name: &str) -> Option<fs::File> {
     }
     let p = path(name)?.with_extension("lock");
     private_dir(&p).ok()?;
-    let flags = (OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32;
+    let flags = call::NOFOLLOW | call::NONBLOCK;
     let f =
         fs::File::options().write(true).create(true).truncate(false).mode(0o600).custom_flags(flags).open(p).ok()?;
-    if flock(&f, Op::NonBlockingLockExclusive).is_ok() {
+    if call::lock(&f, true).is_ok() {
         return Some(f);
     }
     // Shared from here: when the maker is done all go on at once.
     let (start, mut nap) = (Instant::now(), 1);
     while start.elapsed() < TURN {
-        match flock(&f, Op::NonBlockingLockShared) {
+        match call::lock(&f, false) {
             Ok(()) => return Some(f),
-            Err(rustix::io::Errno::WOULDBLOCK) => sleep(Duration::from_millis(nap)),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => sleep(Duration::from_millis(nap)),
             Err(_) => return None,
         }
         nap = (nap * 2).min(16);
@@ -169,7 +168,7 @@ pub fn turn(name: &str) -> Option<fs::File> {
 fn private_dir(p: &Path) -> io::Result<()> {
     let dir = p.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    let mine = fs::metadata(dir)?.uid() == rustix::process::geteuid().as_raw();
+    let mine = fs::metadata(dir)?.uid() == call::geteuid();
     if mine { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
 }
 
@@ -181,7 +180,7 @@ pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
     private_dir(p)?;
     sweep(p);
     // The time too: containers that share a cache directory have the same process ids.
-    let tmp = p.with_extension(format!("tmp{}.{}", std::process::id(), now().as_nanos()));
+    let tmp = p.with_extension(format!("tmp{}.{}", crate::sys::process::id(), now().as_nanos()));
     let mut f = fs::File::options().write(true).create_new(true).mode(0o600).open(&tmp)?;
     let done = f.write_all(bytes).and_then(|()| fs::rename(&tmp, p));
     if done.is_err() {

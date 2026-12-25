@@ -3,7 +3,8 @@
 //! hide all the others.
 
 use super::rpm;
-use std::{
+use crate::sys::prelude::*;
+use crate::sys::{
     collections::{BTreeMap, HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},

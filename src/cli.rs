@@ -2,12 +2,13 @@
 //! bare word, so no program name can be mistaken for one. English only, whatever the locale: its readers are agents
 //! and scripts.
 
-use crate::{lookup, out, search};
-use std::{
+use crate::sys::prelude::*;
+use crate::sys::{
     error::Error,
     ffi::OsString,
     io::{self, BufWriter, Write},
 };
+use crate::{lookup, out, search};
 
 const HELP: &str = "\
 usage: lsinstalled NAME...                       is each one installed: path, package, version

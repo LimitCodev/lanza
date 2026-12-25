@@ -1,5 +1,7 @@
 //! Text folded for matching: lower case and without accents, one char for one char, so match positions map back.
 
+use crate::sys::prelude::*;
+
 /// Lower case, accents dropped (`Configuración` -> `configuracion`). Always one char out for one char in.
 pub fn fold_char(c: char) -> char {
     let c = c.to_lowercase().next().unwrap_or(c);
