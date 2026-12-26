@@ -515,7 +515,12 @@ On Debian 12, Ubuntu 24.04, Alpine, Fedora and AlmaLinux 9, after installing and
 same changes as the lists of `dpkg-query`, `dnf` and apk's database before and after. Asked while Alpine's `apk` and Fedora's `dnf`
 work, `--state` gives no name.
 
-What it costs the other answers, medians of 1500 alternating rounds against the binary before it: `git` 329 -> 334 us, `zzz` 651 -> 665 us;
+What starts by itself ([state.md](state.md#what-starts-by-itself)), 144 files here, takes `--state` from 5.3 to 9.2 ms, medians of 400 alternating
+rounds. The rest stays as it was, of 2000: `git` 347 -> 342 us, a missing name 915 -> 904. The binary is 931 -> 1005 KB. Each `statx`
+that it makes there was failed once with an error of the disk: no state got another name. In Debian 12, after installing nginx, cron and systemd,
+`--since` told the services that they had enabled, and in Fedora and Alpine (OpenRC) those of cronie, OpenSSH and dropbear.
+
+What `--since` cost the other answers, medians of 1500 alternating rounds against the binary before it: `git` 329 -> 334 us, `zzz` 651 -> 665 us;
 `--all`, of 150: 11.45 -> 11.56 ms. The binary is 772 -> 894 KB.
 
 ## What is not as it was installed

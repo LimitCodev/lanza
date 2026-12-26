@@ -8,10 +8,12 @@
 mod changes;
 mod kept;
 mod record;
+mod starts;
 mod take;
 
 use crate::sys::prelude::*;
 use crate::sys::{
+    env,
     fmt::Write as _,
     io::{self, Write},
     path::Path,
@@ -22,7 +24,7 @@ use crate::{
 };
 use changes::{KINDS, rows};
 pub use kept::is_id;
-use record::{State, What};
+use record::What;
 use take::{Taken, take};
 
 /// Prints the name of what is installed now; `since`, what changed after that name was given too. Returns whether
@@ -30,7 +32,11 @@ use take::{Taken, take};
 pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io::Result<Option<bool>> {
     let before = since.and_then(kept::load);
     let today = take::dirs();
-    let now = take(&before.as_ref().map_or(today.clone(), State::dirs));
+    let home = env::var("HOME").ok().filter(|h| h.starts_with('/'));
+    let now = match &before {
+        Some(b) => take(&b.dirs(), b.home()),
+        None => take(&today, home.as_deref()),
+    };
     let before = match (since, before, &now) {
         // Never kept, or thrown away, and still what is installed.
         (Some(id), None, Ok(n)) if n.state.id() == id => Some(n.state.clone()),
@@ -50,7 +56,8 @@ pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io
     // The one asked about goes on being asked about: it is among the newest too.
     let _ = before.as_ref().map(kept::save);
     let elsewhere = before.as_ref().is_some_and(|b| b.dirs() != today);
-    let same = now.is_ok() && changes.is_empty() && !elsewhere && !apart;
+    let another = before.as_ref().is_some_and(|b| b.home() != home.as_deref());
+    let same = now.is_ok() && changes.is_empty() && !elsewhere && !another && !apart;
     let (id, mut note) = match &now {
         Ok(n) => (n.state.id(), about(n)),
         Err(why) => (String::new(), format!("not known: {why}")),
@@ -63,6 +70,9 @@ pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io
     }
     if elsewhere {
         note += "; PATH leads to other directories now, not looked at: take a new --state";
+    }
+    if another {
+        note += "; HOME is another one now, not looked at: take a new --state";
     }
     if now.is_ok_and(|n| !kept::save(&n.state)) {
         note += "; not kept: its file in the cache could not be written, set XDG_CACHE_HOME to a directory that can";
@@ -77,7 +87,11 @@ fn about(t: &Taken) -> String {
     // A link to a package's program is no program more.
     let (own, links) = (count(What::Program, &|v| !v.starts_with('-')), count(What::Program, &|v| v.starts_with('-')));
     let links = if links > 0 { format!(" and {links} links") } else { String::new() };
-    let mut s = format!("{} packages, {own} programs{links} of no package", count(What::Package, &|_| true));
+    let mut s = format!(
+        "{} packages, {own} programs{links} of no package, {} files that start something",
+        count(What::Package, &|_| true),
+        count(What::Start, &|_| true)
+    );
     let shut = count(What::Directory, &|v| v == "shut");
     if shut > 0 {
         let _ = write!(s, "; {shut} directories of PATH this user cannot list");

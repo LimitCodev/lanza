@@ -14,6 +14,7 @@ and the launcher end to end on Xvfb. A step it reports as skipped has not passed
 | `tests/cli.sh` | what [lsinstalled.md](lsinstalled.md) promises: columns, kinds, notes, exit codes |
 | `src/audit/tests*` | a file installed as a package manager does it, changed in one way, and looked at again; gzip against the program itself |
 | `src/state/tests.rs`, `tests/state.sh` | states as text and what is different between two; the command, on directories changed in one way at a time |
+| `src/state/starts/tests.rs` | what starts by itself, on a made-up machine: units, cron, accounts, keys, agents' settings, files that cannot be read |
 | `src/sys/tests*` | the layer in place of std ([no-libc.md](no-libc.md)): the same questions to both |
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |

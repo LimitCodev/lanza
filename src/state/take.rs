@@ -1,6 +1,9 @@
 //! What is installed now: all packages from one reading of their databases, and what is in the directories of `PATH` beside them.
 
-use super::record::{Program, Record, State, What};
+use super::{
+    record::{Program, Record, State, What},
+    starts,
+};
 use crate::sys::prelude::*;
 use crate::sys::{fs, mem, path::Path, thread::sleep, time::Duration};
 use crate::{
@@ -44,8 +47,8 @@ pub fn dirs() -> Vec<String> {
     all
 }
 
-/// What is installed now, with the programs in `dirs`; or why it could not be seen whole.
-pub fn take(dirs: &[String]) -> Result<Taken, String> {
+/// What is installed now, with the programs in `dirs` and what starts by itself for `home`; or why it could not be seen whole.
+pub fn take(dirs: &[String], home: Option<&str>) -> Result<Taken, String> {
     for _ in 0..4 {
         let (began, stamps) = (cache::now(), pkg::moved());
         let mut packages = pkg::all(dirs)?;
@@ -61,6 +64,8 @@ pub fn take(dirs: &[String]) -> Result<Taken, String> {
         let wait = fresh.map(|r| if r.value.contains(".0.") { 700 } else { 25 });
         let record = |(key, value, _)| Record { what: What::Package, key, value };
         records.extend(packages.into_iter().map(record));
+        records.extend(starts::all("", home));
+        records.extend(home.map(|h| Record { what: What::Home, key: h.into(), value: String::new() }));
         taken.state = State::new(records);
         match wait {
             // Installed meanwhile, its programs would be told as nobody's.

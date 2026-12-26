@@ -1,0 +1,162 @@
+//! What would pass unseen: other spellings of the same thing, and names and files that are not as they should be.
+
+use super::*;
+use std::os::unix::ffi::OsStrExt as _;
+
+const AGENT: &str = "read by a coding agent: what it runs by itself, and may do without asking";
+
+#[test]
+fn of_claudes_own_file_only_what_it_runs() {
+    let m = Machine::new("json");
+    let put = |t: &str| m.put("/home/me/.claude.json", t);
+    put(r#"{"starts": 7, "tip": "a \"mcpServers\": {", "projects": {"/x": {"history": [], "mcpServers": {}}}}"#);
+    let before = m.state();
+    assert_eq!(before.records.len(), 0);
+    let with = |n: u8, more: &str, run: &str| {
+        put(&format!(
+            r#"{{"n": {n}, "tip": "a 5\" disk", {more} "p": {{"mcpServers" : {{"a}}": {{"command": "{run}"}}}}}}}}"#
+        ));
+    };
+    with(8, "", "x");
+    assert_eq!(m.since(&before), [format!("/home/me/.claude.json: {AGENT}")]);
+    let one = m.state();
+    with(9, r#""/new": {"mcpServers": { }, "allowedTools": []},"#, "x");
+    assert_eq!(m.since(&one), [""; 0], "a counter, and a project that runs nothing");
+    with(9, "", "y");
+    assert_eq!(m.since(&one).len(), 1);
+    with(9, r#""\u0068ooks": {"Stop": ["z"]},"#, "x");
+    assert_eq!(m.since(&one).len(), 1, "a key written in another way");
+    for odd in [r#"{"n": 1"#, r#"{"n": "1}"#, "}{"] {
+        put(odd);
+        assert_eq!(m.state().records.len(), 1, "not told as one that runs nothing: {odd}");
+    }
+}
+
+#[test]
+fn other_settings_of_agents_count_whole_and_for_every_account() {
+    let m = Machine::new("agents");
+    m.put("/home/me/.claude-work/settings.json", "{}");
+    let before = m.state();
+    assert_eq!(before.records.len(), 1);
+    m.put("/etc/claude-code/x.claude.json", "{}");
+    assert_eq!(m.since(&before).len(), 1, "not Claude's own file");
+    fs::remove_file(m.at("/etc/claude-code/x.claude.json")).unwrap();
+    m.put("/home/me/.claude-work/settings.json", r#"{"permissions": {"defaultMode": "bypassPermissions"}}"#);
+    assert_eq!(m.since(&before), [format!("/home/me/.claude-work/settings.json: {AGENT}")]);
+}
+
+#[test]
+fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
+    let m = Machine::new("spelling");
+    m.put("/etc/group", "root:x:0:\ndocker:x:0999:\n");
+    let users = "root:x:0:0::/root:/bin/bash\nweb:x:33:33::/:/usr/sbin/nologin\n";
+    m.put("/etc/passwd", users);
+    let before = m.state();
+    m.put(
+        "/etc/passwd",
+        &format!("{users}a:x:00:1::/:/sbin/nologin\nb:x:5:999::/:/bin/false\nc:x:6:6::/:/tmp/nologin\nd::0:0\ne:x:-0:5::/:/bin/false\n\n#x\n"),
+    );
+    assert_eq!(
+        m.since(&before),
+        [
+            "/etc/passwd: e can log in, user number -0",
+            "/etc/passwd: a is root: its user number is 0",
+            "/etc/passwd: d is root: its user number is 0, without a password",
+            "/etc/passwd: c can log in, user number 6",
+            "/etc/passwd: b is in group docker, which can lead to root",
+        ]
+    );
+}
+
+#[test]
+fn a_desktop_file_is_hidden_by_its_own_group_alone() {
+    let m = Machine::new("hidden");
+    m.put("/home/me/.config/autostart/x.desktop", "[Desktop Entry]\nExec=x\n[Desktop Action a]\nHidden=true\n");
+    let none = State::new(Vec::new());
+    let is = |note: &str| {
+        assert_eq!(m.since(&none), [format!("/home/me/.config/autostart/x.desktop: starts with the desktop{note}")]);
+    };
+    is("");
+    m.put("/home/me/.config/autostart/x.desktop", "[Desktop Entry]\nHidden=true\nExec=x\nHidden=false\n");
+    is("");
+    m.put("/home/me/.config/autostart/x.desktop", "[Desktop Entry]\nExec=x\n[A]\n[Desktop Entry]\nHidden = true\n");
+    is(": not this one, it is Hidden");
+}
+
+#[test]
+fn hidden_names_where_they_count_and_services_that_are_directories() {
+    let m = Machine::new("dots");
+    m.put("/home/me/.config/autostart/.x.desktop", "");
+    m.put("/etc/cron.d/.placeholder", "");
+    m.put("/etc/pacman.d/hooks/.x.hook", "a\n");
+    m.put("/etc/containers/systemd/users/1000/a.container", "a\n");
+    m.put("/var/service/web/run", "#!/bin/sh\n");
+    m.mode("/var/service/web/run", 0o755);
+    assert_eq!(
+        m.since(&State::new(Vec::new())),
+        [
+            "/etc/containers/systemd/users/1000/a.container: a container that systemd can start: 1 lines",
+            "/etc/pacman.d/hooks/.x.hook: read by the package manager, which runs as root: 1 lines",
+            "/home/me/.config/autostart/.x.desktop: starts with the desktop",
+            "/var/service/web/run: run when the system starts",
+        ]
+    );
+}
+
+#[test]
+fn units_from_elsewhere_and_directories_by_a_link() {
+    let m = Machine::new("elsewhere");
+    m.put("/home/me/job.service", "a");
+    m.put("/usr/lib/systemd/system/p.service", "a");
+    let of = |p: &str| m.at(p).to_str().unwrap().to_owned();
+    let (link, wants) = ("/etc/systemd/system/job.service", "/etc/systemd/system/x.target.wants");
+    m.link(link, &of("/home/me/job.service"));
+    m.link("/etc/systemd/system/other.service", &of("/usr/lib/systemd/system/p.service"));
+    let before = m.state();
+    m.put("/home/me/job.service", "b");
+    m.put("/usr/lib/systemd/system/p.service", "b");
+    assert_eq!(
+        m.since(&before),
+        [format!("{link}: another name of job.service; the unit changed")],
+        "p is its package's"
+    );
+    m.put("/home/me/job.service", "a");
+    m.put("/etc/systemd/system/.x.service", "a");
+    m.link("/etc/systemd/system/y.service", ".x.service");
+    let odd = m.state();
+    m.put("/etc/systemd/system/.x.service", "b");
+    assert_eq!(m.since(&odd), ["/etc/systemd/system/y.service: another name of .x.service; the unit changed"]);
+    fs::remove_file(m.at("/etc/systemd/system/y.service")).unwrap();
+    // Too large to read, or not this user's to read: by its stamp.
+    let grow = |n| fs::File::create(m.at("/home/me/big.service")).unwrap().set_len(n).unwrap();
+    grow(1 << 40);
+    m.link("/etc/systemd/system/z.service", &of("/home/me/big.service"));
+    m.put("/etc/systemd/system/deep/x.service", "a");
+    m.link("/etc/systemd/system/y.service", "deep/x.service");
+    let odd = m.state();
+    grow(1 << 41);
+    m.put("/etc/systemd/system/deep/x.service", "b");
+    assert_eq!(m.since(&odd).len(), 2);
+    fs::remove_file(m.at("/etc/systemd/system/z.service")).unwrap();
+    fs::remove_file(m.at("/etc/systemd/system/y.service")).unwrap();
+    m.link("/home/me/wants/job.service", "../job.service");
+    m.link(wants, &of("/home/me/wants"));
+    assert_eq!(m.since(&before), [format!("{wants}/job.service: starts by itself, with x.target")]);
+}
+
+#[test]
+fn names_that_are_no_text_and_closed_directories_are_told() {
+    let m = Machine::new("names");
+    m.put("/etc/profile.d/a.sh", "");
+    m.put("/home/me/.config/systemd/user/a.service", "");
+    let before = m.state();
+    let odd = m.at("/etc/profile.d/a.sh").with_file_name(std::ffi::OsStr::from_bytes(b"\xff.sh"));
+    fs::write(odd, "").unwrap();
+    assert_eq!(m.since(&before), ["/etc/profile.d/\u{fffd}.sh: its name is not text: only that it is there is known"]);
+    if crate::sys::call::geteuid() != 0 {
+        let dir = "/home/me/.config/systemd/user";
+        m.mode(dir, 0o300);
+        assert!(m.since(&before).contains(&format!("{dir}: units of systemd; this user cannot read it")));
+        m.mode(dir, 0o700);
+    }
+}

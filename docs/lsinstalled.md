@@ -134,8 +134,8 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 
 ## What changed
 
-`--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it:
-[state.md](state.md).
+`--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it, and what
+starts by itself since then: [state.md](state.md).
 
 ## Escapes and JSON
 
