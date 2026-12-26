@@ -46,9 +46,16 @@ printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" | tee "$tmp"/{a/zzp,b/zzp,b/zzdenied
 chmod 755 "$tmp"/{a/zzp,b/zzp,b/zzdeniedx,b/ZZCase} && chmod 600 "$tmp/b/zzdenied"
 app() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$2" "$3" > "$tmp/applications/$1.desktop"; }
 app ok "Zz Café" "zzp %U"; app gone "Zz Gone" zz-gone
-fake() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$limit" "${patience:-10}" "$bin" "$@"; }
+asis() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" XDG_DATA_DIRS="$tmp" XDG_DATA_HOME="$tmp" "$limit" "${patience:-10}" "$bin" "$@"; }
 limit=$(command -v timeout) fpath=$tmp/a:$tmp/link:$tmp/b
+# The answer without what every program here says of its package: that is checked once.
+nobody="no system package has it"
+fake() { asis "$@" | sed "s#; $nobody\$##;s#	$nobody\$#	-#"; }
 row() { fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp##g"; }
+check nobodys "$(asis "$tmp/b/zzp" zzp /usr/bin/env $none | tail -n +2 | cut -f6 | sed "s#$tmp##")" "$nobody
+also /b/zzp (shadowed); $nobody
+-
+-"
 check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
 check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but not executable: mode 0600"
 check noexec_fails_need "$(status fake --need zzdenied)" 1

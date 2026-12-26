@@ -82,14 +82,17 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
     assign(&mut out, owners);
-    // `-` says that nobody's package has it: not so where no package can be seen.
-    let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.files.iter().any(|f| pkg::could_have(f)));
-    if let Some(first) = unowned.next()
-        && let Some(b) = pkg::blind(Path::new("/"))
-    {
-        for a in [first].into_iter().chain(unowned) {
-            a.note = Some(a.note.take().map_or_else(|| b.clone(), |n| format!("{n}; {b}")));
-        }
+    let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()).peekable();
+    // Whoever reads `-` cannot tell "of no package" from "not known", and asks the package manager.
+    let blind = unowned.peek().and_then(|_| pkg::blind(Path::new("/")));
+    for a in unowned {
+        let why = match &blind {
+            Some(_) if !a.files.iter().any(|f| pkg::could_have(f)) => continue,
+            Some(b) => b,
+            None if pkg::partial() => pkg::PART,
+            None => "no system package has it",
+        };
+        a.note = Some(a.note.take().map_or_else(|| why.into(), |n| format!("{n}; {why}")));
     }
     out
 }
