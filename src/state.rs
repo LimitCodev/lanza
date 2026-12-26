@@ -37,8 +37,11 @@ pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io
         (Some(_), None, _) => return Ok(None),
         (_, b, _) => b,
     };
+    // Taken inside a sandbox that hides the package database, and outside: every package would have come or gone, and every
+    // program with it.
+    let apart = matches!((&before, &now), (Some(b), Ok(n)) if b.has_packages() != n.state.has_packages());
     let changes = match (&before, &now) {
-        (Some(b), Ok(n)) => rows(b, n),
+        (Some(b), Ok(n)) if !apart => rows(b, n),
         _ => Vec::new(),
     };
     let cap = |_| if all { usize::MAX } else { CAP };
@@ -47,7 +50,7 @@ pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io
     // The one asked about goes on being asked about: it is among the newest too.
     let _ = before.as_ref().map(kept::save);
     let elsewhere = before.as_ref().is_some_and(|b| b.dirs() != today);
-    let same = now.is_ok() && changes.is_empty() && !elsewhere;
+    let same = now.is_ok() && changes.is_empty() && !elsewhere && !apart;
     let (id, mut note) = match &now {
         Ok(n) => (n.state.id(), about(n)),
         Err(why) => (String::new(), format!("not known: {why}")),
@@ -55,11 +58,14 @@ pub fn run(o: &mut impl Write, since: Option<&str>, all: bool, json: bool) -> io
     if since.is_some() && same {
         note.insert_str(0, "same; ");
     }
+    if apart {
+        note += "; not compared: only one of the two has packages";
+    }
     if elsewhere {
         note += "; PATH leads to other directories now, not looked at: take a new --state";
     }
     if now.is_ok_and(|n| !kept::save(&n.state)) {
-        note += "; not kept: its file in the cache could not be written";
+        note += "; not kept: its file in the cache could not be written, set XDG_CACHE_HOME to a directory that can";
     }
     report::last(o, "state", &id, &(note + &hidden), json)?;
     Ok(Some(same))
@@ -78,6 +84,8 @@ fn about(t: &Taken) -> String {
     }
     if let Some(m) = pkg::unread(Path::new("/")) {
         let _ = write!(s, "; {m} packages are not read");
+    } else if let Some(b) = pkg::blind(Path::new("/")) {
+        s = s + "; " + &b;
     }
     s
 }

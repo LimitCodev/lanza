@@ -500,6 +500,11 @@ Asked for one by one they took four times as long. The binary is 894 -> 926 KB. 
 - The names of the home directory read once, in place of thirty questions: no faster. Listing 183 names takes ext4 44 us, a question 1.3.
 - A sort of its own for the versions: 12 KB of code and 5 us on every call, `git` included. They are sorted as text instead.
 
+## A package database that cannot be seen
+
+What saying so costs, against the binary before it, medians of 3000 alternating rounds with the same caches: a missing name 972 -> 987 us,
+52 -> 54 page faults; `git` 353 -> 361 us, 25 -> 27. The binary is 926 -> 931 KB.
+
 ## What changed since
 
 `lsinstalled --state` ([state.md](state.md)) on this desktop, 1344 packages and 68 programs of none, median of 200 rounds: 5.2 ms, of

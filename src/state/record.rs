@@ -101,6 +101,10 @@ impl State {
         })
     }
 
+    pub fn has_packages(&self) -> bool {
+        self.records.iter().any(|r| r.what == What::Package)
+    }
+
     pub fn dirs(&self) -> Vec<String> {
         self.records.iter().filter(|r| r.what == What::Directory).map(|r| r.key.clone()).collect()
     }
