@@ -2,7 +2,7 @@
 //! load or to trust. Names, arguments and answers are std's, and every other module is compiled against either: std in the
 //! library (`hosted.rs`), which the launcher and the tests use, and this in the command. `tests.rs` compares the two.
 //!
-//! Linux on `x86_64`, one thread. The command for any other machine is built on std (`build.rs`).
+//! Linux on `x86_64`, one thread: an audit shares its work with processes (`split.rs`). The command for any other machine is built on std (`build.rs`).
 // In `sys/mod.rs`, not `sys.rs`: the library's tests include it by path, and only so are its parts found from there.
 
 mod bytes;
@@ -16,6 +16,7 @@ pub mod io;
 mod meta;
 pub mod path;
 mod resolve;
+mod split;
 #[cfg(not(test))]
 mod start;
 mod stat;
@@ -58,7 +59,7 @@ pub mod process {
 }
 
 pub mod thread {
-    pub use super::call::sleep;
+    pub use super::{call::sleep, split::split};
 }
 
 #[cfg(test)]

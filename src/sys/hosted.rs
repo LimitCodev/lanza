@@ -2,8 +2,47 @@
 
 pub use std::{
     borrow, cmp, collections, env, error, ffi, fmt, fs, io, mem, os, path, prelude::v1 as prelude, process, slice,
-    sync, thread, time,
+    sync, time,
 };
+
+pub mod thread {
+    use rustix::process::{Resource, getrlimit};
+    pub use std::thread::*;
+    use std::{
+        fs::File,
+        iter::from_fn,
+        num::NonZero,
+        os::fd::AsRawFd as _,
+        sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    };
+
+    /// As in `split.rs`, which has the reasons.
+    const MOST: usize = 8;
+    const SPARE: usize = 8;
+
+    /// What `f` says of each of `0..jobs`, in order, on as many processors as this process may use, up to `MOST`.
+    pub fn split(jobs: usize, f: &(dyn Fn(usize) -> Vec<u8> + Sync)) -> Vec<Vec<u8>> {
+        let next = AtomicUsize::new(0);
+        let claim = || Some(next.fetch_add(1, Relaxed)).filter(|i| *i < jobs);
+        let work = || from_fn(claim).map(|i| (i, f(i))).collect::<Vec<_>>();
+        // Threads have their open files in common: those from the first free number up to the limit.
+        let used = File::open("/dev/null").map_or(usize::MAX, |f| f.as_raw_fd() as usize);
+        let limit = getrlimit(Resource::Nofile).current.map_or(usize::MAX, |n| n as usize);
+        let workers = available_parallelism().map_or(1, NonZero::get).min(MOST).min(limit.saturating_sub(used) / SPARE);
+        let mut done = scope(|s| {
+            let helpers: Vec<_> =
+                (1..workers.min(jobs)).map_while(|_| Builder::new().spawn_scoped(s, work).ok()).collect();
+            let mut done = work();
+            // One that failed has said why, and there is no answer without its part.
+            for h in helpers {
+                done.extend(h.join().expect("a thread failed"));
+            }
+            done
+        });
+        done.sort_by_key(|d| d.0);
+        done.into_iter().map(|d| d.1).collect()
+    }
+}
 
 pub mod call {
     use rustix::fs::{Access, FlockOperation as Op, OFlags, StatVfsMountFlags, access, flock, statvfs};

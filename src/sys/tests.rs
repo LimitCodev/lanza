@@ -3,6 +3,7 @@
 
 mod files;
 mod memory;
+mod split;
 
 use super::{
     env,

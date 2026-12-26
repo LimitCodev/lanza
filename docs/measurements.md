@@ -529,13 +529,25 @@ What `--since` cost the other answers, medians of 1500 alternating rounds agains
 
 | | wall | memory |
 |---|---|---|
-| `lsinstalled --audit` | 0.87 s | 27 MB |
-| `lsinstalled --audit --deep`, which reads 18 GB | 43 s | |
+| `lsinstalled --audit`, by eight processes | 0.14 s | 62 MB |
+| the same by one, as it was before | 0.86 s | 28 MB |
+| `lsinstalled --audit --deep`, which reads 18 GB, by one | 43 s | |
 | `pacman -Qkk` | 73 s | |
 | `lsinstalled --audit` in a Fedora image, every file read | 0.17 s | |
 | in an Alpine image, the same | 0.08 s | |
 | on GitHub's Ubuntu runner, 85 826 of 193 285 files read, none of them in memory | 207 s | |
 | the same again, with the files in memory | 9 s | |
+
+By how many processes share it, on 16 processors, medians of 9 alternating rounds:
+
+| processes | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| wall, ms | 853 | 441 | 230 | 138 | 135 | 134 |
+| processor time, ms | 852 | 874 | 900 | 1041 | 1332 | 1543 |
+| memory, MB | 20 | 27 | 36 | 62 | 73 | 88 |
+
+Hence eight at most. What sharing costs the other answers: `git` 348 -> 350 us, a missing name 909 -> 916 us, `--state` 9.09 -> 9.14 ms. The
+binary is 1009 -> 1044 KB. Beside debsums, paccheck and paketkoll: [audit.md](audit.md#against-the-other-tools).
 
 `--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
 `src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.

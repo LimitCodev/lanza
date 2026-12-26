@@ -1,15 +1,17 @@
 #!/bin/bash
 # What lsinstalled promises whoever lets an agent run it, seen from the kernel: it starts no program, opens no socket and
 # writes nothing but its own caches. Every mode is traced, with and without caches. And how the binary is linked: a fixed
-# address or writable relocations would make a memory bug worse. Usage: tests/contract.sh [binary [std]], the second word when it is built on std on purpose.
+# address or writable relocations would make a memory bug worse. Only an audit makes processes, to share its work:
+# tests/audit.sh. Usage: tests/contract.sh [binary [std]], the second word when it is built on std on purpose.
 set -uo pipefail
 bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export XDG_CACHE_HOME=$tmp/cache
+forks='fork|vfork|clone|clone3|'
 # The calls of "$@" that break a promise. Its own start is the first execve.
 broken() {
     strace -f -qq -s 200 -o "$tmp/trace" "$@" > /dev/null 2>&1
-    grep -E '^[0-9]+ +(execve|execveat|fork|vfork|clone|clone3|socket|connect|sendto|sendmsg|bind)\(' "$tmp/trace" | tail -n +2
+    grep -E "^[0-9]+ +(${forks}execve|execveat|socket|connect|sendto|sendmsg|bind)\(" "$tmp/trace" | tail -n +2
     grep -E '^[0-9]+ +(open|openat|openat2|creat)\(.*(O_WRONLY|O_RDWR|O_CREAT)' "$tmp/trace" |
         grep -vF -e "\"$XDG_CACHE_HOME/lsinstalled/" -e '"/dev/null"'
     grep -E '^[0-9]+ +(unlink|unlinkat|rename|renameat|renameat2|mkdir|mkdirat|chmod|fchmodat|link|linkat|symlink|symlinkat|truncate)\(' \
@@ -23,7 +25,7 @@ for round in cold cached; do
     check "names_$round" "$(broken "$bin" sh findutils "$bin" zzqq-no-such-thing)"
     check "search_$round" "$(broken "$bin" --search a)"
     check "all_$round" "$(broken "$bin" --all --json)"
-    check "audit_$round" "$(broken "$bin" --audit)"
+    check "audit_$round" "$(forks='' broken "$bin" --audit)"
     check "state_$round" "$(broken "$bin" --state)"
     check "since_$round" "$(broken "$bin" --since "$("$bin" --state | tail -1 | cut -f4)")"
 done

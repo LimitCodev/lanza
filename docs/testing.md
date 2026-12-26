@@ -5,7 +5,7 @@ What checks that an answer is right, and that a change meant to be faster change
 
 ## On every commit
 
-`scripts/check.sh`: format, lints, unit tests, release build, the three scripts below, the app list against GLib, licenses
+`scripts/check.sh`: format, lints, unit tests, release build, the scripts below, the app list against GLib, licenses
 and the launcher end to end on Xvfb. A step it reports as skipped has not passed.
 
 | Where | What it holds |
@@ -18,6 +18,7 @@ and the launcher end to end on Xvfb. A step it reports as skipped has not passed
 | `src/sys/tests*` | the layer in place of std ([no-libc.md](no-libc.md)): the same questions to both |
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
+| `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
 
 ## A change that must not change an answer
 

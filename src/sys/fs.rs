@@ -28,7 +28,7 @@ pub trait IntoRawFd {
 }
 
 /// An open file, closed when dropped.
-pub struct File(i32);
+pub struct File(pub(super) i32);
 
 impl Drop for File {
     fn drop(&mut self) {

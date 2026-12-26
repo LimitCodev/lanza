@@ -51,7 +51,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | what an installer left to start by itself, or let in | no | no | same answer |
-| which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.8 s: [how](docs/audit.md) |
+| which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.14 s: [how](docs/audit.md) |
 
 Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
 and Homebrew are told by their paths. On other systems (openSUSE, Void) programs and apps are found, and `package` is `-`.

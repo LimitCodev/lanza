@@ -36,7 +36,9 @@ const CHECK_MODE: u32 = 64;
 pub fn audit(a: &mut Audit) {
     let Some(db) = rpm::open(a.root) else { return };
     a.busy |= db.at_work();
-    a.whole &= rpm::headers(&db, |h| package(a, h)).is_some();
+    let (rows, whole) = rpm::rows(&db);
+    a.whole &= whole;
+    a.split(&rows, |r| r.1, |a, r| a.whole &= rpm::header(&db, r.0, |h| package(a, h)).is_some());
 }
 
 pub fn package(a: &mut Audit, h: &Header) -> Option<()> {

@@ -5,12 +5,7 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 
 ## Next
 
-- **`--audit` on several threads.** On a desktop it reads 593 files and asks for the state of 390 000: 0.55 of its 0.87 s. The same
-  questions from 2, 4, 8 and 16 threads take 0.28, 0.14, 0.08 and 0.05 s (a trial apart, 8 cores). `io_uring` would not
-  help: the kernel hands each `statx` to a thread of its own.
 - **Programs that run as root whoever starts them**, of no package, wherever they are: `--audit` looks on `PATH` only.
-- **Compared with paccheck, debsums and [paketkoll](https://github.com/VorpalBlade/paketkoll)**, the closest tool there is: `pacman -Qkk`, which
-  `audit.md` compares with, is the slowest of all.
 
 ## `lsinstalled`
 

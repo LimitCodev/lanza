@@ -1,6 +1,7 @@
 //! rpm's database, on one written by SQLite itself (`tests/data/rpmdb.py`).
 
 use super::*;
+use crate::pkg::rpm::{self as db, Header};
 
 const DB: &[u8] = include_bytes!("../../../tests/data/rpmdb.sqlite");
 const LOG: &[u8] = include_bytes!("../../../tests/data/rpmdb.sqlite-wal");
@@ -27,6 +28,41 @@ fn reads_rpm_with_and_without_changes_in_the_log() {
     settle();
     let (found, again) = d.named(&names, &cache.expect("nothing at work: kept"));
     assert_eq!((found, again), (want("2:9.3-1.fc45").to_vec(), None), "read again, and not kept while rpm works");
+}
+
+/// The names of the packages in `d`, read in one go and one by one, and whether the second says that is all.
+fn both_ways(d: &Root) -> (Vec<String>, Vec<String>, bool) {
+    let file = db::open(&d.0).unwrap();
+    let (mut one, mut other) = (Vec::new(), Vec::new());
+    let _ = db::packages(&file, |name, ver, _| one.push(format!("{name} {ver}")));
+    let (rows, mut whole) = db::rows(&file);
+    for (at, len) in rows {
+        assert_eq!(file.cell(at).map_or(len, |r| r.len() as u64), len);
+        let name = |h: &Header| db::name(h).map(|(n, v)| other.push(format!("{n} {v}")));
+        whole &= db::header(&file, at, name).is_some();
+    }
+    (one, other, whole)
+}
+
+#[test]
+fn packages_one_by_one_are_those_read_in_one_go() {
+    let d = Root::new("rpm-rows");
+    d.write(PLACE, DB);
+    d.write(&format!("{PLACE}-wal"), LOG);
+    let (one, other, whole) = both_ways(&d);
+    assert!(one == other && one.len() > 60 && whole);
+    // One leaf lost: said, and what comes before it is there.
+    let mut b = DB.to_vec();
+    let mut some = 0;
+    for at in (512..b.len()).step_by(512).filter(|&at| DB[at] == 13) {
+        b[at] = 0;
+        d.write(PLACE, &b);
+        let (one, other, whole) = both_ways(&d);
+        assert!(one == other && (one.len() > 60 || !whole));
+        some += usize::from(!whole && !one.is_empty());
+        b[at] = 13;
+    }
+    assert!(some > 0, "no damage left some packages readable: this tested nothing");
 }
 
 #[test]

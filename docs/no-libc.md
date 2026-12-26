@@ -21,7 +21,8 @@ Every module says `use crate::sys::...` where it would say `use std::...`. What 
 | File | In place of |
 |---|---|
 | `sys/start.rs` | the C start code: puts the addresses of the binary right, as it is loaded at a random place, makes them read-only, and calls `main` |
-| `sys/call.rs` | the C functions around system calls, one safe function for each of the 24 used |
+| `sys/call.rs` | the C functions around system calls, one safe function for each of the 24 that any mode uses |
+| `sys/split.rs` | `std::thread::scope`: the work of `--audit` shared by the processors, and the seven calls that only this takes |
 | `sys/heap.rs` | `malloc` |
 | `sys/bytes.rs` | `memcpy`, `memmove`, `memset`, `memcmp` |
 | `sys/{fs,meta,stat,dir,resolve,path,ffi,io,env,time,sync}.rs` | the module of std with that name, as far as it is used |
@@ -29,6 +30,20 @@ Every module says `use crate::sys::...` where it would say `use std::...`. What 
 `HashMap` is a `BTreeMap` here. Making the package cache, the only place with thousands of keys, is no slower for it on a
 desktop with 1300 packages. With 5000 packages and file lists of over a megabyte it takes 7 to 10 % longer than on std, once
 after each upgrade.
+
+## Many processors, one thread
+
+`--audit` shares its work among up to eight processors, and the heap, the statics and all else here are written for one thread.
+So the others are not threads but processes: `fork`, and a pipe for each to send back what it found. Each has a copy of
+all there was until then, which costs nothing until it is written to, and needs no lock, no stack and no storage of its own.
+
+- The parent works too. Whoever is free takes the next package, from a counter in memory that all of them see.
+- What did not come back whole is done again by the parent: that no process or pipe can be made, or that one of them is killed, costs
+  time and never a line of the answer.
+- They end with the parent, however that ends: the kernel is told to kill them then (`PR_SET_PDEATHSIG`), and one that
+  cannot have that does nothing.
+- There are as many as the affinity mask and the control group (`docker run --cpus`) allow. With one, none is made.
+- On std it is threads. `tests/audit.sh` holds both to the answer that one processor gives.
 
 ## What is kept from before
 
@@ -42,7 +57,7 @@ after each upgrade.
 ## `unsafe`
 
 Rust cannot check a system call, a start address or an allocator, so this layer has the `unsafe` that std and glibc had for
-us: in eight files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
+us: in nine files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
 wrote (databases, `.desktop` files, scripts, ELF headers), has none but the call of the processor's own SHA-256
 (`src/audit/digest/sha256.rs`).
 
@@ -53,7 +68,8 @@ wrote (databases, `.desktop` files, scripts, ELF headers), has none but the call
 - `tests/twins.sh` builds the command both ways and compares every answer, error, exit code and cache, byte by byte: this machine's
   programs, and directories made to be awkward.
 - `tests/contract.sh` cuts system calls short on purpose, makes every directory unreadable, takes the memory away and `statx` too,
-  and looks for libraries, threads and writable code.
+  and looks for libraries and writable code.
+- `tests/audit.sh` refuses the processes of an audit, kills them and kills who made them.
 
 ## What it costs
 

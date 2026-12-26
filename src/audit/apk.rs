@@ -19,15 +19,11 @@ pub fn audit(a: &mut Audit) {
             Ok(t) => {
                 // One of no length is what a power cut leaves.
                 a.whole &= !t.is_empty();
-                let mut stanza = Vec::new();
-                for l in t.split(|&c| c == b'\n') {
-                    if l.is_empty() {
-                        package(a, &stanza);
-                        stanza.clear();
-                    } else {
-                        stanza.push(l);
-                    }
-                }
+                let lines: Vec<&[u8]> = t.split(|&c| c == b'\n').collect();
+                let mut stanzas: Vec<&[&[u8]]> = lines.split(|l| l.is_empty()).collect();
+                // What no empty line ends was cut short.
+                stanzas.pop();
+                a.split(&stanzas, |s| s.len() as u64, |a, s| package(a, s));
                 return;
             }
             Err(e) => a.whole &= e.kind() == io::ErrorKind::NotFound,

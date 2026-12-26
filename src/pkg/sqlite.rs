@@ -8,6 +8,9 @@ use crate::sys::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Pat
 /// The largest record read; rpm refuses a header above it too.
 const MAX: usize = 256 << 20;
 
+/// Where a record starts: the page, and the place in it.
+pub type Cell = (usize, usize);
+
 pub struct Sqlite {
     file: fs::File,
     page: usize,
@@ -121,20 +124,43 @@ impl Sqlite {
 
     /// Calls `row` with each record of the table `name`.
     pub fn table(&self, name: &str, row: &mut impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
+        self.walk(self.root(name)?, &mut |b, (_, at)| row(&self.record(b, at)?))
+    }
+
+    /// Where each record of the table `name` is, for `cell`, and how long it is; and whether that is all of them.
+    pub fn cells(&self, name: &str) -> (Vec<(Cell, u64)>, bool) {
+        let mut all = Vec::new();
+        let whole = self.root(name).and_then(|r| {
+            self.walk(r, &mut |b, c| {
+                all.push((c, varint(b, c.1)?.0 as u64));
+                Some(())
+            })
+        });
+        (all, whole.is_some())
+    }
+
+    /// The record that is at `at`.
+    pub fn cell(&self, at: Cell) -> Option<Vec<u8>> {
+        self.record(&self.page(at.0)?, at.1)
+    }
+
+    /// The first page of the table `name`.
+    fn root(&self, name: &str) -> Option<usize> {
         let mut root = None;
         // The first page holds the list of tables: type, name, table, root page, text.
-        self.walk(1, &mut |r| {
-            let c = columns(r)?;
+        self.walk(1, &mut |b, (_, at)| {
+            let r = self.record(b, at)?;
+            let c = columns(&r)?;
             if c.first()? == b"table" && c.get(1)? == &name.as_bytes() {
                 root = be(c.get(3)?, 0, c[3].len());
             }
             Some(())
         })?;
-        self.walk(root?, row)
+        root
     }
 
-    /// Calls `row` with each record of the tree at page `root`.
-    fn walk(&self, root: usize, row: &mut impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
+    /// Calls `row` with each record of the tree at page `root`: the page it starts in, and where.
+    fn walk(&self, root: usize, row: &mut impl FnMut(&[u8], Cell) -> Option<()>) -> Option<()> {
         let mut todo = vec![root];
         // A damaged tree that leads back to itself ends here.
         let mut left = self.budget;
@@ -156,8 +182,8 @@ impl Sqlite {
                 if b[at] == 5 {
                     todo.push(be(&b, c, 4)?);
                 } else {
-                    let r = self.record(&b, c, &mut left)?;
-                    row(&r)?;
+                    left = left.checked_sub(varint(&b, c)?.0)?;
+                    row(&b, (n, c))?;
                 }
             }
         }
@@ -165,13 +191,12 @@ impl Sqlite {
     }
 
     /// The record of the cell at `at` in page `b`, gathered from the pages it continues in.
-    fn record(&self, b: &[u8], at: usize, left: &mut usize) -> Option<Vec<u8>> {
+    fn record(&self, b: &[u8], at: usize) -> Option<Vec<u8>> {
         let (len, n) = varint(b, at)?;
         let (_, m) = varint(b, at + n)?;
         if len > MAX {
             return None;
         }
-        *left = left.checked_sub(len)?;
         // What stays in the first page, by the format's own rule.
         let (most, least) = (self.used - 35, (self.used - 12) * 32 / 255 - 23);
         let here = if len <= most {
