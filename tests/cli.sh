@@ -79,6 +79,40 @@ check mtime_put_back "$(fake --search zznew | tail -1 | cut -f2)" zznew
 chmod 755 "$tmp/c"
 check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" zzhidden
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+# There, but where a shell that read no startup file does not look: the newest version first, no copy twice.
+home=$tmp/home; at() { install -Dm755 "$tmp/a/zzp" "$home/$1"; }
+for v in v9.11.0 v22.3.0 v22.10.1 v8.0.0 v7.0.0; do at ".nvm/versions/node/$v/bin/zznode"; done
+at .cargo/bin/zzcargo; at rust/bin/zzcargo; at .rbenv/versions/3.3.0/bin/zzp; at .local/bin/zzdenied2; chmod 644 "$home/.local/bin/zzdenied2"
+ln -s zzcargo "$home/.cargo/bin/zzsame"; at bin/zzdeni
+off() { HOME=${h-$home} CARGO_HOME=$home/rust fake "$@" | tail -1 | cut -f2,3,6 | sed "s#$tmp/home##g"; }
+n=/.nvm/versions/node
+check off_path "$(off zznode)" \
+    "missing	-	there, but not on PATH: $n/v22.10.1/bin/zznode, $n/v22.3.0/bin/zznode, $n/v9.11.0/bin/zznode, +2 more"
+check off_path_named_by_the_environment "$(off zzcargo)" \
+    "missing	-	there, but not on PATH: /rust/bin/zzcargo, /.cargo/bin/zzcargo"
+check off_path_fails_need "$(HOME=$home status fake --need zznode)" 1
+check off_path_says_no_more "$(off zzdeni)" "missing	-	there, but not on PATH: /bin/zzdeni"
+check on_path_is_a_program "$(off zzp)" "cmd	$tmp/a/zzp	also $tmp/b/zzp (shadowed)"
+check off_path_not_runnable "$(off zzdenied2)" "missing	-	-"
+# What does not start is not offered as if it did, and says why; one that does goes before it, and is told beside a broken one on PATH.
+two() { printf '#!%s\n' "$1" > "$2"; chmod "${3:-755}" "$2"; }
+two /opt/nope/python3 "$home/.local/bin/zzsick"; two /opt/nope/python3 "$tmp/b/zztwo"; two /bin/sh "$home/.local/bin/zztwo"
+two /bin/sh "$home/.local/bin/zzclosed" 010
+check off_path_broken "$(off zzsick)" \
+    "missing	-	there, but not on PATH, and does not run: /.local/bin/zzsick: its interpreter is not there: /opt/nope/python3"
+two /bin/sh "$home/.cargo/bin/zzsick"; check off_path_the_one_that_runs "$(off zzsick)" "missing	-	there, but not on PATH: /.cargo/bin/zzsick"
+check off_path_beside_a_broken_one "$(off zztwo)" \
+    "noexec	$tmp/b/zztwo	there, but its interpreter is not there: /opt/nope/python3; there, but not on PATH: /.local/bin/zztwo"
+[ "$(id -u)" = 0 ] || check off_path_closed "$(off zzclosed | sed 's/, owner.*//')" \
+    "missing	-	there, but not on PATH, and does not run: /.local/bin/zzclosed: this user cannot run it: mode 0010"
+app away "Zz Away" zzcargo
+check off_path_app "$(off "zz away")" "app	-	desktop id away.desktop; its program is there, but not on PATH: /rust/bin/zzcargo, /.cargo/bin/zzcargo"
+install -Dm755 "$tmp/a/zzp" "$home/.volta/bin/zzvolta"; chmod 311 "$home/.volta/bin"
+mapfile -t many < <(seq -f "zznone%g" 5000)
+check off_path_of_many_not_listed "$(off "${many[@]}" zzvolta | cut -f3)" "there, but not on PATH: /.volta/bin/zzvolta"
+check off_path_of_many "$(off "${many[@]}" zznode | cut -f3) $(off "${many[@]}" zzcargo "${many[@]}" | cut -f3)" \
+    "there, but not on PATH: $n/v22.10.1/bin/zznode, $n/v22.3.0/bin/zznode, $n/v9.11.0/bin/zznode, +2 more -"
+check off_path_no_home "$(h='' off zznode) $(cd "$tmp" && h=home off zznode)" "missing	-	- missing	-	-"
 # Files that never end or never answer, and names that hide something.
 mkfifo "$tmp/applications/fifo.desktop" && ln -s /dev/zero "$tmp/applications/zero.desktop"
 app hidden $'Zz \xe2\x80\xaeHid\xc2\x9bden' zzp

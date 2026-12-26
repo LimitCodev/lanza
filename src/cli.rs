@@ -25,7 +25,7 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   query kind path package version note
   kind: cmd (a program: path is what the name runs) | app (a desktop app) | pkg (an installed package of that name;
         note lists its programs) | noexec (there, but it does not run: note says why)
-        | missing
+        | missing (note says where it is when it is there but not on PATH)
   version is the package's, as the package manager (pacman, dpkg, apk or rpm) gives it
 --search and --all print: kind name path package version id    20 lines at most, unless --all
 

@@ -3,7 +3,7 @@
 
 use crate::sys::prelude::*;
 use crate::sys::{fmt::Write as _, fs, path::Path};
-use crate::{cmds, desktop, fold::fold, item::Item, pkg, rank, search, why};
+use crate::{cmds, desktop, fold::fold, item::Item, offpath, pkg, rank, search, why};
 
 pub struct Answer {
     pub query: String,
@@ -63,12 +63,21 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             None => Some("the package database could not be read whole: it may be a package".into()),
         };
         for a in out.iter_mut().filter(|a| open(a)) {
+            if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
+                a.note = Some(there);
+                continue;
+            }
             let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread.clone()).collect();
             a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
     for a in out.iter_mut().filter(|a| a.usable()) {
         does_it_start(a);
+    }
+    for a in out.iter_mut().filter(|a| a.kind == "noexec" && !a.query.contains('/')) {
+        if let Some(Ok(there)) = offpath::find(&a.query, names.len()) {
+            a.note = Some(a.note.take().map_or_else(|| there.clone(), |n| format!("{n}; {there}")));
+        }
     }
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
@@ -149,7 +158,11 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     let path = search::app_path(it);
     let mut notes = vec![format!("desktop id {}", search::app_id(it).unwrap_or_default())];
     if path.is_none() {
-        notes.push(format!("its program is not there: {}", search::app_program(it).unwrap_or_default()));
+        let name = search::app_program(it).unwrap_or_default();
+        notes.push(match offpath::find(&name, 1).filter(|_| !name.contains('/')) {
+            Some(Ok(there) | Err(there)) => format!("its program is {there}"),
+            None => format!("its program is not there: {name}"),
+        });
     }
     let files = search::owned_as(it, path.as_deref()).into();
     Some(Answer { files, ..Answer::new(query, "app", path, Some(notes.join("; "))) })
@@ -165,8 +178,11 @@ fn packages(out: &mut [Answer]) -> bool {
         let Some(p) = found.next().flatten() else {
             if let Some((what, mut versions)) = pkg::bypath::named(&a.query) {
                 let version = versions.remove(0);
-                let note =
-                    if versions.is_empty() { what } else { format!("{what}; also installed: {}", some(&versions)) };
+                let mut note =
+                    if versions.is_empty() { what } else { format!("{what}; also installed: {}", some(&versions, 12)) };
+                if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, 1) {
+                    let _ = write!(note, "; {there}");
+                }
                 *a = Answer {
                     package: Some((a.query.clone(), version)),
                     ..Answer::new(&a.query, "pkg", None, Some(note))
@@ -176,7 +192,7 @@ fn packages(out: &mut [Answer]) -> bool {
         };
         let (path, mut note) = brings(&p.programs);
         if !p.others.is_empty() {
-            let _ = write!(note, "; also installed: {}", some(&p.others));
+            let _ = write!(note, "; also installed: {}", some(&p.others, 12));
         }
         *a = Answer {
             package: Some((p.name, p.version)),
@@ -200,17 +216,16 @@ fn brings(programs: &[String]) -> (Option<String>, String) {
         .filter_map(|p| Some((base(p), cmds::which(&base(p)).filter(|q| real(q) == real(p))?)))
         .collect();
     match &named[..] {
-        [] => (None, format!("programs this user cannot start by name: {}", some(programs))),
+        [] => (None, format!("programs this user cannot start by name: {}", some(programs, 12))),
         [(n, p)] => (Some(p.clone()), format!("runs as {n}")),
-        _ => (None, format!("programs: {}", some(&named.into_iter().map(|n| n.0).collect::<Vec<_>>()))),
+        _ => (None, format!("programs: {}", some(&named.into_iter().map(|n| n.0).collect::<Vec<_>>(), 12))),
     }
 }
 
-/// The first of `v`, and how many are left out.
-fn some(v: &[String]) -> String {
-    const N: usize = 12;
-    let more = if v.len() > N { format!(", +{} more", v.len() - N) } else { String::new() };
-    v[..v.len().min(N)].join(", ") + &more
+/// The first `n` of `v`, and how many are left out.
+pub fn some(v: &[String], n: usize) -> String {
+    let more = if v.len() > n { format!(", +{} more", v.len() - n) } else { String::new() };
+    v[..v.len().min(n)].join(", ") + &more
 }
 
 /// For a missing name, whether a search would show anything: without it, a reader has to run one to be sure.

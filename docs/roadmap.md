@@ -5,10 +5,6 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 
 ## Next
 
-- **There, but not on `PATH`.** A `missing` program that nvm, rustup, pyenv, cargo, or `/usr/lib/jvm` has: a shell that reads no
-  startup file, as an agent's, does not find it. Said in the note, with its path, and looked for only when the name is missing. First because
-  agents are the ones who meet it: the shell they get can lack what the person's has
-  ([a report](https://github.com/anthropics/claude-code/issues/89422)).
 - **`--audit` on several threads.** On a desktop it reads 593 files and asks for the state of 390 000: 0.55 of its 0.87 s. The same
   questions from 2, 4, 8 and 16 threads take 0.28, 0.14, 0.08 and 0.05 s (a trial apart, 8 cores). `io_uring` would not
   help: the kernel hands each `statx` to a thread of its own.

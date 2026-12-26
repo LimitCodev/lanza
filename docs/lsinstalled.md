@@ -41,12 +41,19 @@ A name is tried in this order, and the first that fits answers:
 2. **A program on `PATH`** of exactly that name: `cmd`, or `noexec` when it does not run ([why](#why-it-does-not-run)).
    Other copies are in the note: `also /usr/bin/docker (shadowed)`. A file reached through two names of one directory (`/bin`
    and `/usr/bin` on a merged `/usr`) counts once.
-3. **A desktop app** of that name, case and accents aside: `app`. When its program is gone, `path` is `-` and the note
-   says so.
+3. **A desktop app** of that name, case and accents aside: `app`. When its program is gone, or is not on `PATH`, `path` is `-`
+   and the note says which.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`, of the four databases or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
    Where several versions are installed side by side, as rpm does with kernels, it ends with `also installed:` and the others.
-6. Otherwise `missing`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
+6. Otherwise `missing`. When the program is where nvm, rustup, cargo, pyenv, conda, Go, Homebrew and their like keep theirs, in
+   `/usr/local`, `/opt` or `/usr/lib/jvm`, or in a system directory that `PATH` leaves out, the note says so: `there, but not on PATH:
+   /home/me/.nvm/versions/node/v22.10.1/bin/node`, at most three. Within one manager the highest version goes first (rustup's `stable`
+   before all). Their installers write to the files that a person's shell reads when it starts; an agent's often reads none. Run it by
+   that path. It is still `missing`, and `--need` fails: its name starts nothing. One that does not start is told only when no other does,
+   with the reason: `there, but not on PATH, and does not run: PATH: its loader is not there: ...`. The same is said of a
+   Homebrew formula or a snap, which are `pkg` all the same, and beside a program on `PATH` that is `noexec`. The list of places is in
+   `src/offpath.rs`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
    --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
    A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
@@ -152,20 +159,20 @@ answer follows its journal and nothing is cached.
 
 ## Cost
 
-Medians of 250 runs each, the process start included, in alternating rounds on the machine in
+Medians of 400 runs each, the process start included, in alternating rounds on the machine in
 [measurements.md](measurements.md), taken with `bench/cost.c`:
 
 | command | wall ms | CPU ms | page faults |
 |---|---|---|---|
-| `/bin/true` | 0.50 | 0.46 | 64 |
-| `which brave` | 0.57 | 0.53 | 70 |
-| `lsinstalled brave` | **0.48** | 0.44 | 49 |
-| `lsinstalled git jq rg python3 node docker make curl` | **0.70** | 0.66 | 53 |
-| `lsinstalled ripgrep` (by package name) | 0.97 | 0.93 | 72 |
-| `lsinstalled zlib` (a package without programs) | 0.97 | 0.93 | 72 |
-| `lsinstalled zzz` (missing) | 1.05 | 1.01 | 72 |
-| `lsinstalled --search brave` | 1.10 | 1.05 | 71 |
-| `pacman -Qo /usr/bin/brave` | 14.84 | 14.77 | 1686 |
+| `/bin/true` | 0.48 | 0.44 | 64 |
+| `which brave` | 0.70 | 0.65 | 70 |
+| `lsinstalled brave` | **0.35** | 0.31 | 25 |
+| `lsinstalled git jq rg python3 node docker make curl` | **0.58** | 0.54 | 27 |
+| `lsinstalled ripgrep` (by package name) | 0.64 | 0.60 | 43 |
+| `lsinstalled zlib` (a package without programs) | 0.61 | 0.57 | 43 |
+| `lsinstalled zzz` (missing) | 0.99 | 0.95 | 52 |
+| `lsinstalled --search brave` | 0.69 | 0.65 | 47 |
+| `pacman -Qo /usr/bin/brave` | 15.06 | 14.98 | 1686 |
 
 `lsinstalled --all`, 3300 lines, takes 12 ms. `/bin/true` is dynamically linked, which costs it more than its work.
 
