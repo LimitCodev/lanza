@@ -55,7 +55,9 @@ done
 
 # Nor may an audit that could not read something pass for a clean one.
 for call in getdents64 read; do
-    strace -o /dev/null -e trace=$call -e inject=$call:error=EIO "$bin" --audit --need > "$tmp/audit" 2>&1
+    # Not the calls of the dynamic loader, where there is one: without its libraries the program does not start. --help reads nothing.
+    loads=$(strace -qq -e trace=$call "$bin" --help 2>&1 > /dev/null | grep -c "^$call(")
+    strace -o /dev/null -e trace=$call -e inject=$call:error=EIO:when=$((loads + 1))+ "$bin" --audit --need > "$tmp/audit" 2>&1
     said="$? $(tail -1 "$tmp/audit" | grep -o '^total\|could not be read whole' | paste -sd ' ')"
     if [ "$said" = "1 total could not be read whole" ]; then said=; fi
     check "audit_$call" "$said"
