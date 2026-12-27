@@ -5,6 +5,7 @@ mod dpkg;
 mod gzip;
 mod pacman;
 mod rpm;
+mod split;
 
 use super::{
     Kind,

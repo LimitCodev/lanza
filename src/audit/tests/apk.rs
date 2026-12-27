@@ -145,6 +145,11 @@ fn digests_of_apk_3_and_names_that_are_not_text() {
 fn a_lost_database_is_not_a_clean_answer() {
     let d = Root::new("apk-lost");
     assert!(whole(&d, audit).0, "a machine without apk");
+    // A package ends with an empty line: what comes after the last was not written to its end.
+    d.write("lib/apk/db/installed", "P:a\nV:1\nF:bin\nR:a\n\nP:b\nV:1\nF:bin\nR:b");
+    assert_eq!(d.audit(audit, false).0, ["gone bin/a"]);
+    d.write("lib/apk/db/installed", "P:a\nV:1\nF:bin\nR:a\n\nP:b\nV:1\nF:bin\nR:b\n");
+    assert_eq!(d.audit(audit, false).0, ["gone bin/a", "gone bin/b"]);
     d.write("lib/apk/db/installed", "");
     assert!(!whole(&d, audit).0);
 }

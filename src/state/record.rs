@@ -5,17 +5,22 @@ use crate::sys::fmt::Write as _;
 use crate::sys::prelude::*;
 
 /// Part of what is named: another format gives other names, and no old one is read.
-const MAGIC: &str = "lsinstalled-state 1\n";
+const MAGIC: &str = "lsinstalled-state 2\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum What {
+    /// The home directory it was taken for.
+    Home,
     Directory,
     Program,
     Package,
+    /// Something that starts by itself or lets someone in: `starts.rs`.
+    Start,
 }
 
 impl What {
-    const ALL: [(What, &str); 3] = [(What::Directory, "d"), (What::Program, "f"), (What::Package, "p")];
+    const ALL: [(What, &str); 5] =
+        [(What::Home, "h"), (What::Directory, "d"), (What::Program, "f"), (What::Package, "p"), (What::Start, "s")];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,7 +28,7 @@ pub struct Record {
     pub what: What,
     /// A path, or the name of a package.
     pub key: String,
-    /// The version of a package, `Program` as text, `shut` for a directory that cannot be listed.
+    /// The version of a package, `Program` as text, `shut` for a directory that cannot be listed, what `starts.rs` makes.
     pub value: String,
 }
 
@@ -101,8 +106,20 @@ impl State {
         })
     }
 
+    pub fn has_packages(&self) -> bool {
+        self.records.iter().any(|r| r.what == What::Package)
+    }
+
     pub fn dirs(&self) -> Vec<String> {
-        self.records.iter().filter(|r| r.what == What::Directory).map(|r| r.key.clone()).collect()
+        self.keys(What::Directory).map(str::to_owned).collect()
+    }
+
+    pub fn home(&self) -> Option<&str> {
+        self.keys(What::Home).next()
+    }
+
+    fn keys(&self, of: What) -> impl Iterator<Item = &str> {
+        self.records.iter().filter(move |r| r.what == of).map(|r| &r.key[..])
     }
 
     /// Whether `path` is in a directory that could not be listed.

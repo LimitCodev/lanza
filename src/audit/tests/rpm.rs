@@ -1,7 +1,10 @@
 //! rpm: one package's header, built by hand.
 
 use super::*;
-use crate::{audit::rpm::package, pkg::rpm::Header};
+use crate::{
+    audit::rpm::{audit, package},
+    pkg::rpm::Header,
+};
 
 /// Values of a tag: its type, how many, and their bytes.
 type Tag = (u32, u32, u32, Vec<u8>);
@@ -175,4 +178,35 @@ fn owners_digests_not_known_and_names_that_are_not_text() {
     assert_eq!(told(one(b"n\xff", &good, 8, 64)), ("mode 0600, was 0644".into(), 0));
     assert_eq!(told(one(b"n\xff", &good, 8, 2)), ("6 bytes, was 4".into(), 0));
     assert_eq!(told(one(b"n\xff", &good, 8, 1)), ("its content differs".into(), 0));
+}
+
+const DB: &[u8] = include_bytes!("../../../tests/data/rpmaudit.sqlite");
+
+#[test]
+fn a_database_is_looked_at_whole_or_said_not_to_be() {
+    let d = Root::new("rpm-database");
+    let look = || {
+        let mut a = Audit::new(&d.0, false);
+        audit(&mut a);
+        let mut names: Vec<String> = a.rows.iter().map(|r| r.package.clone().unwrap().0).collect();
+        names.sort();
+        (a.whole, a.packages, a.files, names)
+    };
+    assert_eq!(look(), (true, 0, 0, vec![]), "a machine without rpm");
+    d.write("var/lib/rpm/rpmdb.sqlite", DB);
+    // Packages of 1 to 12 files, none of them there.
+    let all: Vec<String> = (0..12).flat_map(|i| vec![format!("p{i:02}"); i + 1]).collect();
+    assert_eq!(look(), (true, 12, 78, all));
+    let (mut b, mut partial) = (DB.to_vec(), 0);
+    // A page lost: one that leads to others, or that a header goes on in. The rest is still told.
+    for at in (512..DB.len()).step_by(512) {
+        let was = b[at..at + 8].to_vec();
+        b[at..at + 8].fill(0);
+        d.write("var/lib/rpm/rpmdb.sqlite", &b);
+        let (whole, packages, ..) = look();
+        assert!(!whole || packages == 12, "{packages} at {at} without a word");
+        partial += usize::from(!whole && packages > 0);
+        b[at..at + 8].copy_from_slice(&was);
+    }
+    assert!(partial > 0, "no damage left some packages readable: this tested nothing");
 }

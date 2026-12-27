@@ -1,11 +1,7 @@
 //! When a package was installed and when a file last changed.
 
 use crate::sys::prelude::*;
-use crate::sys::{
-    fs::{self, Metadata},
-    os::unix::fs::MetadataExt as _,
-    path::Path,
-};
+use crate::sys::{fs::Metadata, os::unix::fs::MetadataExt as _};
 
 /// Seconds and nanoseconds.
 pub type Time = (i64, i64);
@@ -43,10 +39,9 @@ impl Installed {
     }
 }
 
-/// When a package manager wrote its record `p`: `None` when a copy put it there, which leaves it an older mtime.
-pub fn written(p: &Path) -> Option<Time> {
-    let m = fs::symlink_metadata(p).ok()?;
-    (m.ctime().abs_diff(m.mtime()) <= 2).then_some(changed(&m))
+/// When a package manager wrote its record: `None` when a copy put it there, which leaves it an older mtime.
+pub fn written(m: &Metadata) -> Option<Time> {
+    (m.ctime().abs_diff(m.mtime()) <= 2).then_some(changed(m))
 }
 
 pub fn changed(m: &Metadata) -> Time {

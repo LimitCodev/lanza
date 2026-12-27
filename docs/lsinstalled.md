@@ -11,6 +11,7 @@ lsinstalled --since ID [--all] [--need] [--json]
 
 It starts no program, opens no socket and writes nothing but its caches: `tests/contract.sh` checks it with `strace` on
 every commit. It opens no window and needs no X server, so it works over ssh, in a container, in CI and in an agent's sandbox.
+A sandbox may show the programs and hide the list of packages, which most systems keep in `/var`: every answer [says so](#where-no-package-database-is-seen).
 `lsinstalled --help` prints the usage, in English whatever the locale. `tests/cli.sh` checks what this page says.
 
 ## Looking up names
@@ -30,7 +31,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install). The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install), and the note then says `no system package has it`, so that nobody has to ask the package manager as well. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 `PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
@@ -61,6 +62,25 @@ A name is tried in this order, and the first that fits answers:
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
 and usable: not `missing`, not `noexec`, and no app whose program is gone or does not run.
+
+### Where no package database is seen
+
+Some sandboxes show `/usr` and not `/var`; an image made `FROM scratch` has no packages at all. From inside, the two look the same. The programs
+are still told, and what cannot be known is said and not left to a `-`:
+
+```text
+ripgrep	missing	-	-	-	no package database was found: it may be a package
+git	cmd	/usr/bin/git	-	-	no package database was found
+```
+
+A database that is there in part, as dpkg's list of packages without their files, or closed to this user, says `the package database could
+not be read whole` instead. A program where no package puts one (`~/.local/bin`, `/tmp`) says nothing, unless it leads to one
+that a package could have. With two package managers and one of them hidden, nothing tells that it is missing.
+
+`--search` and `--all` end with `# no package database was found` when that is so of something they list, before the line that says how
+many more there are; `--state` says it in its
+last line, and [`--since`](state.md) does not compare a state taken there with one taken outside. With `--json`, `--search` and `--all`
+do not say it: ask for a name.
 
 ## Why it does not run
 
@@ -114,8 +134,8 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 
 ## What changed
 
-`--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it:
-[state.md](state.md).
+`--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it, and what
+starts by itself since then: [state.md](state.md).
 
 ## Escapes and JSON
 

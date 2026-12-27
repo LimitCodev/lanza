@@ -74,7 +74,9 @@ pub struct Audit<'r> {
     /// Packages of dpkg, which records little.
     pub dpkg: usize,
     /// The user and group shown for those a container does not know; `None` where the kernel knows them all.
-    nobody: Option<u32>,
+    pub nobody: Option<u32>,
+    /// What else there is to do, and can be done at the same time as the packages.
+    pub beside: Option<fn(&mut Audit)>,
     buffer: Vec<u8>,
 }
 
@@ -98,25 +100,34 @@ pub fn leads(p: &Path) -> Vec<u8> {
 
 impl<'r> Audit<'r> {
     pub fn new(root: &'r Path, deep: bool) -> Self {
-        let (rows, undigested, buffer) = (Vec::new(), Vec::new(), Vec::new());
         let users = fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
         let nobody = (!users.split_whitespace().eq(["0", "0", "4294967295"])).then_some(NOBODY);
+        Audit::empty(root, deep, nobody)
+    }
+
+    /// One that has found nothing yet, of the same machine.
+    pub fn like(&self) -> Self {
+        Audit::empty(self.root, self.deep, self.nobody)
+    }
+
+    fn empty(root: &'r Path, deep: bool, nobody: Option<u32>) -> Self {
         Audit {
             root,
             deep,
-            rows,
+            rows: Vec::new(),
             packages: 0,
             files: 0,
             compared: 0,
             vouched: 0,
             unknown: 0,
             unknown_files: 0,
-            undigested,
+            undigested: Vec::new(),
             whole: true,
             busy: false,
             dpkg: 0,
             nobody,
-            buffer,
+            beside: None,
+            buffer: Vec::new(),
         }
     }
 

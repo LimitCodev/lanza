@@ -7,7 +7,7 @@ lsinstalled --audit [--all] [--deep] [--need] [--json]
 Only what was installed, upgraded or removed since some moment is told by [`--since`](state.md), in a few milliseconds.
 
 Compares every file of every package with what pacman, dpkg, apk or rpm recorded when it was installed, and adds the programs
-on `PATH` that no package answers for. On a desktop with 1344 packages, 328 660 files, it takes 0.8 s; `pacman -Qkk`, which finds the same
+on `PATH` that no package answers for. On a desktop with 1344 packages, 328 660 files, it takes 0.14 s on eight processors and 0.85 on one; `pacman -Qkk`, which finds the same
 differences, takes 73. It runs no program, writes nothing but its caches and needs no root.
 
 ```text
@@ -58,6 +58,12 @@ Everything else is read and compared. That is every file when the times prove no
 
 Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the times aside and reads all.
 
+## Many processors
+
+The packages are shared among as many processes as there are processors, eight at most: [how](no-libc.md#many-processors-one-thread).
+The answer is the one that a single process gives, byte by byte, and it stays so when they cannot be made or are killed
+halfway. A container that is given the time of one processor gets one.
+
 ## What it cannot see
 
 - **Root who knows how this works**, unless `--deep`. The times are made to go together again with no more than `touch` and `chmod`:
@@ -81,6 +87,34 @@ Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the
 | the same | `--deep`, 288 080 files read | nothing that the times had vouched for was altered |
 | Debian 12, Alpine, Fedora and AlmaLinux 9, fresh and with packages added; Ubuntu 24.04, fresh | nothing altered | nothing told |
 | Debian 12, Alpine and Fedora, after forging a program's content with its size and mtime kept, setting a setuid bit, deleting, replacing by a link and editing configuration | `dpkg --verify`, `apk audit` | all found; the setuid bit not on Debian, which records none |
+
+### Against the other tools
+
+In containers with some compilers added, eight processors, files in memory; medians of 7 alternating rounds. The nine changes made on purpose:
+the content of a program with its size and mtime kept, a setuid bit, a program removed, a link in place of a program, edited configuration,
+another owner, a directory open to all, a program of no package that hides `ls`, and a program with the content of another.
+
+| Arch, 95 272 files of 223 packages | wall | CPU | found, of 9 |
+|---|---|---|---|
+| `lsinstalled --audit` | 159 ms | 915 ms | 9 |
+| `paketkoll --trust-mtime check` 0.3.16 | 119 ms | 697 ms | 7: not the content with its mtime kept, nor the program of no package |
+| `paccheck --file-properties` | 671 ms | 670 ms | 6: nor the configuration |
+| `lsinstalled --audit --deep` | 462 ms | 2576 ms | 9 |
+| `paketkoll check` | 362 ms | 2499 ms | 8 |
+| `paccheck --file-properties --sha256sum` | 2320 ms | 2319 ms | 7 |
+| `pacman -Qkkq` | 2118 ms | 2117 ms | 7 |
+
+| Debian 12, 21 824 files of 254 packages | wall | CPU | found, of the 6 that dpkg's records or `PATH` can show |
+|---|---|---|---|
+| `lsinstalled --audit` | 70 ms | 537 ms | 6 |
+| `lsinstalled --audit --deep` | 296 ms | 2346 ms | 6 |
+| `paketkoll check` | 221 ms | 1494 ms | 5: not the program of no package |
+| `dpkg --verify` | 1106 ms | 1106 ms | 5 |
+| `debsums -ca` | 1492 ms | 1492 ms | 5 |
+
+So [paketkoll](https://github.com/VorpalBlade/paketkoll) is the faster one, by a quarter, when both read everything and when both go by times.
+On the untouched Arch image it tells 28 267 files that the image leaves out on purpose (`NoExtract`), paccheck 233 and `pacman -Qkkq` 229;
+`lsinstalled` tells 3. That paccheck and `pacman -q` pass over edited configuration is their choice, and each has an option for it.
 
 An independent review found 19 faults in the first version. What could be mended is now a test: an emptied database that passed for a clean machine,
 edited `/etc/sudoers` that a reinstallation vouched for, `/etc/shadow` open to all told as an edit. The numbers are in

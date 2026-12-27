@@ -2,6 +2,7 @@
 //! Every path is checked on the spot, so a stale cache never shows a program that is gone.
 
 use crate::sys::io::{self, Write};
+use crate::sys::path::Path;
 use crate::sys::prelude::*;
 use crate::{
     cmds, desktop, exec,
@@ -79,11 +80,12 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
     if !json {
         writeln!(o, "kind\tname\tpath\tpackage\tversion\tid")?;
     }
-    let mut owners = owners.into_iter();
+    let (mut owners, mut unowned) = (owners.into_iter(), false);
     for (it, path) in &hits {
         let app = matches!(it.action, Action::App { .. });
         let own = owner(app, path.as_deref(), [owners.next().flatten(), owners.next().flatten()]);
         let owner = own.as_ref();
+        unowned |= owner.is_none() && owned_as(it, path.as_deref()).iter().any(|f| pkg::could_have(f));
         let mut f = vec![
             ("kind", Some(if app { "app" } else { "cmd" })),
             ("name", Some(&it.name[..])),
@@ -106,6 +108,9 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
             ]);
         }
         writeln!(o, "{}", out::json(&f))?;
+    }
+    if let Some(b) = Some(()).filter(|()| unowned && !json).and_then(|()| pkg::blind(Path::new("/"))) {
+        writeln!(o, "# {b}")?;
     }
     // Said, not left to inference: an empty list or a cut one reads as "that is all" only to one who knows the rules.
     if !json && hits.is_empty() {

@@ -69,16 +69,40 @@ pub fn moved() -> String {
     stamps(Path::new("/"))
 }
 
+pub(super) fn blank(stamps: &str) -> bool {
+    stamps.split(super::SEP).all(|s| s == "-")
+}
+
+pub const PART: &str = "the package database could not be read whole";
+
+/// Why no package can be told for any program here, when that is so. Without any database it is a machine without packages,
+/// or a sandbox that shows the programs and not the list of what brought them: which of the two cannot be told from inside.
+pub fn blind(root: &Path) -> Option<String> {
+    if !blank(&stamps(root)) {
+        return None;
+    }
+    let why = |m| format!("{m} packages are not read");
+    let none = || if db::closed(root) { PART } else { "no package database was found" }.into();
+    Some(unread(root).map_or_else(none, why))
+}
+
 /// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 4] =
-    [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
+const UNREAD: [(&str, &str); 5] = [
+    ("usr/lib/sysimage/rpm", "rpm"),
+    ("var/lib/rpm", "rpm"),
+    ("nix/var/nix/db", "Nix"),
+    ("var/db/xbps", "xbps"),
+    // Of an image without a package manager ("distroless"): one file for each package.
+    ("var/lib/dpkg/status.d", "dpkg"),
+];
 
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
 pub fn unread(root: &Path) -> Option<&'static str> {
     let read = |m: &str| m == "rpm" && rpm::open(root).is_some();
     let there = |p: &str| match fs::read_dir(root.join(p)) {
         Ok(mut d) => d.next().is_some(),
-        Err(e) => e.kind() == ErrorKind::PermissionDenied,
+        // Closed itself, and not a directory on the way to it, where nothing says that it is there.
+        Err(e) => e.kind() == ErrorKind::PermissionDenied && fs::metadata(root.join(p)).is_ok(),
     };
     UNREAD.iter().find(|(p, m)| there(p) && !read(m)).map(|u| u.1)
 }

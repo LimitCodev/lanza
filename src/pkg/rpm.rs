@@ -1,7 +1,7 @@
 //! rpm's database where it is an SQLite file (Fedora 33, RHEL 9 and later): one row per package, holding its header, a
 //! list of tagged values (<https://rpm.org/docs/latest/manual/format_header.html>).
 
-use super::sqlite::{Sqlite, columns};
+use super::sqlite::{Cell, Sqlite, columns};
 use crate::sys::prelude::*;
 use crate::sys::{fs, path::Path};
 
@@ -26,8 +26,18 @@ pub fn there(root: &Path) -> bool {
 }
 
 /// Calls `package` with the header of each installed package, until it returns `None`.
-pub fn headers(db: &Sqlite, mut package: impl FnMut(&Header) -> Option<()>) -> Option<()> {
+fn headers(db: &Sqlite, mut package: impl FnMut(&Header) -> Option<()>) -> Option<()> {
     db.table("Packages", &mut |r| package(&Header::new(columns(r)?.get(1)?)?))
+}
+
+/// Where the header of each installed package is, for `header`, how long it is, and whether that is all of them.
+pub fn rows(db: &Sqlite) -> (Vec<(Cell, u64)>, bool) {
+    db.cells("Packages")
+}
+
+/// Calls `package` with the header that is at `at`.
+pub fn header(db: &Sqlite, at: Cell, package: impl FnOnce(&Header) -> Option<()>) -> Option<()> {
+    package(&Header::new(columns(&db.cell(at)?)?.get(1)?)?)
 }
 
 /// Calls `package` with each installed package: name, version, and its files as (directory, name).

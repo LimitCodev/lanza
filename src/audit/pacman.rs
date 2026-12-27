@@ -9,31 +9,41 @@ use super::{
 };
 use crate::pkg::db::{self, PACMAN};
 use crate::sys::prelude::*;
-use crate::sys::{borrow::Cow, fs, path::Path};
+use crate::sys::{
+    borrow::Cow,
+    fs::{self, Metadata},
+    io,
+    path::{Path, PathBuf},
+};
 
 pub fn audit(a: &mut Audit) {
     a.busy |= a.root.join("var/lib/pacman/db.lck").exists();
     let conf = settings(a.root);
     let (left_out, kept) = (globs(&conf, "NoExtract"), globs(&conf, "NoUpgrade"));
-    for e in db::list(&a.root.join(PACMAN), &mut a.whole) {
-        let d = db::file_name(&e);
-        let Some((name, ver)) = db::pacman_name(&d) else { continue };
+    let all = db::list(&a.root.join(PACMAN), &mut a.whole).into_iter();
+    // Asked about before it is read: one written again meanwhile is newer than what is said of it here.
+    let all: Vec<_> = all.map(|e| (fs::symlink_metadata(e.join("mtree")), e)).collect();
+    let weigh = |p: &(io::Result<Metadata>, PathBuf)| p.0.as_ref().map_or(0, Metadata::len);
+    a.split(&all, weigh, |a, (mtree, e)| {
+        let d = db::file_name(e);
+        let Some((name, ver)) = db::pacman_name(&d) else { return };
         let list = e.join("files");
         // A package made without one, long ago, has nothing to compare with.
         let Some(t) = fs::read(e.join("mtree")).ok().and_then(|z| gunzip(&z)) else {
             a.whole = false;
-            continue;
+            return;
         };
         // `mtree` is written before the first file, `files` after the last, and neither again: `pacman -D` rewrites `desc`.
-        let from = fs::symlink_metadata(e.join("mtree")).ok().map(|m| changed(&m));
-        let installed = written(&list).and_then(|to| Installed::new(from?, to));
+        let from = mtree.as_ref().ok().map(changed);
+        let to = fs::symlink_metadata(&list).ok().and_then(|m| written(&m));
+        let installed = from.zip(to).and_then(|(from, to)| Installed::new(from, to));
         let config = backup(&list, &mut a.whole);
         let mut files = files(&t);
         for f in &mut files {
             f.config = config.iter().any(|c| *c == *f.path) || kept.fits(&f.path);
         }
         a.package((name, &ver), installed, &files, |p| left_out.fits(p));
-    }
+    });
 }
 
 /// The files of `%BACKUP%`, meant to be edited: a path, a tab and a digest on each line. The last part of the file, after

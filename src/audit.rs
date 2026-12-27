@@ -11,6 +11,7 @@ mod inflate;
 mod pacman;
 pub(crate) mod programs;
 mod rpm;
+mod split;
 pub(crate) mod times;
 
 use crate::sys::prelude::*;
@@ -54,12 +55,17 @@ type Row = report::Row<Kind>;
 pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<bool> {
     let root = Path::new("/");
     let mut a = Audit::new(root, deep);
+    a.beside = Some(programs::audit);
     pacman::audit(&mut a);
     dpkg::audit(&mut a);
     apk::audit(&mut a);
     rpm::audit(&mut a);
-    programs::audit(&mut a);
-    a.rows.sort_by(|x, y| (x.kind, &x.path).cmp(&(y.kind, &y.path)));
+    // Without packages it is still to be done.
+    if let Some(programs) = a.beside.take() {
+        programs(&mut a);
+    }
+    // Of two lines of one kind and path, that of a package first, and those in the order of the packages.
+    a.rows.sort_by(|x, y| (x.kind, &x.path, x.package.is_none()).cmp(&(y.kind, &y.path, y.package.is_none())));
     let clean = sure(&a) && pkg::unread(root).is_none() && a.rows.iter().all(|r| r.kind > Kind::Unread);
 
     // Edited configuration is what it is for: counted, and told when all is asked for.

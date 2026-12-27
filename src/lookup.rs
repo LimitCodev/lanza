@@ -59,8 +59,8 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         let whole = packages(&mut out);
         let unread = match pkg::unread(Path::new("/")) {
             Some(m) => Some(format!("{m} packages are not read: it may be one")),
-            None if whole => None,
-            None => Some("the package database could not be read whole: it may be a package".into()),
+            None if whole => pkg::blind(Path::new("/")).map(|b| b + ": it may be a package"),
+            None => Some(format!("{}: it may be a package", pkg::PART)),
         };
         for a in out.iter_mut().filter(|a| open(a)) {
             if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
@@ -82,6 +82,18 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
     assign(&mut out, owners);
+    let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()).peekable();
+    // Whoever reads `-` cannot tell "of no package" from "not known", and asks the package manager.
+    let blind = unowned.peek().and_then(|_| pkg::blind(Path::new("/")));
+    for a in unowned {
+        let why = match &blind {
+            Some(_) if !a.files.iter().any(|f| pkg::could_have(f)) => continue,
+            Some(b) => b,
+            None if pkg::partial() => pkg::PART,
+            None => "no system package has it",
+        };
+        a.note = Some(a.note.take().map_or_else(|| why.into(), |n| format!("{n}; {why}")));
+    }
     out
 }
 

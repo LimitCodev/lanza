@@ -273,7 +273,7 @@ fn an_unsettled_database_is_not_cached() {
     fs::remove_dir(d.0.join("var/lib/pacman/local/b-1-1")).unwrap();
     d.write("var/lib/dpkg/status", stanza("c", "installed", "1", ""));
     let info = d.0.join("var/lib/dpkg/info");
-    fs::create_dir(&info).unwrap();
+    d.write("var/lib/dpkg/info/c.list", "/usr/bin/c\n");
     assert_eq!(one(""), ("a 1-1".into(), true));
     fs::set_permissions(&info, fs::Permissions::from_mode(0o311)).unwrap();
     let root = fs::read_dir(&info).is_ok(); // root reads everything

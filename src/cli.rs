@@ -37,7 +37,8 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
 
 --state and --since print: kind path package version note    and always end with a line of kind state: its version is the id
   kind: added | changed (a package's note has the version it was) | removed
-  Of: the packages of pacman, dpkg, apk and rpm, and the programs on PATH that none of them has. Not Flatpak's apps
+  Of: the packages of pacman, dpkg, apk and rpm, the programs on PATH that none of them has, and what starts by itself or
+  lets someone in (units, cron, shells, groups, keys, agents' hooks). Not Flatpak's apps
   The states are kept in this user's cache, the last 64; files changed inside a package are for --audit
 
   --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread;

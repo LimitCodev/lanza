@@ -1,15 +1,17 @@
 #!/bin/bash
 # What lsinstalled promises whoever lets an agent run it, seen from the kernel: it starts no program, opens no socket and
 # writes nothing but its own caches. Every mode is traced, with and without caches. And how the binary is linked: a fixed
-# address or writable relocations would make a memory bug worse. Usage: tests/contract.sh [binary [std]], the second word when it is built on std on purpose.
+# address or writable relocations would make a memory bug worse. Only an audit makes processes, to share its work:
+# tests/audit.sh. Usage: tests/contract.sh [binary [std]], the second word when it is built on std on purpose.
 set -uo pipefail
 bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export XDG_CACHE_HOME=$tmp/cache
+forks='fork|vfork|clone|clone3|'
 # The calls of "$@" that break a promise. Its own start is the first execve.
 broken() {
     strace -f -qq -s 200 -o "$tmp/trace" "$@" > /dev/null 2>&1
-    grep -E '^[0-9]+ +(execve|execveat|fork|vfork|clone|clone3|socket|connect|sendto|sendmsg|bind)\(' "$tmp/trace" | tail -n +2
+    grep -E "^[0-9]+ +(${forks}execve|execveat|socket|connect|sendto|sendmsg|bind)\(" "$tmp/trace" | tail -n +2
     grep -E '^[0-9]+ +(open|openat|openat2|creat)\(.*(O_WRONLY|O_RDWR|O_CREAT)' "$tmp/trace" |
         grep -vF -e "\"$XDG_CACHE_HOME/lsinstalled/" -e '"/dev/null"'
     grep -E '^[0-9]+ +(unlink|unlinkat|rename|renameat|renameat2|mkdir|mkdirat|chmod|fchmodat|link|linkat|symlink|symlinkat|truncate)\(' \
@@ -23,7 +25,7 @@ for round in cold cached; do
     check "names_$round" "$(broken "$bin" sh findutils "$bin" zzqq-no-such-thing)"
     check "search_$round" "$(broken "$bin" --search a)"
     check "all_$round" "$(broken "$bin" --all --json)"
-    check "audit_$round" "$(broken "$bin" --audit)"
+    check "audit_$round" "$(forks='' broken "$bin" --audit)"
     check "state_$round" "$(broken "$bin" --state)"
     check "since_$round" "$(broken "$bin" --since "$("$bin" --state | tail -1 | cut -f4)")"
 done
@@ -87,6 +89,32 @@ wrong=$(for call in getdents64 faccessat statx readlinkat openat read; do
     [ $call != readlinkat ] || grep -n '"/usr/bin"' "$tmp/calls" | sed 's/:.*//;s/^/readlinkat /'
 done | xargs -P "$(nproc)" -L 1 bash -c "one \"\$@\"" one)
 check state_after_an_error "$wrong"
+
+# A sandbox may show /usr and not /var, where the packages are written down: said, and never taken for a machine without them.
+places=(); for p in var/lib/pacman/local var/lib/dpkg/{info,status,updates,diversions} {usr/,}lib/apk/db/installed nix/var/nix/db \
+    var/db/xbps {usr/lib/sysimage,var/lib}/rpm{,/rpmdb.sqlite,/rpmdb.sqlite-wal}; do places+=(-P "/$p"); done
+hidden() {
+    strace -qq -o /dev/null "${places[@]}" -e trace=openat,statx,newfstatat,readlinkat -e inject=openat,statx,newfstatat:error="${error:-ENOENT}" "$bin" "$@"
+}
+none="no package database was found"
+is() { check "$1" "$([ "$2" = "$3" ] || printf 'got: %s\nwant: %s' "$2" "$3")"; }
+is hidden_package "$(hidden findutils | tail -1 | cut -f2,6)" "missing	$none: it may be a package"
+is shown_missing "$("$bin" zz-no-such-program | tail -1 | cut -f6)" "-"
+is hidden_owner "$(hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	$none"
+ln -s /usr/lib/os-release "$tmp/zzlink"
+is hidden_link "$(hidden "$tmp/zzlink" | tail -1 | cut -f2,6)" "noexec	there, but not executable: mode 0644; $none"
+is unread_owner "$(error=EIO XDG_CACHE_HOME="$tmp/eio" hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	the package database could not be read whole"
+is hidden_owners "$(hidden /usr/bin/env /usr/bin/ls /usr/bin/cat | grep -c "$none")" 3
+is hidden_and_no_package_could "$(cp "$bin" "$tmp/zzown"; hidden "$tmp/zzown" | tail -1 | cut -f6)" "-"
+is hidden_search "$(hidden --search env | grep -m1 "^#") $(hidden --all | tail -1) $(hidden --all --json | grep -c "$none")" "# $none # $none 0"
+is hidden_state "$(hidden --state | tail -1 | grep -c "^state.*; $none")" 1
+open=$("$bin" --state | tail -1 | cut -f4) shut=$(hidden --state | tail -1 | cut -f4)
+apart="not compared: only one of the two has packages"
+is hidden_since "$(hidden --since "$open" | tail -n +2 | grep -o "^state\|$apart\|^[a-z]*\|same") $(hidden --need --since "$open" > /dev/null; echo $?)" "state
+$apart 1"
+is shown_since "$("$bin" --since "$shut" | tail -n +2 | grep -o "^state\|$apart\|^[a-z]*\|same") $("$bin" --need --since "$shut" > /dev/null; echo $?)" "state
+$apart 1"
+is hidden_same "$(hidden --need --since "$shut" | tail -1 | grep -c 'same;') $("$bin" --since "$open" | tail -1 | grep -c 'same;')" "1 1"
 
 elf=$(LC_ALL=C readelf -hldW "$bin")
 grep -q 'Type:.*DYN' <<< "$elf" || check position_independent "loaded at a fixed address"

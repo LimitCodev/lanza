@@ -252,3 +252,41 @@ fn a_lock_that_apk_or_rpm_holds_is_seen_in_the_kernels_list() {
         assert!(!held("READ", ino) && !held("WRITE", ino + 1) && !all::held(&d.0, b""));
     }
 }
+
+/// One half of dpkg's database without the other gives an answer for some packages: never one for all.
+#[test]
+fn half_a_database_is_not_a_whole_one() {
+    let d = Root::new("half");
+    let whole = || db::scan(&d.0, &[]).whole;
+    assert!(whole(), "none at all is no half");
+    d.write("var/lib/dpkg/status", stanza("a", "installed", "1", ""));
+    assert!(!whole(), "no list of files");
+    d.write("var/lib/dpkg/info/a.list", "/usr/bin/a\n");
+    assert!(whole());
+    d.write("var/lib/dpkg/status", "");
+    assert!(!whole(), "emptied");
+    fs::remove_file(d.0.join("var/lib/dpkg/status")).unwrap();
+    assert!(!whole(), "gone");
+}
+
+/// What is said when no package can be told for anything.
+#[test]
+fn blind_says_whether_there_is_nothing_or_nothing_it_can_read() {
+    let d = Root::new("blind");
+    let blind = || super::super::blind(&d.0).unwrap_or_default();
+    assert_eq!(blind(), "no package database was found");
+    d.write("var/db/xbps/pkgdb.plist", "");
+    assert_eq!(blind(), "xbps packages are not read");
+    fs::remove_dir_all(d.0.join("var/db")).unwrap();
+    d.write("var/lib/dpkg/status.d/base", "");
+    assert_eq!(blind(), "dpkg packages are not read");
+    if crate::sys::call::geteuid() != 0 {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |m| fs::set_permissions(d.0.join("var/lib"), fs::Permissions::from_mode(m)).unwrap();
+        mode(0);
+        assert_eq!(blind(), super::super::PART, "nor is rpm there because nobody can look");
+        mode(0o755);
+    }
+    d.write("var/lib/dpkg/status", "");
+    assert_eq!(blind(), "");
+}

@@ -12,7 +12,7 @@ use super::{
 use alloc::vec::Vec;
 use core::{arch::asm, time::Duration};
 
-type Res<T> = Result<T, Error>;
+pub(super) type Res<T> = Result<T, Error>;
 
 /// Flags for `OpenOptions::custom_flags`: a FIFO does not hold up who opens it, and a link is not followed.
 pub const NONBLOCK: i32 = 0o4000;
@@ -28,7 +28,7 @@ pub fn as_bytes(p: &Path) -> &[u8] {
 }
 
 /// The numbers of the calls.
-mod nr {
+pub(super) mod nr {
     pub const READ: usize = 0;
     pub const WRITE: usize = 1;
     pub const CLOSE: usize = 3;
@@ -40,10 +40,16 @@ mod nr {
     pub const MREMAP: usize = 25;
     pub const NANOSLEEP: usize = 35;
     pub const GETPID: usize = 39;
+    pub const FORK: usize = 57;
+    pub const WAIT4: usize = 61;
     pub const FLOCK: usize = 73;
     pub const GETCWD: usize = 79;
+    pub const GETRLIMIT: usize = 97;
     pub const GETEUID: usize = 107;
+    pub const GETPPID: usize = 110;
     pub const STATFS: usize = 137;
+    pub const PRCTL: usize = 157;
+    pub const SCHED_GETAFFINITY: usize = 204;
     pub const GETDENTS64: usize = 217;
     pub const CLOCK_GETTIME: usize = 228;
     pub const EXIT_GROUP: usize = 231;
@@ -54,6 +60,7 @@ mod nr {
     pub const RENAMEAT: usize = 264;
     pub const READLINKAT: usize = 267;
     pub const FACCESSAT: usize = 269;
+    pub const PIPE2: usize = 293;
     pub const STATX: usize = 332;
 }
 /// Paths that are not absolute start at the current directory.
@@ -61,7 +68,7 @@ const CWD: usize = -100i32 as usize;
 
 /// # Safety
 /// The arguments must be what call `n` expects: addresses it reads or writes must be this process's to read or write.
-unsafe fn syscall(n: usize, a: [usize; 6]) -> Res<usize> {
+pub(super) unsafe fn syscall(n: usize, a: [usize; 6]) -> Res<usize> {
     let r: isize;
     // SAFETY: the kernel's calling convention; it keeps every register but those named here. What the call itself does is
     // the caller's promise.
@@ -73,7 +80,7 @@ unsafe fn syscall(n: usize, a: [usize; 6]) -> Res<usize> {
 }
 
 /// `f` again for as long as a signal cuts it short, as std does.
-fn again<T>(mut f: impl FnMut() -> Res<T>) -> Res<T> {
+pub(super) fn again<T>(mut f: impl FnMut() -> Res<T>) -> Res<T> {
     loop {
         match f() {
             Err(e) if e == Error::Os(INTR) => {}

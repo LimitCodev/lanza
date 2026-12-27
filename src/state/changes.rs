@@ -2,10 +2,12 @@
 
 use super::{
     record::{Program, State, What},
+    starts,
     take::Taken,
 };
 use crate::audit::{programs::beside, times::date};
 use crate::cmds::runnable;
+use crate::pkg;
 use crate::report::Row;
 use crate::sys::prelude::*;
 use crate::sys::{fs, path::Path};
@@ -43,6 +45,13 @@ fn row(now: &Taken, kind: Kind, what: What, key: &str, value: &str, was: &str) -
         }
         What::Directory if value == "shut" => "this user cannot list it any more".into(),
         What::Directory => "this user can list it now".into(),
+        What::Home => String::new(),
+        What::Start => {
+            // Of whom a link is, is of whom what it leads to is: nobody's list has the link.
+            let end = starts::leads(key, value).unwrap_or_else(|| key.into());
+            package = pkg::owners(&[&end]).pop().flatten();
+            starts::note(key, value, was)
+        }
         What::Program => {
             let p = Program::parse(value);
             let note = if kind == Kind::Removed { left(now, key) } else { note(key, &p, was) };

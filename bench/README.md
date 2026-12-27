@@ -1,6 +1,6 @@
 # bench
 
-Measurements against a running X server, except `cost.c`. They type into the real screen and grab the keyboard for a few
+Measurements against a running X server, except `cost.c` and `agents/`. They type into the real screen and grab the keyboard for a few
 seconds: don't touch the keyboard while they run. Each lanza they start has a `timeout`, so a missed Escape can't keep the
 grab.
 
@@ -11,6 +11,7 @@ grab.
 | `measure.c` | what `startup.sh` runs: one launcher, one line of numbers | libX11, libXdamage |
 | `vs-terminal.sh <bin> [terminal=alacritty] [runs=7]` | lanza's commands mode against typing into bash in a new terminal: open to drawn, and Return to the picked program running | xdotool, libXtst |
 | `enter.c` | what `vs-terminal.sh` runs: sends Return through XTest and waits for a stamp program to write the time | libX11, libXtst |
+| `agents/run.py --agent claude:MODEL <bin>` | whether agents answer nine questions about a machine right, with how many commands, seconds and tokens: without lsinstalled, with the README's line, and with `skills/lsinstalled`. No model grades another. It spends the tokens of whoever runs it | podman; Claude Code or opencode, signed in |
 | `cost.c` | what one run of a command costs the machine: wall time, CPU time, page faults; several commands in alternating rounds | a C compiler |
 | `../lanza/tests/parity.sh <bin> <backend> [scale]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
 

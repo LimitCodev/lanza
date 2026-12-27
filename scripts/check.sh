@@ -22,7 +22,7 @@ if git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 >= 300 { print; 
 step "build";   $nice cargo build --locked --release
 step "cli";     tests/cli.sh; tests/state.sh
 step "twins";   $nice tests/twins.sh
-step "contract"; if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
+step "contract"; if command -v strace > /dev/null; then tests/contract.sh; tests/audit.sh; else skip "strace"; fi
 step "no X11 in lsinstalled"
 if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
 step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done

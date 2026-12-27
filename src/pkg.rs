@@ -16,9 +16,10 @@ use crate::sys::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-pub use all::{all, moved, unread};
+pub use all::{PART, all, blind, moved, unread};
 use db::{Db, Owners, dir_key};
 use index::{Index, Source};
 
@@ -26,6 +27,13 @@ use index::{Index, Source};
 /// of every package is compared with them.
 const DIRS: usize = 64;
 const SEP: char = '\x1f';
+
+/// Whether a database was met that could not be read whole.
+static PARTIAL: AtomicBool = AtomicBool::new(false);
+
+pub fn partial() -> bool {
+    PARTIAL.load(Ordering::Relaxed)
+}
 
 /// (package, version)
 pub type Owner = Option<(String, String)>;
@@ -59,7 +67,7 @@ fn cached<T>(f: impl Fn(Option<Index>, &Now) -> (T, Option<String>)) -> T {
     let load = || crate::cache::open_own(FILE).and_then(|(f, len)| Index::open(Source::File(f, len)));
     let (mut now, mut index) = (Now::at(root), load());
     let current = index.as_ref().is_some_and(|i| i.stamps == now.stamps);
-    let none = now.stamps.split(SEP).all(|s| s == "-");
+    let none = all::blank(&now.stamps);
     let turn = (!current && !none).then(|| crate::cache::turn(FILE));
     if turn.is_some() {
         (now, index) = (Now::at(root), load());
@@ -224,6 +232,11 @@ fn packaged(p: &str) -> bool {
         && ["/usr/", "/bin/", "/sbin/", "/lib", "/opt/", "/etc/"].iter().any(|d| p.starts_with(d))
 }
 
+/// Whether a package can have `p`, or what it leads to.
+pub fn could_have(p: &str) -> bool {
+    packaged(p) || fs::canonicalize(p).is_ok_and(|p| p.to_str().is_some_and(packaged))
+}
+
 /// The directories among `dirs` that `scan` must be told about: not named `bin` or `sbin`, and where a package can put
 /// a file. Indexing any other would rebuild the cache for each new one, and an agent may bring one per session.
 fn others(dirs: impl Iterator<Item = String>) -> Vec<String> {
@@ -246,6 +259,7 @@ fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[String], now: &Now) ->
     let extra = if all.len() > DIRS { extra } else { all };
     let (mut db, st, steady) = steady(&now.stamps, || stamps(root), || db::scan(root, &extra));
     db.whole &= steady;
+    PARTIAL.fetch_or(!db.whole, Ordering::Relaxed);
     let text = index::render(&st, &extra, &db);
     let empty = db.owners.is_empty() && db.bare.is_empty();
     let recent = st.split(SEP).any(|s| crate::cache::fresh(s, now.began));

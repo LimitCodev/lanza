@@ -500,6 +500,11 @@ Asked for one by one they took four times as long. The binary is 894 -> 926 KB. 
 - The names of the home directory read once, in place of thirty questions: no faster. Listing 183 names takes ext4 44 us, a question 1.3.
 - A sort of its own for the versions: 12 KB of code and 5 us on every call, `git` included. They are sorted as text instead.
 
+## A package database that cannot be seen
+
+What saying so costs, against the binary before it, medians of 3000 alternating rounds with the same caches: a missing name 972 -> 987 us,
+52 -> 54 page faults; `git` 353 -> 361 us, 25 -> 27. The binary is 926 -> 931 KB.
+
 ## What changed since
 
 `lsinstalled --state` ([state.md](state.md)) on this desktop, 1344 packages and 68 programs of none, median of 200 rounds: 5.2 ms, of
@@ -510,7 +515,12 @@ On Debian 12, Ubuntu 24.04, Alpine, Fedora and AlmaLinux 9, after installing and
 same changes as the lists of `dpkg-query`, `dnf` and apk's database before and after. Asked while Alpine's `apk` and Fedora's `dnf`
 work, `--state` gives no name.
 
-What it costs the other answers, medians of 1500 alternating rounds against the binary before it: `git` 329 -> 334 us, `zzz` 651 -> 665 us;
+What starts by itself ([state.md](state.md#what-starts-by-itself)), 144 files here, takes `--state` from 5.3 to 9.2 ms, medians of 400 alternating
+rounds. The rest stays as it was, of 2000: `git` 347 -> 342 us, a missing name 915 -> 904. The binary is 931 -> 1009 KB. Each `statx`
+that it makes there was failed once with an error of the disk: no state got another name. In Debian 12, after installing nginx, cron and systemd,
+`--since` told the services that they had enabled, and in Fedora and Alpine (OpenRC) those of cronie, OpenSSH and dropbear.
+
+What `--since` cost the other answers, medians of 1500 alternating rounds against the binary before it: `git` 329 -> 334 us, `zzz` 651 -> 665 us;
 `--all`, of 150: 11.45 -> 11.56 ms. The binary is 772 -> 894 KB.
 
 ## What is not as it was installed
@@ -519,13 +529,25 @@ What it costs the other answers, medians of 1500 alternating rounds against the 
 
 | | wall | memory |
 |---|---|---|
-| `lsinstalled --audit` | 0.87 s | 27 MB |
-| `lsinstalled --audit --deep`, which reads 18 GB | 43 s | |
+| `lsinstalled --audit`, by eight processes | 0.14 s | 62 MB |
+| the same by one, as it was before | 0.86 s | 28 MB |
+| `lsinstalled --audit --deep`, which reads 18 GB, by one | 43 s | |
 | `pacman -Qkk` | 73 s | |
 | `lsinstalled --audit` in a Fedora image, every file read | 0.17 s | |
 | in an Alpine image, the same | 0.08 s | |
 | on GitHub's Ubuntu runner, 85 826 of 193 285 files read, none of them in memory | 207 s | |
 | the same again, with the files in memory | 9 s | |
+
+By how many processes share it, on 16 processors, medians of 9 alternating rounds:
+
+| processes | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| wall, ms | 853 | 441 | 230 | 138 | 135 | 134 |
+| processor time, ms | 852 | 874 | 900 | 1041 | 1332 | 1543 |
+| memory, MB | 20 | 27 | 36 | 62 | 73 | 88 |
+
+Hence eight at most. What sharing costs the other answers: `git` 348 -> 350 us, a missing name 909 -> 916 us, `--state` 9.09 -> 9.14 ms. The
+binary is 1009 -> 1044 KB. Beside debsums, paccheck and paketkoll: [audit.md](audit.md#against-the-other-tools).
 
 `--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
 `src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.
