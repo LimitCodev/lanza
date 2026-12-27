@@ -10,10 +10,12 @@ mod dpkg;
 mod globs;
 mod inflate;
 mod pacman;
+mod portage;
 pub(crate) mod programs;
 mod rpm;
 mod split;
 pub(crate) mod times;
+mod xbps;
 
 use crate::sys::prelude::*;
 use crate::sys::{
@@ -62,6 +64,8 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     let image = dpkg::distroless(&mut a);
     apk::audit(&mut a);
     rpm::audit(&mut a);
+    portage::audit(&mut a);
+    xbps::audit(&mut a);
     // Without packages it is still to be done.
     if let Some(programs) = a.beside.take() {
         programs(&mut a);
@@ -98,8 +102,8 @@ fn total(a: &Audit, root: &Path) -> String {
     if !a.undigested.is_empty() {
         let _ = write!(t, "; no digest that can be used for files of {}", a.undigested.join(" "));
     }
-    if a.dpkg > 0 {
-        t += "; dpkg records neither permissions nor owners";
+    for m in (a.dpkg > 0).then_some("dpkg").iter().chain(&a.unmoded) {
+        let _ = write!(t, "; {m} records neither permissions nor owners");
     }
     if !a.whole {
         t += "; the package database could not be read whole";

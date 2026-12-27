@@ -73,9 +73,10 @@ distros() {
     build -p lsinstalled
     local engine image bad=0
     engine=$(command -v podman || command -v docker) || { echo "check: neither podman nor docker"; exit 1; }
-    # The last four: rpm's own database, one that is empty beside the real one, and two of Berkeley DB.
+    # From openSUSE on: rpm's own database, one that is empty beside the real one, and two of Berkeley DB; then xbps and Portage.
     for image in archlinux:latest debian:13 debian:12 ubuntu:24.04 alpine:latest registry.fedoraproject.org/fedora:latest \
-        registry.opensuse.org/opensuse/leap:latest oraclelinux:9 rockylinux:8 amazonlinux:2; do
+        registry.opensuse.org/opensuse/leap:latest oraclelinux:9 rockylinux:8 amazonlinux:2 \
+        ghcr.io/void-linux/void-glibc:latest docker.io/gentoo/stage3:latest; do
         case $image in */*) ;; *) image=docker.io/library/$image ;; esac
         step "$image"
         "$engine" run --rm --init -v "$PWD/target/release:/b:ro" -v "$PWD/tests:/t:ro" "$image" sh /t/distro.sh /b/lsinstalled || bad=1

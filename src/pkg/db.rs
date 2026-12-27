@@ -1,7 +1,10 @@
 //! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`), apk
-//! (`lib/apk/db/installed`) and rpm (`rpm.rs`). As bytes: one odd one in one package must not hide all the others.
+//! (`lib/apk/db/installed`), Portage (`var/db/pkg`), xbps (`var/db/xbps`) and rpm (`rpm.rs`). As bytes: one odd one in one
+//! package must not hide all the others.
 
 mod dpkg;
+pub mod portage;
+pub mod xbps;
 
 pub use dpkg::{diversions, field, key, stanzas};
 
@@ -24,6 +27,9 @@ pub const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
 pub const DPKG_EACH: &str = "var/lib/dpkg/status.d";
 /// apk 3 moves its database under `usr`.
 pub const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
+pub const PORTAGE: &str = "var/db/pkg";
+pub const XBPS: &str = "var/db/xbps";
+pub const XBPS_DB: &str = "var/db/xbps/pkgdb-0.38.plist";
 /// Program path, its directory resolved (`/bin/ls` and `/usr/bin/ls` are one file on a merged `/usr`) ->
 /// (package, version).
 pub type Owners = HashMap<String, (String, String)>;
@@ -40,11 +46,18 @@ pub struct Db {
     pub busy: bool,
 }
 
-const FILES: [&str; 8] = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, DPKG_EACH, APK[0], APK[1]];
+const FILES: [&str; 11] =
+    [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, DPKG_EACH, APK[0], APK[1], XBPS, XBPS_DB, PORTAGE];
 
 /// The state of every file and directory `scan` depends on.
 pub fn stamps(root: &Path) -> Vec<String> {
     let mut st = FILES.map(|p| crate::cache::stamp(&root.join(p))).to_vec();
+    // Portage touches its directory at every change; other programs that write there, only that of the category.
+    if st.last().is_some_and(|s| s != "-") {
+        let mut all = portage::categories(root, &mut true);
+        all.sort();
+        st.extend(all.iter().map(|p| crate::cache::stamp(p)));
+    }
     // With its log, which a change reaches first.
     let stamp = |p: String| crate::cache::stamp(&root.join(p));
     for d in rpm::DIRS {
@@ -222,6 +235,8 @@ pub fn scan(root: &Path, extra: &[String]) -> Db {
     s.distroless();
     s.apk();
     s.rpm();
+    s.portage();
+    s.xbps();
     let with: HashSet<&(String, String)> = s.owners.values().collect();
     s.all.retain(|p| !with.contains(p));
     Db { owners: s.owners, bare: s.all, whole: s.whole, busy: s.busy }

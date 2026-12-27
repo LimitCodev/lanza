@@ -15,6 +15,27 @@ elif command -v dpkg-query > /dev/null; then
 elif command -v rpm > /dev/null; then
     packages() { rpm -qa --qf '%{NAME} %{EVR}\n' | grep -v '^gpg-pubkey '; }
     owner() { rpm -qf --qf '%{NAME}\n' "$1" 2> /dev/null | grep -v ' ' | head -n 1; }
+elif command -v xbps-query > /dev/null; then
+    packages() { xbps-query -l | awk '{ print $2 }' | sed 's/-\([^-]*\)$/ \1/'; }
+    owner() { xbps-query -o "$1" 2> /dev/null | sed -n '1s/-[^-]*:.*//p'; }
+elif command -v emerge > /dev/null; then
+    # Portage takes a second to start: asked once for all.
+    python3 - > "$tmp/portage" << 'END'
+import portage
+db = portage.db[portage.root]["vartree"].dbapi
+for p in db.cpv_all():
+    category, name, version, revision = portage.catpkgsplit(p)
+    if category in ("acct-group", "acct-user", "app-alternatives", "virtual"):
+        # Not asked for by name: with a slash it would be a path.
+        name = category + "/" + name
+    else:
+        print("package", name, version if revision == "r0" else version + "-" + revision)
+    for f in db._dblink(p).getcontents():
+        print("file", f, name)
+END
+    packages() { sed -n 's/^package //p' "$tmp/portage"; }
+    # Packages still bring files to /bin and /usr/sbin, which are links to /usr/bin.
+    owner() { b=${1##*/} awk '$1 == "file" && $2 ~ "^(/usr)?/s?bin/[^/]*$" && substr($2, match($2, "[^/]*$")) == ENVIRON["b"] { print $3; exit }' "$tmp/portage"; }
 else
     packages() { apk list -I 2> /dev/null | sed 's/ .*//; s/-\([0-9][^-]*-r[0-9]*\)$/ \1/'; }
     owner() { apk info -qW "$1" 2> /dev/null | sed 's/-[0-9][^-]*-r[0-9]*$//'; }
@@ -34,7 +55,11 @@ packages | sort -u > "$tmp/want"
 # Without xargs, which some of these images do not have. No name here has a space.
 # shellcheck disable=SC2046
 env PATH=/nosuch "$bin" $(cut -d' ' -f1 "$tmp/want") > "$tmp/said"
-awk -F'\t' 'NR > 1 && $2 == "pkg" { print $4, $5 }' "$tmp/said" | sort -u > "$tmp/got"
+# Of several versions side by side the newest has the line, and its note the others.
+awk -F'\t' 'NR > 1 && $2 == "pkg" {
+    print $4, $5
+    if (sub(/.*also installed: /, "", $6)) { n = split($6, v, ", "); for (i = 1; i <= n; i++) print $4, v[i] }
+}' "$tmp/said" | sort -u > "$tmp/got"
 same packages
 for f in /usr/bin/* /usr/sbin/*; do
     [ -f "$f" ] || continue
