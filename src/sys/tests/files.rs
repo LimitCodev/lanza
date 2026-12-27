@@ -40,6 +40,14 @@ fn kind(n: i32) -> String {
     }
 }
 
+/// `check` for a path of more than 20 links: what differs must do so every time. When something is mounted meanwhile, wherever
+/// it is, the kernel starts such a path again and goes on counting its links: for one question in a hundred they are too many.
+fn check_long(p: &std::path::Path) {
+    if !(0..20).any(|_| std::panic::catch_unwind(|| check(p)).is_ok()) {
+        check(p);
+    }
+}
+
 /// Everything asked of a path, by both.
 fn check(p: &std::path::Path) {
     let o = own(p);
@@ -139,6 +147,7 @@ fn files_as_std_sees_them() {
     for x in parts {
         for y in parts {
             for z in ["", "/", "/..", "/.", "/f", "/b/back", "//b"] {
+                let check = if [x, y].iter().any(|n| n.starts_with('c')) { check_long } else { check };
                 check(&d.join(format!("{x}/{y}{z}")));
                 check(&d.join(format!("{x}{z}")));
             }
