@@ -42,7 +42,8 @@ all there was until then, which costs nothing until it is written to, and needs 
   time and never a line of the answer.
 - They end with the parent, however that ends: the kernel is told to kill them then (`PR_SET_PDEATHSIG`), and one that
   cannot have that does nothing.
-- There are as many as the affinity mask and the control group (`docker run --cpus`) allow. With one, none is made.
+- There are as many as the affinity mask and the control group allow: its time (`docker run --cpus`), and 32 MB of its memory
+  (`--memory`) for each. With one, none is made.
 - On std it is threads. `tests/audit.sh` holds both to the answer that one processor gives.
 
 ## What is kept from before
