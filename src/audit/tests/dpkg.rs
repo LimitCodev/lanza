@@ -1,7 +1,7 @@
 //! dpkg: digests in one file, the list in another, configuration in a third, and files moved aside or left out.
 
 use super::*;
-use crate::audit::dpkg::audit;
+use crate::audit::dpkg::{audit, distroless};
 
 const INFO: &str = "var/lib/dpkg/info";
 
@@ -159,4 +159,21 @@ fn what_was_there_well_before_its_list_is_read() {
     let list = format!("{INFO}/tool:amd64.list");
     d.write(&list, fs::read(d.at(&list)).unwrap());
     assert_eq!(d.audit(audit, false), (vec![], [6, 4, 0]));
+}
+
+#[test]
+fn an_image_without_a_package_manager() {
+    let d = Root::new("dpkg-each");
+    let sum = hex(&of(Algo::Md5, b"program"));
+    d.write("var/lib/dpkg/status.d/tool", "Package: tool\nVersion: 2\n");
+    d.write("var/lib/dpkg/status.d/tool.md5sums", format!("{sum}  usr/bin/tool\n{sum}  usr/bin/other\n"));
+    d.install("usr/bin/tool", "program");
+    d.install("usr/bin/other", "program");
+    assert_eq!(d.audit(|a| assert!(distroless(a)), false), (vec![], [2, 2, 0]));
+    d.forge("usr/bin/tool", "PROGRAM");
+    fs::remove_file(d.at("usr/bin/other")).unwrap();
+    assert_eq!(
+        d.audit(|a| assert!(distroless(a)), false).0,
+        ["altered usr/bin/tool its content differs", "gone usr/bin/other"]
+    );
 }

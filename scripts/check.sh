@@ -78,6 +78,13 @@ distros() {
         step "$image"
         "$engine" run --rm --init -v "$PWD/target/release:/b:ro" -v "$PWD/tests:/t:ro" "$image" sh /t/distro.sh /b/lsinstalled || bad=1
     done
+    # Without a shell or a package manager to compare with: that its packages are found, libc6 by its version.
+    step "distroless"
+    local said
+    said=$("$engine" run --rm --init -v "$PWD/target/release:/b:ro" --entrypoint /b/lsinstalled \
+        gcr.io/distroless/base-debian13:latest --need libc6 tzdata zlib1g) || bad=1
+    echo "$said"
+    grep -qP '^libc6\tpkg\t-\tlibc6\t2\.' <<< "$said" || bad=1
     [ $bad = 0 ] || exit 1
 }
 case "${1:-all}" in

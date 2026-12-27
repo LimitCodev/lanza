@@ -58,6 +58,7 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     a.beside = Some(programs::audit);
     pacman::audit(&mut a);
     dpkg::audit(&mut a);
+    let image = dpkg::distroless(&mut a);
     apk::audit(&mut a);
     rpm::audit(&mut a);
     // Without packages it is still to be done.
@@ -68,8 +69,9 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     a.rows.sort_by(|x, y| (x.kind, &x.path, x.package.is_none()).cmp(&(y.kind, &y.path, y.package.is_none())));
     let clean = sure(&a) && pkg::unread(root).is_none() && a.rows.iter().all(|r| r.kind > Kind::Unread);
 
-    // Edited configuration is what it is for: counted, and told when all is asked for.
-    let cap = |k| if all { usize::MAX } else { [CAP, 0][usize::from(k == Kind::Config)] };
+    // Edited configuration is what it is for, and an image leaves files out: counted, and told when all is asked for.
+    let count = |k| k == Kind::Config || image && k == Kind::Gone;
+    let cap = |k| if all { usize::MAX } else { [CAP, 0][usize::from(count(k))] };
     let hidden = report::rows(o, &a.rows, &Kind::ALL, cap, "lsinstalled --audit --all", json)?;
     report::last(o, "total", "", &(total(&a, root) + &hidden), json)?;
     Ok(clean)

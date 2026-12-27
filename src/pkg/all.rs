@@ -87,14 +87,8 @@ pub fn blind(root: &Path) -> Option<String> {
 }
 
 /// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 5] = [
-    ("usr/lib/sysimage/rpm", "rpm"),
-    ("var/lib/rpm", "rpm"),
-    ("nix/var/nix/db", "Nix"),
-    ("var/db/xbps", "xbps"),
-    // Of an image without a package manager ("distroless"): one file for each package.
-    ("var/lib/dpkg/status.d", "dpkg"),
-];
+const UNREAD: [(&str, &str); 4] =
+    [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
 
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
 pub fn unread(root: &Path) -> Option<&'static str> {
