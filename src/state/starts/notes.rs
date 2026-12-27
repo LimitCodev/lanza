@@ -1,10 +1,14 @@
 //! What to say of something that starts by itself, from what a state has of it.
 
-use super::{Start, places::PLACES};
+use super::{Start, extension, places::PLACES};
 use crate::cmds::told;
 use crate::sys::fmt::Write as _;
 use crate::sys::fs;
 use crate::sys::prelude::*;
+
+/// What the name of a unit ends in.
+const KINDS: [&str; 10] =
+    ["service", "socket", "timer", "path", "mount", "automount", "swap", "target", "slice", "scope"];
 
 /// Whether whoever has the file at `path` is whoever has what it leads to, and that.
 pub fn leads(path: &str, value: &str) -> Option<String> {
@@ -53,7 +57,11 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
     }
     let place = PLACES.iter().find(|p| p.tag == s.tag);
     let mut n = match s.tag {
-        "unit" => "a unit: it starts only when something asks for it".into(),
+        "unit" if KINDS.contains(&extension(name)) => {
+            "a unit: a link to it in a .wants directory says whether it starts by itself".into()
+        }
+        // Such as what a unit reads its settings from.
+        "unit" => "beside the units of systemd, and not one".into(),
         "units" => "units of systemd".into(),
         "unit.d" => format!("changes how {unit} runs"),
         _ => place.map_or("", |p| p.says).to_owned(),

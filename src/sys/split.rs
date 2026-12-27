@@ -17,6 +17,9 @@ use alloc::{vec, vec::Vec};
 pub const MOST: usize = 8;
 /// How many files each must still be able to open when all the pipes are made: more than anything here has open at once.
 const SPARE: usize = 8;
+/// The memory that a control group must have for each process. With 1344 packages one takes 20 MB and eight take 62, and there
+/// may be more packages. Where there is too little the kernel ends them all, and there is no answer.
+const ROOM: usize = 32 << 20;
 
 /// What `f` says of each of `0..jobs`, in order. It runs in several processes, one for each processor that this one may
 /// use: nothing it changes is seen outside.
@@ -41,8 +44,10 @@ pub fn split(jobs: usize, f: &(dyn Fn(usize) -> Vec<u8> + Sync)) -> Vec<Vec<u8>>
                 id
             })
             .collect();
-        // After the last pipe is closed: one of them may still be writing to an earlier one.
-        ids.into_iter().for_each(wait);
+        // After the last pipe is closed: one of them may still be writing to an earlier one. From the last to the first, which is
+        // number 1 where they have a space of numbers of their own (`unshare -p`): that one ends after all the others, and those
+        // only when they have been waited for.
+        ids.into_iter().rev().for_each(wait);
     }
     done.into_iter().enumerate().map(|(i, d)| d.unwrap_or_else(|| f(i))).collect()
 }
@@ -67,8 +72,8 @@ fn processors() -> usize {
     allowed().min(granted(Path::new("/")).unwrap_or(usize::MAX))
 }
 
-/// How many of them its control groups grant it time for, as `docker run --cpus 1` does: it sees them all, and work shared
-/// by eight processes takes a fifth longer than in one there.
+/// How many of them its control groups grant it time and memory for, as `docker run --cpus 1` and `--memory` do: it sees
+/// them all, and work shared by eight processes takes a fifth longer than in one there.
 /// shortcut: only control groups of version 2; with the old ones it is as many as it sees.
 pub fn granted(root: &Path) -> Option<usize> {
     let groups = fs::read_to_string(root.join("proc/self/cgroup")).ok()?;
@@ -80,7 +85,11 @@ pub fn granted(root: &Path) -> Option<usize> {
         // `max` is no number.
         Some(time.parse::<usize>().ok()?.div_ceil(of.parse::<usize>().ok()?.max(1)))
     };
-    own.ancestors().take_while(|d| d.strip_prefix(&top).is_ok()).filter_map(time).min()
+    let memory = |dir: &Path| {
+        let most = fs::read_to_string(dir.join("memory.max")).ok()?.trim().parse::<usize>().ok()?;
+        Some((most / ROOM).max(1))
+    };
+    own.ancestors().take_while(|d| d.strip_prefix(&top).is_ok()).flat_map(|d| [time(d), memory(d)]).flatten().min()
 }
 
 /// How many it may run on, whatever else runs there.
@@ -99,7 +108,7 @@ fn shared() -> Res<&'static AtomicUsize> {
     // SAFETY: at an address the kernel picks, over nothing.
     let at = unsafe { syscall(nr::MMAP, [0, size_of::<usize>(), READ_WRITE, SHARED_ANONYMOUS, usize::MAX, 0]) }?;
     // SAFETY: the start of a page of zeros, never unmapped, and used only through this type.
-    Ok(unsafe { &*core::ptr::without_provenance(at) })
+    Ok(unsafe { &*core::ptr::with_exposed_provenance(at) })
 }
 
 /// Makes a process that sends what `work` returns and ends: its number, and where to read that. It never outlives this one.
@@ -115,6 +124,8 @@ fn start(work: impl Fn() -> Vec<u8>) -> Res<(usize, File)> {
     // SAFETY: a copy of this process, which has one thread: nothing in it was left half done by another.
     match unsafe { syscall(nr::FORK, [0; 6]) }? {
         0 => {
+            // While this one could read it too, writing what nobody reads would wait for ever.
+            drop(from);
             if dies_with(parent) {
                 let _ = to.write_all(&work());
             }

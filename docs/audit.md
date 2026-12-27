@@ -62,7 +62,8 @@ Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the
 
 The packages are shared among as many processes as there are processors, eight at most: [how](no-libc.md#many-processors-one-thread).
 The answer is the one that a single process gives, byte by byte, and it stays so when they cannot be made or are killed
-halfway. A container that is given the time of one processor gets one.
+halfway. A container that is given the time of one processor gets one, and so does one
+with less than 64 MB of memory.
 
 ## What it cannot see
 

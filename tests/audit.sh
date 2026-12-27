@@ -37,6 +37,11 @@ if [ "${2:-}" != std ] && systemd-run --user --scope -q -p CPUQuota=100% true 2>
     systemd-run --user --scope -q -p CPUQuota=100% strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
     check audit_alone_with_the_time_of_one "$(cat "$tmp/trace")"
 fi
+# Nor where there is memory for one: the kernel would end them all, and the answer with them. Only how it starts matters.
+if [ "${2:-}" != std ] && systemd-run --user --scope -q -p MemoryMax=32M true 2> /dev/null; then
+    timeout 5 systemd-run --user --scope -q -p MemoryMax=32M strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
+    check audit_alone_with_little_memory "$(grep fork "$tmp/trace")"
+fi
 if [ "${2:-}" = std ]; then [ "$fails" = 0 ] && echo "audit: all passed"; exit "$fails"; fi
 
 # Without processes, with fewer, or with some that may not stay: a sandbox that refuses a call, or a limit.
@@ -58,6 +63,12 @@ refused wait4 error=ECHILD
 strace -qq -e trace=mmap "$bin" --audit 2>&1 > /dev/null | grep -n MAP_SHARED | cut -d: -f1 > "$tmp/which"
 refused mmap "error=ENOMEM:when=$(head -1 "$tmp/which")"
 check audit_no_more_processes "$(differs bash -c "ulimit -u 1; exec '$bin' --audit --all")"
+# With a space of process numbers for those it makes and not for itself, the first of them ends only when all the others have
+# been waited for. Not every time: that one may end before there is another.
+if unshare -rp true 2> /dev/null; then
+    stuck=; for _ in $(seq 15); do timeout 20 unshare -rp "$bin" --audit > /dev/null 2>&1; [ $? != 124 ] || { stuck=1; break; }; done
+    check audit_numbers_of_their_own "${stuck:+it never ended}"
+fi
 check audit_children_ignored "$(differs bash -c "trap '' CHLD; exec '$bin' --audit --all")"
 
 # Starts an audit, waits until it has made its helpers and for part of what they take, and leaves their numbers in `kids`.

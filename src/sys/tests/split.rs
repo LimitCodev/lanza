@@ -36,6 +36,15 @@ fn a_container_with_part_of_the_processors() {
         assert_eq!(max("", &format!("{t}\n")), want, "{t}");
     }
     assert_eq!((max("", ""), max("", "1 0\n")), (None, Some(1)), "nothing the kernel says, and no harm");
+    // One for each 32 MB, and never none.
+    max("", "max 100000\n");
+    let memory = |dir: &str, t: &str| {
+        fs::write(d.0.join("sys/fs/cgroup").join(dir).join("memory.max"), t).unwrap();
+        granted(own(&d.0))
+    };
+    for (t, want) in [("max", None), ("268435456", Some(8)), ("100000000", Some(2)), ("4096", Some(1)), ("", None)] {
+        assert_eq!(memory("", &format!("{t}\n")), want, "{t}");
+    }
     // The least of all the groups that it is in, and of no other.
     mine("1:cpu:/old\n0::/user/scope\n");
     max("", "max 100000\n");
@@ -43,6 +52,7 @@ fn a_container_with_part_of_the_processors() {
     assert_eq!(max("user", "300000 100000\n"), Some(3));
     assert_eq!(max("user/scope", "800000 100000\n"), Some(3));
     assert_eq!(max("user/scope", "200000 100000\n"), Some(2));
+    assert_eq!((memory("user", "33554432\n"), memory("user", "max\n")), (Some(1), Some(2)));
     fs::write(d.0.join("sys/fs/cpu.max"), "1 1").unwrap();
     assert_eq!(max("user/scope", "200000 100000\n"), Some(2));
 }
@@ -80,11 +90,17 @@ fn alone() {
 }
 
 #[test]
+#[ignore = "run by the next one, where something is amiss"]
+fn once() {
+    assert!(split(500, &answer) == (0..500).map(answer).collect::<Vec<_>>(), "500 jobs");
+}
+
+#[test]
 fn as_one_process_would_answer() {
-    let run = |before: &str| {
+    let can = |c: &str| process::Command::new("sh").arg("-c").arg(c).output().unwrap().status.success();
+    let run = |before: &str, test: &str| {
         let own = std::env::current_exe().unwrap();
-        let args =
-            format!("{before} exec '{}' --exact own::tests::split::alone --ignored --test-threads=1", own.display());
+        let args = format!("{before} '{}' --exact own::tests::split::{test} --ignored --test-threads=1", own.display());
         let out = process::Command::new("sh").arg("-c").arg(args).output().unwrap();
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         assert!(
@@ -93,7 +109,11 @@ fn as_one_process_would_answer() {
             String::from_utf8_lossy(&out.stderr)
         );
     };
-    run("ulimit -c 0;");
+    run("ulimit -c 0; exec", "alone");
+    // What nobody reads any more ends who writes it.
+    if can("strace -V") {
+        run("timeout 20 strace -f -qq -o /dev/null -e trace=read -e inject=read:error=EIO:when=60+", "once");
+    }
 }
 
 #[test]

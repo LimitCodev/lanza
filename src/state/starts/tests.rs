@@ -74,8 +74,16 @@ fn a_unit_starts_by_its_link_and_not_by_being_there() {
     let there = m.state();
     assert_eq!(
         m.since(&none),
-        ["/home/me/.config/systemd/user/bank.service: a unit: it starts only when something asks for it"]
+        [
+            "/home/me/.config/systemd/user/bank.service: a unit: a link to it in a .wants directory says whether it starts by itself"
+        ]
     );
+    m.put("/home/me/.config/systemd/user/bank.service.env", "A=1\n");
+    assert_eq!(
+        m.since(&there),
+        ["/home/me/.config/systemd/user/bank.service.env: beside the units of systemd, and not one"]
+    );
+    fs::remove_file(m.at("/home/me/.config/systemd/user/bank.service.env")).unwrap();
     let wants = "/home/me/.config/systemd/user/default.target.wants/bank.service";
     m.link(wants, "../bank.service");
     assert_eq!(m.since(&there), [format!("{wants}: starts by itself, with default.target")]);
@@ -84,7 +92,7 @@ fn a_unit_starts_by_its_link_and_not_by_being_there() {
     assert_eq!(
         m.since(&on),
         [
-            "-/home/me/.config/systemd/user/bank.service: a unit: it starts only when something asks for it".to_owned(),
+            "-/home/me/.config/systemd/user/bank.service: a unit: a link to it in a .wants directory says whether it starts by itself".to_owned(),
             format!(
                 "{wants}: starts by itself, with default.target, if there is a unit of that name: not where it leads"
             )
