@@ -26,6 +26,15 @@ fn of_claudes_own_file_only_what_it_runs() {
     assert_eq!(m.since(&one).len(), 1);
     with(9, r#""\u0068ooks": {"Stop": ["z"]},"#, "x");
     assert_eq!(m.since(&one).len(), 1, "a key written in another way");
+    let of = |p: &str, q: &str| {
+        put(&format!(
+            r#"{{"projects": {{"{p}": {{"n": [{{"m": 1}}], "allowedTools": ["Bash"]}}, "{q}": {{"n": 2}}}}}}"#
+        ));
+    };
+    of("/mine", "/theirs");
+    let mine = m.state();
+    of("/theirs", "/mine");
+    assert_eq!(m.since(&mine).len(), 1, "the same leave, for another project");
     for odd in [r#"{"n": 1"#, r#"{"n": "1}"#, "}{"] {
         put(odd);
         assert_eq!(m.state().records.len(), 1, "not told as one that runs nothing: {odd}");
@@ -52,6 +61,7 @@ fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
     let users = "root:x:0:0::/root:/bin/bash\nweb:x:33:33::/:/usr/sbin/nologin\n";
     m.put("/etc/passwd", users);
     let before = m.state();
+    m.put("/etc/group", "root:x:0:\ndocker:x:0999:\npets:x:999:web\nsudo:x:-0:web\n");
     m.put(
         "/etc/passwd",
         &format!("{users}a:x:00:1::/:/sbin/nologin\nb:x:5:999::/:/bin/false\nc:x:6:6::/:/tmp/nologin\nd::0:0\ne:x:-0:5::/:/bin/false\n\n#x\n"),
@@ -59,6 +69,8 @@ fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
     assert_eq!(
         m.since(&before),
         [
+            "/etc/group: web is in group docker, which can lead to root",
+            "/etc/group: web is in group sudo, which can lead to root",
             "/etc/passwd: e can log in, user number -0",
             "/etc/passwd: a is root: its user number is 0",
             "/etc/passwd: d is root: its user number is 0, without a password",
@@ -66,6 +78,23 @@ fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
             "/etc/passwd: b is in group docker, which can lead to root",
         ]
     );
+}
+
+#[test]
+fn an_account_by_all_that_lets_someone_in() {
+    let m = Machine::new("account");
+    let put = |l: &str| m.put("/etc/passwd", l);
+    put("a:x:5:6:A:/a:/bin/sh\n");
+    let before = m.state();
+    put("a:x:5:6:Another name:/a:/bin/sh\n");
+    assert_eq!(m.since(&before), [""; 0]);
+    let rest = "its password, first group, home or shell is another one now";
+    for l in ["a:$6$x:5:6:A:/a:/bin/sh", "a:x:5:7:A:/a:/bin/sh", "a:x:5:6:A:/b:/bin/sh", "a:x:5:6:A:/a:/tmp/sh"] {
+        put(l);
+        assert_eq!(m.since(&before), [format!("/etc/passwd: a can log in, user number 5; {rest}")], "{l}");
+    }
+    put("b:x:5:7:A:/a:/bin/sh\n");
+    assert_eq!(m.since(&before), ["/etc/passwd: b can log in, user number 5"], "someone else");
 }
 
 #[test]

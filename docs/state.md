@@ -88,7 +88,7 @@ What this user cannot read (`/etc/sudoers`, the tables of cron) is known by its 
 
 It tells what will start again and not what is running now, and it is a receipt of what an installer did, not a search for an intruder. Left out:
 what other users have in their home; a file edited in place in a directory this user cannot list; what these files read in turn (`source`,
-`Include`); units that nobody's package put in `/usr/lib`; which projects a coding agent trusts; a password that changed; the text of the scripts that OpenRC and runit start; programs with special permissions outside `PATH`; Docker's restart policies; the
+`Include`); units that nobody's package put in `/usr/lib`; which projects a coding agent trusts; a password that changed in `/etc/shadow`; the text of the scripts that OpenRC and runit start; programs with special permissions outside `PATH`; Docker's restart policies; the
 start of the kernel; and what runs on request, as D-Bus services and browser extensions.
 
 ## What it does not tell

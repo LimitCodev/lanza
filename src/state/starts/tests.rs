@@ -85,7 +85,9 @@ fn a_unit_starts_by_its_link_and_not_by_being_there() {
         m.since(&on),
         [
             "-/home/me/.config/systemd/user/bank.service: a unit: it starts only when something asks for it".to_owned(),
-            format!("{wants}: starts nothing: the unit it leads to is not there")
+            format!(
+                "{wants}: starts by itself, with default.target, if there is a unit of that name: not where it leads"
+            )
         ]
     );
 }

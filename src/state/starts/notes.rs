@@ -29,8 +29,13 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         ""
     };
     let open = if s.mode == "open" { ", without a password" } else { "" };
+    let same = s.tag == old.tag && s.target == old.target && s.count != old.count;
+    let rest = if same { "; its password, first group, home or shell is another one now" } else { "" };
     match s.tag {
-        "starts" if s.print == "gone" => return "starts nothing: the unit it leads to is not there".into(),
+        // systemd goes by the name of the link: a unit of that name starts, wherever it is.
+        "starts" if s.print == "gone" => {
+            return format!("starts by itself, with {unit}, if there is a unit of that name: not where it leads");
+        }
         "starts" => {
             let until = if path.contains("/run/") { "; until the next boot" } else { "" };
             return format!("starts by itself, with {unit}{until}{again}");
@@ -38,8 +43,8 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         "boot-link" => return format!("starts at boot: {dir}"),
         "unit-link" if s.target == "/dev/null" => return "masked: it cannot start".into(),
         "unit-link" => return format!("another name of {}{again}", s.target.rsplit('/').next().unwrap_or(name)),
-        "account" if s.print == "0" => return format!("{} is root: its user number is 0{open}", s.target),
-        "account" => return format!("{} can log in, user number {}{open}", s.target, s.print),
+        "account" if s.print == "0" => return format!("{} is root: its user number is 0{open}{rest}", s.target),
+        "account" => return format!("{} can log in, user number {}{open}{rest}", s.target, s.print),
         "group" => return format!("{} is in group {}, which can lead to root", s.target, s.print),
         _ => {}
     }
