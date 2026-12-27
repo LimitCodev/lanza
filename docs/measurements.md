@@ -575,3 +575,17 @@ rounds against the binary before it, in microseconds, the second run in brackets
 | `lsinstalled zzz` (missing) | 918 (911) | 931 (930) |
 
 Asked for some 3000 names of `/usr/bin` on an Arch desktop, 20 answers changed, each of them a note that says where the link leads.
+
+## MD5, its steps written one by one
+
+dpkg records an MD5 of each file, so an audit of Debian that reads them all spends most of its time there. As a loop of 64 steps each one
+asked which round it was in and looked up how far to turn. In `node:24` (Debian 12, 413 packages, 18 694 files compared), medians of
+15 alternating rounds, repeated with the order turned round:
+
+| | loop | one by one |
+|---|---|---|
+| `lsinstalled --audit --deep`, wall | 294 ms | 214 ms |
+| the same, CPU of all processes | 2319 ms | 1680 ms |
+| MD5 alone, one processor, 64 MB in memory | 0.60 GB/s | 0.80 GB/s |
+
+`openssl speed md5`, written in assembler, gives 0.98 GB/s on the same processor. The binary grows by 1.6 KB.
