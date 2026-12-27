@@ -2,16 +2,33 @@
 name: ci
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+# A pull request that gets another commit is not checked twice.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: base, on: ubuntu-24.04 }
+          - { part: command, on: ubuntu-24.04 }
+          - { part: audit, on: ubuntu-24.04 }
+          # Another processor, where lsinstalled is built on std.
+          - { part: std, on: ubuntu-24.04-arm }
+          - { part: distros, on: ubuntu-24.04 }
+    name: ${{ matrix.part }}
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     steps:
       # Actions by commit: a tag can be moved to other code, as happened to tj-actions/changed-files in 2025.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: System packages (X for e2e and bench tools, GLib for the app list check)
@@ -24,8 +41,11 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.part }}
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        if: matrix.part == 'base'
         with:
           tool: cargo-deny
-      - name: scripts/check.sh
-        run: scripts/check.sh
+      - name: scripts/check.sh ${{ matrix.part }}
+        run: scripts/check.sh ${{ matrix.part }}
