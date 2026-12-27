@@ -43,11 +43,16 @@ pub fn tsv(fields: &[(&str, Option<&str>)]) -> String {
     o
 }
 
-/// `words` as they can be given to a shell after an option, quoted when they hold anything it reads as its own.
+/// `words` as they can be given to a shell after an option, quoted when they hold anything it reads as its own. Without a
+/// backslash: `tsv` doubles it, and the quotes would end elsewhere.
 pub fn shell(words: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || " ._+@%/:,=-".contains(c);
     let end = if words.split(' ').any(|w| w.starts_with('-')) { "-- " } else { "" };
-    if words.chars().all(plain) { format!("{end}{words}") } else { format!("{end}'{}'", words.replace('\'', "'\\''")) }
+    if words.chars().all(plain) {
+        format!("{end}{words}")
+    } else {
+        format!("{end}'{}'", words.replace('\'', "'\"'\"'"))
+    }
 }
 
 /// An object with every key, `null` for an empty value.
