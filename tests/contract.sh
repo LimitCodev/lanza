@@ -92,7 +92,7 @@ check state_after_an_error "$wrong"
 places=(); for p in var/lib/pacman/local var/lib/dpkg/{info,status,updates,diversions} {usr/,}lib/apk/db/installed nix/var/nix/db \
     var/db/xbps {usr/lib/sysimage,var/lib}/rpm{,/rpmdb.sqlite,/rpmdb.sqlite-wal}; do places+=(-P "/$p"); done
 hidden() {
-    strace -qq -o /dev/null "${places[@]}" -e trace=openat,statx,newfstatat,readlinkat -e inject=openat,statx,newfstatat:error=ENOENT "$bin" "$@"
+    strace -qq -o /dev/null "${places[@]}" -e trace=openat,statx,newfstatat,readlinkat -e inject=openat,statx,newfstatat:error="${error:-ENOENT}" "$bin" "$@"
 }
 none="no package database was found"
 is() { check "$1" "$([ "$2" = "$3" ] || printf 'got: %s\nwant: %s' "$2" "$3")"; }
@@ -101,6 +101,7 @@ is shown_missing "$("$bin" zz-no-such-program | tail -1 | cut -f6)" "-"
 is hidden_owner "$(hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	$none"
 ln -s /usr/lib/os-release "$tmp/zzlink"
 is hidden_link "$(hidden "$tmp/zzlink" | tail -1 | cut -f2,6)" "noexec	there, but not executable: mode 0644; $none"
+is unread_owner "$(error=EIO XDG_CACHE_HOME="$tmp/eio" hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	the package database could not be read whole"
 is hidden_owners "$(hidden /usr/bin/env /usr/bin/ls /usr/bin/cat | grep -c "$none")" 3
 is hidden_and_no_package_could "$(cp "$bin" "$tmp/zzown"; hidden "$tmp/zzown" | tail -1 | cut -f6)" "-"
 is hidden_search "$(hidden --search env | grep -m1 "^#") $(hidden --all | tail -1) $(hidden --all --json | grep -c "$none")" "# $none # $none 0"

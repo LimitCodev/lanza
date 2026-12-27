@@ -9,7 +9,7 @@ query	kind	path	package	version	note
 git	cmd	/usr/bin/git	git	2.56.1-1	-
 rg	cmd	/usr/bin/rg	ripgrep	16.0.0-1	-
 zlib	pkg	-	zlib	1:1.4-1	no programs
-docker	cmd	/home/me/.local/bin/docker	-	-	also /usr/bin/docker (shadowed)
+docker	cmd	/home/me/.local/bin/docker	-	-	also /usr/bin/docker (shadowed); no system package has it
 nosuch	missing	-	-	-	-
 ```
 
@@ -60,8 +60,11 @@ and Homebrew are told by their paths. On other systems (openSUSE, Void) programs
 Add this line to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
 
 ```text
-To learn whether programs, apps or packages are installed on this machine, run `lsinstalled NAME...`.
+To learn what this machine has, run `lsinstalled`: `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version; `lsinstalled --audit`, which files are not as their package installed them and which programs no package brought; `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it. Its answers need no second check.
 ```
+
+[skills/lsinstalled](skills/lsinstalled/SKILL.md) says the same as a skill, with how to read an answer: copy the directory to
+`~/.claude/skills/`, or wherever your agent looks for them.
 
 Since it only reads, the whole command can be allowed without a prompt, in Claude Code with
 `"allow": ["Bash(lsinstalled *)"]`.

@@ -16,6 +16,7 @@ use crate::sys::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 pub use all::{PART, all, blind, moved, unread};
@@ -26,6 +27,13 @@ use index::{Index, Source};
 /// of every package is compared with them.
 const DIRS: usize = 64;
 const SEP: char = '\x1f';
+
+/// Whether a database was met that could not be read whole.
+static PARTIAL: AtomicBool = AtomicBool::new(false);
+
+pub fn partial() -> bool {
+    PARTIAL.load(Ordering::Relaxed)
+}
 
 /// (package, version)
 pub type Owner = Option<(String, String)>;
@@ -251,6 +259,7 @@ fn rebuild(root: &Path, mut extra: Vec<String>, cached: &[String], now: &Now) ->
     let extra = if all.len() > DIRS { extra } else { all };
     let (mut db, st, steady) = steady(&now.stamps, || stamps(root), || db::scan(root, &extra));
     db.whole &= steady;
+    PARTIAL.fetch_or(!db.whole, Ordering::Relaxed);
     let text = index::render(&st, &extra, &db);
     let empty = db.owners.is_empty() && db.bare.is_empty();
     let recent = st.split(SEP).any(|s| crate::cache::fresh(s, now.began));
