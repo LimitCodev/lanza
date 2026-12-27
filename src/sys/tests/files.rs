@@ -40,10 +40,17 @@ fn kind(n: i32) -> String {
     }
 }
 
-/// `check` for a path of more than 20 links: what differs must do so every time. When something is mounted meanwhile, wherever
-/// it is, the kernel starts such a path again and goes on counting its links: for one question in a hundred they are too many.
+/// `check` for a path of more than 20 links: what differs must do so for a second. While something is mounted, wherever it is,
+/// the kernel starts such a path again and goes on counting its links, and then they are too many. On GitHub's machines that
+/// comes in bursts that outlast twenty tries in a row.
 fn check_long(p: &std::path::Path) {
-    if !(0..20).any(|_| std::panic::catch_unwind(|| check(p)).is_ok()) {
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(5));
+    if !(0..200).any(|_| {
+        std::panic::catch_unwind(|| check(p)).is_ok() || {
+            pause();
+            false
+        }
+    }) {
         check(p);
     }
 }
