@@ -480,6 +480,26 @@ than before, with every answer right.
 Tried and left out: the first 64 KB of the heap mapped in one go (+70 us: most calls touch 6 pages of it), and no index of unwind
 tables (no difference).
 
+## There, but not on `PATH`
+
+What looking in some sixty more places costs a name that is nowhere else, medians of 3000 alternating rounds against the binary before it,
+both with the same caches:
+
+| | wall us, before | after | page faults, before | after |
+|---|---|---|---|---|
+| `lsinstalled zzz` (missing) | 692 | 972 | 44 | 52 |
+| `lsinstalled git` | 359 | 353 | 27 | 25 |
+
+Only a missing name pays: 0.3 ms to see which places are there, and 2.4 us for each name more: 500 of them, 3.0 -> 4.5 ms. Where nvm
+keeps 200 versions, past 10 000 questions (names times directories), the directories are listed instead: 500 missing names, 3.3 -> 7.2 ms.
+Asked for one by one they took four times as long. The binary is 894 -> 926 KB. What was tried on the way:
+
+- Listing the directories from 9 names on: 3.5 ms more for 500 names in a common home, where asking for each costs less.
+
+- `/usr/lib/llvm*/bin` among the places: 3 ms more, as `/usr/lib` has 4400 names and all are listed. Left out.
+- The names of the home directory read once, in place of thirty questions: no faster. Listing 183 names takes ext4 44 us, a question 1.3.
+- A sort of its own for the versions: 12 KB of code and 5 us on every call, `git` included. They are sorted as text instead.
+
 ## What changed since
 
 `lsinstalled --state` ([state.md](state.md)) on this desktop, 1344 packages and 68 programs of none, median of 200 rounds: 5.2 ms, of

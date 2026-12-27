@@ -18,6 +18,7 @@ pub mod item;
 pub mod locale;
 pub mod lookup;
 pub mod needle;
+pub mod offpath;
 pub mod out;
 pub mod pkg;
 pub mod rank;

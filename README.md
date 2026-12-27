@@ -48,6 +48,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | a desktop app by its name ("LibreOffice Calc") | no | no | yes |
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
 | there, but this user cannot run it | no | does not say so | yes |
+| there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.8 s: [how](docs/audit.md) |
 
