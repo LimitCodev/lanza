@@ -24,7 +24,8 @@ fi
 if [ "$here" = 1 ]; then echo "audit: one processor, so nothing is shared and nothing more to see"; exit "$fails"; fi
 
 # One for each processor and 8 at most, all of them ended before the first, which alone says anything.
-strace -f -q -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
+# Only what is looked at below: every call would be 110 MB, and a full disk cuts it short.
+strace -f -q -e trace=execve,write,exit_group -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
 first=$(head -1 "$tmp/trace" | cut -d' ' -f1)
 count() { n=$(cat); [ "$n" = "$most" ] || echo "$n, not $most"; }
 check audit_processes "$(cut -d' ' -f1 "$tmp/trace" | sort -u | wc -l | count)"
@@ -97,7 +98,7 @@ done
 check audit_helpers_killed "$wrong$([ $killed -gt 3 ] || echo "only $killed killed in time")"
 # Waits for "$@" to be so, and not for ever.
 until_so() { for _ in $(seq 3000); do "$@" && return; sleep 0.01; done; echo "audit: waited in vain for: $*"; return 1; }
-asked() { [ "$(grep -cs ' prctl(' "$1")" -ge "$2" ]; }
+asked() { local n; n=$(grep -cs ' prctl(' "$1"); [ "${n:-0}" -ge "$2" ]; }
 # When the first ends before them, by whatever signal, the kernel ends them all.
 # Whoever runs this may ignore SIGPIPE, as the runners of GitHub do, and that is passed on.
 for s in TERM PIPE KILL; do
