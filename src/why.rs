@@ -24,7 +24,7 @@ pub fn denied(p: &str) -> String {
     if mode & 0o111 == 0 {
         return format!("there, but not executable: mode {mode:04o}");
     }
-    if call::mounted_noexec(p.as_ref()) {
+    if call::mounted(p.as_ref(), call::NOEXEC) {
         return "there, but on a file system mounted noexec".into();
     }
     let owner = name("/etc/passwd", m.uid());

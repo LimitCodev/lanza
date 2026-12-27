@@ -28,7 +28,7 @@ check version "$("$bin" --version | cut -d' ' -f1)" lsinstalled
 check search "$("$bin" --search sh | head -1)" "kind	name	path	package	version	id"
 check search_cap "$("$bin" --search s | grep -vc '^#')" 21
 check search_nothing "$("$bin" --search $none; echo $?)" "kind	name	path	package	version	id
-# no match: $none
+# no match: $none (packages are not searched: ask for one by its name)
 1"
 # A reader that stops early ends lsinstalled by SIGPIPE, quietly, as with any Unix tool.
 err=$("$bin" --all 2>&1 > >(head -c1 > /dev/null)); check sigpipe_quiet "$err" ""
@@ -39,6 +39,10 @@ st=$(trap '' PIPE; "$bin" --all | head -1 > /dev/null; echo "${PIPESTATUS[0]}");
 # A package that brings several programs, none of its own name (findutils has find on Arch and Debian).
 check by_package "$("$bin" findutils | tail -1 | cut -f2-4)" "pkg	-	findutils"
 check package_programs "$("$bin" findutils | tail -1 | cut -f6 | grep -cw find)" 1
+
+# Of a package whose program has its name, that name must start it: findutils has none of its own.
+need_off() { PATH=/nosuch "$bin" --need "$1" > /dev/null; echo $?; }
+check need_a_package_not_on_path "$(need_off bash) $(need_off findutils)" "1 0"
 
 # A fake PATH: two copies of one name, a directory listed twice under two names, a file this user cannot run, an app.
 tmp=$(mktemp -d) && mkdir "$tmp/a" "$tmp/b" "$tmp/applications" && ln -s a "$tmp/link"
@@ -128,7 +132,7 @@ check hidden_characters "$(fake --search hid | grep -c '\\u{202e}Hid\\u{9b}den')
 c=$tmp/cache/lsinstalled; check private_cache "$(stat -c %a "$c" "$c/cmds" | tr '\n' ' ')" "700 600 "
 # Another user's word is not taken: a list others can write is made again, a FIFO in its place is not waited for.
 sleep 0.05; sed -i 's/zzdeniedx/zzforged/' "$c/cmds"; chmod 622 "$c/cmds"
-check writable_cache "$(fake --search zzforged | tail -1)" "# no match: zzforged"
+check writable_cache "$(fake --search zzforged | tail -1 | cut -d" " -f1-4)" "# no match: zzforged"
 rm "$c/cmds" && mkfifo "$c/cmds"; check fifo_cache "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"
 # Programs that are there with their permissions and still fail to start: the kernel's answer would be "No such file".
 s() { printf '%b' "$2" > "$tmp/a/$1" && chmod 755 "$tmp/a/$1"; }
@@ -167,8 +171,34 @@ app org.zz.App "Zz Flat" zzp; mv "$tmp/applications/org.zz.App.desktop" "$f/app/
 ln -s "$f/app/org.zz.App/x86_64/stable/active/export/org.zz.App.desktop" "$tmp/applications/"
 check flatpak_app "$(fake org.zz.App | tail -1 | cut -f2-)" "pkg	-	org.zz.App	1.2	Flatpak app: flatpak run org.zz.App"
 check flatpak_runtimes "$(fake org.zz.Run | tail -1 | cut -f2-)" "pkg	-	org.zz.Run	3	Flatpak runtime; also installed: 4"
+# The shape of a path is no package where that manager keeps none: such a program would be hidden from an audit.
+k=$tmp/x/Cellar/zz/1 x=$tmp/x/nix/store/ms53k7z85zlaa29firfhh81sxyr5haz3-zz-1 y=$tmp/x/flatpak/app/zz/x86_64/stable/$id
+mkdir -p "$k/bin" "$x/bin" "$y/bin" "$tmp/x/snap/bin" "$tmp/x/snap/zzsnap/current/meta"
+echo {} > "$k/INSTALL_RECEIPT.json"; echo > "$y/deploy"; echo "version: 1" > "$tmp/x/snap/zzsnap/current/meta/snap.yaml"
+for i in "$k" "$x" "$y"; do cp "$tmp/a/zzp" "$i/bin/zzshape"; done; ln -s snap "$tmp/x/snap/bin/zzsnap"; cp "$tmp/a/zzp" "$tmp/x/snap/bin/snap"
+check shape_is_no_package "$(asis {"$k","$x","$y"}/bin/zzshape "$tmp/x/snap/bin/zzsnap" | tail -n +2 | cut -f4,6 | sort | uniq -c | xargs)" "4 - $nobody"
+# An app is known by its name in the user's language and by the one its file was written with.
+app two "Zz Written" zzp; echo "Name[es]=Zz Traducido" >> "$tmp/applications/two.desktop"
+for i in C es_PE.UTF-8; do check "app_untranslated_$i" "$(LC_ALL=$i row "zz written")" "app	/a/zzp	desktop id two.desktop"; done
+check app_translated "$(LC_ALL=es_PE.UTF-8 row "zz traducido")" "app	/a/zzp	desktop id two.desktop"
+# One left behind without its program hides neither one that works nor the package of that name.
+app zz "Zz Twice" zzp; app aa "Zz Twice" zz-gone; app left findutils zz-gone
+check app_that_works_first "$(row "zz twice")" "app	/a/zzp	desktop id zz.desktop"
+check app_gone_after_the_package "$(fake findutils | tail -1 | cut -f2,4)" "pkg	findutils"
+# What a note offers can be copied into a shell, whatever the name.
+s "zz;id" ''; s -zzdash ''
+check offered_quoted "$(row 'z;id')" "missing	-	partial matches: 1, see lsinstalled --search 'z;id'"
+# Run as it is offered, with lsinstalled put aside: the name comes back whole and nothing else is run.
+s "zz';touch ran;'x" ''; offer=$(row "z';touch ran;'x" | sed 's/.*see //; s/; asked as.*//')
+# shellcheck disable=SC2317 # The function is run by the eval.
+check offered_is_one_word "$(cd "$tmp" && lsinstalled() { printf '%s,' "$@"; } && eval "$offer"; ls "$tmp/ran" 2> /dev/null)" "--search,z';touch ran;'x,"
+check offered_dash "$(fake -- -zzdas | tail -1 | cut -f6)" "partial matches: 1, see lsinstalled --search -- -zzdas"
+check asked_as_one "$(row "zzp zzcase")" "missing	-	asked as one name, with its spaces"
+check asked_with_version "$(row "zzp>=3.10")" "missing	-	names are asked without a version: lsinstalled zzp"
+for i in $(seq 25); do s "zzmany$i" ''; done
+check json_says_it_is_cut "$(fake --search zzmany --json 2>&1 > /dev/null)" "lsinstalled: 5 more: add --all"
 # The whole machine against its packages: a header, a last line that says how much was looked at, and a status when asked.
-s zzsetuid '#!/bin/sh\n'; chmod 4757 "$tmp/a/zzsetuid"
+s zzsetuid '#!/bin/sh\n'; cp "$bin" "$tmp/a/zzsetelf"; chmod 4757 "$tmp"/a/zzset{uid,elf}
 time "$bin" --audit --need > "$tmp/audit"; code=$?; tail -1 "$tmp/audit"
 check audit_status "$(head -1 "$tmp/audit") $(tail -1 "$tmp/audit" | cut -f1-4)" \
     "kind	path	package	version	note total	-	-	-"
@@ -177,8 +207,12 @@ check audit_need "$(grep -qE "$doubts" "$tmp/audit"; echo $?)" "$((1 - code))"
 odd=$(printf 'zzodd\n\377'); s "$odd" '#!/bin/sh\n'; mv "$tmp/a/$odd" "$tmp/b/$odd"
 # A machine made from an image has all its files read: more than the others need.
 patience=300 fake --audit --all > "$tmp/audit"
-check audit_unowned "$(grep zzsetuid "$tmp/audit" | cut -f1,5)" \
-    "unowned	runs as user $(id -u) whoever starts it; anyone can write to it"
+# The kernel grants it to no script, and to nothing on a mount that says so, as /tmp often is.
+grants="runs as user $(id -u) whoever starts it"
+findmnt -no OPTIONS -T "$tmp" | grep -qw nosuid && grants="marked to run as user $(id -u), which its mount does not allow"
+check audit_unowned "$(grep zzsetelf "$tmp/audit" | cut -f1,5)" "unowned	$grants; anyone can write to it"
+check audit_setuid_script "$(grep zzsetuid "$tmp/audit" | cut -f1,5)" \
+    "unowned	marked to run as user $(id -u), which the kernel does not do for a script; anyone can write to it"
 check audit_hidden "$(grep -c "^unowned.$tmp/b/zz\(p\|odd\)" "$tmp/audit")" 2
 check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
@@ -190,11 +224,11 @@ check error_escaped "$("$bin" $'--\e[31m' 2>&1 | head -c 40)" 'lsinstalled: unkn
 (cd "$tmp/b" && env -u XDG_CACHE_HOME HOME= "$bin" sh > /dev/null); check empty_home_writes_nothing "$(ls -A "$tmp/b/.cache" 2> /dev/null)" ""
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
-    json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
+    json() { fake "$@" --json 2> /dev/null | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
     check json "$(json zzp "Zz Gone" nope)" "6 6 6"
     check json_search "$(json --search zz | tr ' ' '\n' | sort -u | tr '\n' ' ')" "10 6 "
 fi
-rm -rf "$tmp"
+chmod 755 "$home/.volta/bin"; rm -rf "$tmp"
 # Closed stdin and stdout: /dev/null takes their place, no write lands on another file.
 ( exec 0<&- 1>&-; "$bin" sh ); check closed_stdio $? 0
 

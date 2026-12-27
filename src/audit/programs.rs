@@ -4,8 +4,8 @@
 use super::{Kind, Row, check::Audit};
 use crate::sys::prelude::*;
 use crate::sys::{
-    fs,
-    os::unix::fs::{MetadataExt as _, PermissionsExt as _},
+    call, fs,
+    os::unix::fs::{FileExt as _, MetadataExt as _, PermissionsExt as _},
     path::Path,
 };
 use crate::{cmds, pkg, why};
@@ -31,6 +31,16 @@ pub fn audit(a: &mut Audit) {
     }
 }
 
+/// Why the kernel starts `file` as whoever asks, though its mode says as its owner.
+fn refused(file: &Path) -> Option<&'static str> {
+    let mut head = [0; 2];
+    let read = fs::File::open(file).and_then(|f| f.read_at(&mut head, 0));
+    if read.is_ok() && head == *b"#!" {
+        return Some("the kernel does not do for a script");
+    }
+    call::mounted(file, call::NOSUID).then_some("its mount does not allow")
+}
+
 /// What to know of a program that is nobody's: whether it runs as another user, who can write to it, and which one it
 /// hides or is hidden by.
 pub fn beside(file: &Path, path: &str) -> String {
@@ -39,7 +49,10 @@ pub fn beside(file: &Path, path: &str) -> String {
         let mode = m.permissions().mode();
         for (bit, who, id) in [(0o4000, "user", m.uid()), (0o2000, "group", m.gid())] {
             if mode & bit != 0 {
-                notes.push(format!("runs as {who} {id} whoever starts it"));
+                notes.push(match refused(file) {
+                    None => format!("runs as {who} {id} whoever starts it"),
+                    Some(why) => format!("marked to run as {who} {id}, which {why}"),
+                });
             }
         }
         if mode & 0o002 != 0 {

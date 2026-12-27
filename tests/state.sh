@@ -28,7 +28,7 @@ s v1/tool; check of_no_working_directory "$(cd "$tmp" && fpath=$fpath:v1 state)"
 
 s a/fresh; ln -s a "$tmp/z"; echo '#' >> "$tmp/b/written"; rm "$tmp/a/gone"; chmod 644 "$tmp/a/closed"; chmod 4755 "$tmp/a/hides"
 check changes "$(rows --since "$id")" "added	/a/fresh	changed at
-changed	/a/hides	changed at; runs as user $(id -u) whoever starts it; hides /b/hides
+changed	/a/hides	changed at; marked to run as user $(id -u), which the kernel does not do for a script; hides /b/hides
 changed	/b/written	changed at
 removed	/a/closed	there, but no program this user can run
 removed	/a/gone	-"

@@ -177,14 +177,17 @@ pub fn may_run(p: &Path) -> Res<()> {
     path(p, |p| unsafe { syscall(nr::FACCESSAT, [CWD, p, 1, 0, 0, 0]) }).map(drop)
 }
 
-/// Whether `p` is on a mount that runs nothing.
-pub fn mounted_noexec(p: &Path) -> bool {
-    const NOEXEC: u64 = 8;
+/// What a mount can refuse: to run a file as its owner, and to run it at all.
+pub const NOSUID: u64 = 2;
+pub const NOEXEC: u64 = 8;
+
+/// Whether `p` is on a mount with `flag`.
+pub fn mounted(p: &Path, flag: u64) -> bool {
     let mut st = [0u64; 15];
     let to = (&raw mut st) as usize;
     // SAFETY: a text ended by a NUL; the kernel writes its `struct statfs`, 120 bytes, over `st`.
     let done = path(p, |p| unsafe { syscall(nr::STATFS, [p, to, 0, 0, 0, 0]) });
-    done.is_ok() && st[10] & NOEXEC != 0
+    done.is_ok() && st[10] & flag != 0
 }
 
 /// Where the link `p` leads, read into `b`: how many bytes.

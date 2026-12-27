@@ -88,7 +88,8 @@ fn check(p: &std::path::Path) {
     assert!(same(&o.try_exists(), &p.try_exists()));
     assert_eq!((o.exists(), o.is_dir(), o.is_file()), (p.exists(), p.is_dir(), p.is_file()));
     assert_eq!(call::may_run(o).is_ok(), crate::sys::call::may_run(p).is_ok());
-    assert_eq!(call::mounted_noexec(o), crate::sys::call::mounted_noexec(p));
+    assert_eq!(call::mounted(o, call::NOEXEC), crate::sys::call::mounted(p, crate::sys::call::NOEXEC));
+    assert_eq!(call::mounted(o, call::NOSUID), crate::sys::call::mounted(p, crate::sys::call::NOSUID));
 }
 
 /// The names in a directory, each with whether it is a file, a directory or a link, in order.

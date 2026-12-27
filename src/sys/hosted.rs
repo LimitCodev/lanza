@@ -65,9 +65,13 @@ pub mod call {
         Ok(access(p, Access::EXEC_OK)?)
     }
 
-    /// Whether `p` is on a mount that runs nothing.
-    pub fn mounted_noexec(p: &Path) -> bool {
-        statvfs(p).is_ok_and(|v| v.f_flag.contains(StatVfsMountFlags::NOEXEC))
+    /// What a mount can refuse: to run a file as its owner, and to run it at all.
+    pub const NOSUID: StatVfsMountFlags = StatVfsMountFlags::NOSUID;
+    pub const NOEXEC: StatVfsMountFlags = StatVfsMountFlags::NOEXEC;
+
+    /// Whether `p` is on a mount with `flag`.
+    pub fn mounted(p: &Path, flag: StatVfsMountFlags) -> bool {
+        statvfs(p).is_ok_and(|v| v.f_flag.contains(flag))
     }
 
     /// Asks for a lock on the open file, without waiting: for this process alone, or shared.

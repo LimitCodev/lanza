@@ -31,7 +31,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install), and the note then says `no system package has it`, so that nobody has to ask the package manager as well. The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; where a package's link ends at another package's program, as Arch's `java` does, the note names that one: `leads to /usr/lib/jvm/java-17-openjdk/bin/java, of jdk17-openjdk 17.0.21-1`; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew, only where each keeps its packages (Homebrew in `/home/linuxbrew/.linuxbrew`, Flatpak in the system's installation and the user's): a directory of that shape elsewhere is no package. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install), and the note then says `no system package has it`, so that nobody has to ask the package manager as well. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 `PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
@@ -42,8 +42,9 @@ A name is tried in this order, and the first that fits answers:
 2. **A program on `PATH`** of exactly that name: `cmd`, or `noexec` when it does not run ([why](#why-it-does-not-run)).
    Other copies are in the note: `also /usr/bin/docker (shadowed)`. A file reached through two names of one directory (`/bin`
    and `/usr/bin` on a merged `/usr`) counts once.
-3. **A desktop app** of that name, case and accents aside: `app`. When its program is gone, or is not on `PATH`, `path` is `-`
-   and the note says which.
+3. **A desktop app** of that name, in the user's language or as its file has it untranslated, case and accents aside: `app`. Of
+   several, one whose program is there. When the program is gone, or is not on `PATH`, 4 and 5 are tried first; then `path` is
+   `-` and the note says which.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`, of the four databases or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
    Where several versions are installed side by side, as rpm does with kernels, it ends with `also installed:` and the others.
@@ -55,13 +56,14 @@ A name is tried in this order, and the first that fits answers:
    with the reason: `there, but not on PATH, and does not run: PATH: its loader is not there: ...`. The same is said of a
    Homebrew formula or a snap, which are `pkg` all the same, and beside a program on `PATH` that is `noexec`. The list of places is in
    `src/offpath.rs`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
-   --search code`. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
+   --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`) is told to be one. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
    A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
-and usable: not `missing`, not `noexec`, and no app whose program is gone or does not run.
+and usable: not `missing`, not `noexec`, no app whose program is gone or does not run, and no package with a program of the name asked
+that this name does not start, `PATH` leaving it out. A package without such a program (`zlib`, `ripgrep`) only has to be installed.
 
 ### Where no package database is seen
 
@@ -121,8 +123,9 @@ cmd	brave	/usr/bin/brave	brave-bin	1:1.96.61-1	-
 ```
 
 `id` is the desktop file id of an app. At most 20 lines, unless `--all`; then a last line says how many are left:
-`# 35 more: lsinstalled --search --all a`. When nothing matches, `# no match: WORDS` and exit status `1`. Packages are
-not searched: ask for them by name.
+`# 35 more: lsinstalled --search --all a`. When nothing matches, `# no match: WORDS`, a reminder and exit status `1`. Packages are
+not searched: ask for them by name. With `--json` stdout has only the objects, and stderr says how many are left:
+`lsinstalled: 35 more: add --all`.
 
 Apps follow the freedesktop rules for which ones are shown (`NoDisplay`, `Hidden`, `OnlyShowIn`, `NotShowIn`, `TryExec`),
 and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.

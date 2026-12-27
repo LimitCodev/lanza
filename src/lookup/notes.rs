@@ -1,0 +1,57 @@
+//! What the note of an answer says beside it: the programs a package brings, where a link leads, what else to ask.
+
+use crate::sys::fs;
+use crate::sys::prelude::*;
+use crate::{cmds, item::Item, out, pkg, rank, search};
+
+/// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.
+pub fn brings(programs: &[String]) -> (Option<String>, String) {
+    if programs.is_empty() {
+        return (None, "no programs".into());
+    }
+    let base = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
+    // Started by name: on `PATH`, runnable, and not hidden by another file of that name.
+    let real = |p: &str| fs::canonicalize(p).ok();
+    let named: Vec<(String, String)> = programs
+        .iter()
+        .filter_map(|p| Some((base(p), cmds::which(&base(p)).filter(|q| real(q) == real(p))?)))
+        .collect();
+    match &named[..] {
+        [] => (None, format!("programs this user cannot start by name: {}", some(programs, 12))),
+        [(n, p)] => (Some(p.clone()), format!("runs as {n}")),
+        _ => (None, format!("programs: {}", some(&named.into_iter().map(|n| n.0).collect::<Vec<_>>(), 12))),
+    }
+}
+
+/// The first `n` of `v`, and how many are left out.
+pub fn some(v: &[String], n: usize) -> String {
+    let more = if v.len() > n { format!(", +{} more", v.len() - n) } else { String::new() };
+    v[..v.len().min(n)].join(", ") + &more
+}
+
+/// For a missing name, whether a search would show anything: without it, a reader has to run one to be sure.
+pub fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<String> {
+    let toks = rank::tokens(query);
+    let hit = |it: &Item| rank::tier(it, &toks).is_some();
+    let n = apps.iter().filter(|it| hit(it)).count() + search::programs(progs, &toks).filter(hit).count();
+    (n > 0).then(|| format!("partial matches: {n}, see lsinstalled --search {}", out::shell(query)))
+}
+
+/// For a missing name that no program or package can have: what was asked, and how to ask it.
+pub fn odd(query: &str) -> Option<String> {
+    if let Some(i) = query.find(['<', '>', '=']).filter(|i| *i > 0) {
+        let name = query[..i].trim_end_matches(['~', '!', ' ']);
+        return Some(format!("names are asked without a version: lsinstalled {}", out::shell(name)));
+    }
+    query.contains(char::is_whitespace).then(|| "asked as one name, with its spaces".into())
+}
+
+/// Where the link `path` of one package leads to a program of another, whose version is the one that runs: Arch's `java`
+/// belongs to `java-runtime-common`. Only what leaves its directory, as `sh` does not on its way to `bash`.
+pub fn leads(path: &str, package: &str) -> Option<String> {
+    fs::read_link(path).ok()?.to_str()?.contains('/').then_some(())?;
+    let real = fs::canonicalize(path).ok()?;
+    let real = real.to_str()?;
+    let (name, version) = pkg::owners(&[real]).pop().flatten().filter(|o| o.0 != package)?;
+    Some(format!("leads to {real}, of {name} {version}"))
+}
