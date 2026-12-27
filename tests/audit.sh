@@ -77,8 +77,9 @@ for i in $(seq 12); do
 done
 check audit_helpers_killed "$wrong$([ $killed -gt 3 ] || echo "only $killed killed in time")"
 # When the first ends before them, by whatever signal, the kernel ends them all.
+# Whoever runs this may ignore SIGPIPE, as the runners of GitHub do, and that is passed on.
 for s in TERM PIPE KILL; do
-    strace -f -q --seccomp-bpf -o "$tmp/ends" -e trace=prctl "$bin" --audit --deep > /dev/null 2>&1 & tracer=$!
+    env --default-signal=PIPE strace -f -q --seccomp-bpf -o "$tmp/ends" -e trace=prctl "$bin" --audit --deep > /dev/null 2>&1 & tracer=$!
     until [ -e "$tmp/ends" ] && [ "$(grep -c ' prctl(' "$tmp/ends")" = $((most - 1)) ]; do sleep 0.01; done
     kill -$s "$(cat "/proc/$tracer/task/$tracer/children")"; wait $tracer 2> /dev/null
     check "audit_killed_by_SIG$s" "$(grep -c "killed by SIG\($s\|KILL\)" "$tmp/ends" | count)"
