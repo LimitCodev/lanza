@@ -53,7 +53,7 @@ pub const PLACES: &[Place] = &[
         "shell",
         "read when a shell starts",
         "lines",
-        "~/.bashrc ~/.bash_profile ~/.bash_login ~/.profile ~/.zshenv ~/.zprofile ~/.zshrc ~/.zlogin ~/.config/zsh/.zshrc \
+        "~/.bashrc ~/.bashrc.d/* ~/.bash_profile ~/.bash_login ~/.profile ~/.zshenv ~/.zprofile ~/.zshrc ~/.zlogin ~/.config/zsh/.zshrc \
          ~/.config/fish/config.fish ~/.config/fish/conf.d/* ~/.config/environment.d/* /etc/profile /etc/profile.d/* \
          /etc/bash.bashrc /etc/bashrc /etc/bash/bashrc /etc/zsh/* /etc/zshenv /etc/zshrc /etc/zprofile /etc/zlogin \
          /etc/fish/config.fish /etc/fish/conf.d/* /etc/environment /etc/environment.d/*",
@@ -80,7 +80,8 @@ pub const PLACES: &[Place] = &[
         "read by a coding agent: what it runs by itself, and may do without asking",
         "",
         "~/.claude.json ~/.claude/settings.json ~/.claude-*/settings.json ~/.claude-*/.claude.json /etc/claude-code/*.json \
-         ~/.codex/config.toml ~/.codex/hooks.json /etc/codex/* ~/.gemini/settings.json /etc/gemini-cli/*.json ~/.cursor/hooks.json \
+         /etc/claude-code/managed-settings.d/*.json ~/.codex/config.toml ~/.codex/hooks.json ~/.codex/rules/* /etc/codex/* \
+         ~/.gemini/settings.json ~/.gemini/policies/*.toml ~/.copilot/settings.json ~/.copilot/mcp-config.json ~/.copilot/hooks/* /etc/gemini-cli/*.json ~/.cursor/hooks.json \
          ~/.cursor/mcp.json /etc/cursor/hooks.json ~/.config/opencode/opencode.json ~/.config/opencode/opencode.jsonc \
          ~/.config/opencode/plugins/* ~/.config/opencode/plugin/*",
     ),
@@ -96,7 +97,7 @@ pub const PLACES: &[Place] = &[
         "system",
         "read when the system starts",
         "lines",
-        "/etc/modules /etc/modules-load.d/* /etc/modprobe.d/* /etc/udev/rules.d/* /etc/binfmt.d/*",
+        "/etc/sysctl.conf /etc/sysctl.d/* /etc/modules /etc/modules-load.d/* /etc/modprobe.d/* /etc/udev/rules.d/* /etc/binfmt.d/*",
     ),
     runs(
         "boot",
@@ -107,7 +108,7 @@ pub const PLACES: &[Place] = &[
         "network",
         "run as root when the network changes",
         "/etc/NetworkManager/dispatcher.d/* /etc/NetworkManager/dispatcher.d/pre-up.d/* \
-         /etc/NetworkManager/dispatcher.d/pre-down.d/* /etc/NetworkManager/dispatcher.d/no-wait.d/*",
+         /etc/NetworkManager/dispatcher.d/pre-down.d/* /etc/NetworkManager/dispatcher.d/no-wait.d/* /etc/networkd-dispatcher/*/*",
     ),
     place(
         "container",
@@ -126,9 +127,14 @@ pub const PLACES: &[Place] = &[
         "sources",
         "says where packages come from",
         "lines",
-        "/etc/apt/sources.list /etc/apt/sources.list.d/* /etc/yum.repos.d/* /etc/pacman.conf /etc/apk/repositories",
+        "/etc/apt/sources.list /etc/apt/sources.list.d/* /etc/yum.repos.d/* /etc/zypp/repos.d/* /etc/pacman.conf /etc/apk/repositories",
     ),
-    place("signers", "trusted to sign packages", "", "/etc/apt/trusted.gpg.d/* /etc/apt/keyrings/* /etc/apk/keys/*"),
+    place(
+        "signers",
+        "trusted to sign packages",
+        "",
+        "/etc/apt/trusted.gpg.d/* /etc/apt/keyrings/* /usr/share/keyrings/* /etc/apk/keys/*",
+    ),
     place(
         "sites",
         "trusted to vouch for any web site",
@@ -142,9 +148,24 @@ pub const PLACES: &[Place] = &[
 /// Links to what `OpenRC`, and runit, start.
 pub const LINKS: &str = "/etc/runlevels/*/* /var/service/* /etc/service/*";
 
-/// Groups whose members are root, or can be: by a rule of sudo, by a container, by the disk itself.
-pub const GROUPS: &[&str] =
-    &["root", "sudo", "wheel", "admin", "docker", "lxd", "incus", "libvirt", "disk", "shadow", "adm"];
+/// Groups that let their members do what others cannot, and what: by a container or the disk itself they are root.
+pub const GROUPS: &[(&str, &str)] = &[
+    ("docker", AS_ROOT),
+    ("lxd", AS_ROOT),
+    ("incus", AS_ROOT),
+    ("libvirt", AS_ROOT),
+    ("microk8s", AS_ROOT),
+    ("disk", AS_ROOT),
+    ("root", TO_ROOT),
+    ("sudo", TO_ROOT),
+    ("wheel", TO_ROOT),
+    ("admin", TO_ROOT),
+    ("shadow", "which can read the hashes of passwords"),
+    ("adm", "which can read the logs of the system"),
+    ("staff", "which can write to /usr/local on Debian"),
+];
+const AS_ROOT: &str = "which is as good as root";
+const TO_ROOT: &str = "which can lead to root";
 
 /// What counts in `.claude.json`, where Claude Code keeps counters and the history of each project as well. Other settings
 /// of agents are told by all they say: which key runs something is theirs to change.

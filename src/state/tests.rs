@@ -54,7 +54,7 @@ fn the_name_does_not_depend_on_the_order_and_does_on_all_the_rest() {
     // Two fields never read as one with their border elsewhere, whatever bytes a database has.
     assert_ne!(state(&[(P, "a", "b\0p\0c\0d")]).id(), state(&[(P, "a", "b"), (P, "c", "d")]).id());
     // Kept states are found by it: another format needs another first line.
-    assert_eq!(state(&[(P, "zlib", "1.3")]).id(), "37bdb6c9d24be559");
+    assert_eq!(state(&[(P, "zlib", "1.3")]).id(), "622959e11605b293");
 }
 
 #[test]

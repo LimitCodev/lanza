@@ -23,7 +23,7 @@ fn of_claudes_own_file_only_what_it_runs() {
     with(9, r#""/new": {"mcpServers": { }, "allowedTools": []},"#, "x");
     assert_eq!(m.since(&one), [""; 0], "a counter, and a project that runs nothing");
     with(9, "", "y");
-    assert_eq!(m.since(&one).len(), 1);
+    assert_eq!(m.since(&one), [format!("/home/me/.claude.json: {AGENT}; which part of it changed is not known")]);
     with(9, r#""\u0068ooks": {"Stop": ["z"]},"#, "x");
     assert_eq!(m.since(&one).len(), 1, "a key written in another way");
     let of = |p: &str, q: &str| {
@@ -51,7 +51,10 @@ fn other_settings_of_agents_count_whole_and_for_every_account() {
     assert_eq!(m.since(&before).len(), 1, "not Claude's own file");
     fs::remove_file(m.at("/etc/claude-code/x.claude.json")).unwrap();
     m.put("/home/me/.claude-work/settings.json", r#"{"permissions": {"defaultMode": "bypassPermissions"}}"#);
-    assert_eq!(m.since(&before), [format!("/home/me/.claude-work/settings.json: {AGENT}")]);
+    assert_eq!(
+        m.since(&before),
+        [format!("/home/me/.claude-work/settings.json: {AGENT}; which part of it changed is not known")]
+    );
 }
 
 #[test]
@@ -69,13 +72,13 @@ fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
     assert_eq!(
         m.since(&before),
         [
-            "/etc/group: web is in group docker, which can lead to root",
+            "/etc/group: web is in group docker, which is as good as root",
             "/etc/group: web is in group sudo, which can lead to root",
             "/etc/passwd: e can log in, user number -0",
             "/etc/passwd: a is root: its user number is 0",
             "/etc/passwd: d is root: its user number is 0, without a password",
             "/etc/passwd: c can log in, user number 6",
-            "/etc/passwd: b is in group docker, which can lead to root",
+            "/etc/passwd: b is in group docker, which is as good as root",
         ]
     );
 }
@@ -188,4 +191,59 @@ fn names_that_are_no_text_and_closed_directories_are_told() {
         assert!(m.since(&before).contains(&format!("{dir}: units of systemd; this user cannot read it")));
         m.mode(dir, 0o700);
     }
+}
+
+/// What each group lets do is told, and not that all of them are root.
+#[test]
+fn groups_by_what_they_can_do() {
+    let m = Machine::new("groups");
+    let before = m.state();
+    m.put("/etc/group", "adm:x:4:me\nstaff:x:50:me\nmicrok8s:x:998:me\nvideo:x:44:me\n");
+    assert_eq!(
+        m.since(&before),
+        [
+            "/etc/group: me is in group adm, which can read the logs of the system",
+            "/etc/group: me is in group microk8s, which is as good as root",
+            "/etc/group: me is in group staff, which can write to /usr/local on Debian",
+        ]
+    );
+}
+
+#[test]
+fn what_installers_and_agents_leave_in_other_places() {
+    let m = Machine::new("places");
+    m.put("/home/me/.codex/other.toml", "");
+    let before = m.state();
+    assert_eq!(before.records.len(), 0);
+    let agents = [
+        "/etc/claude-code/managed-settings.d/a.json",
+        "/home/me/.codex/rules/default.rules",
+        "/home/me/.copilot/hooks/a.json",
+        "/home/me/.copilot/mcp-config.json",
+        "/home/me/.copilot/settings.json",
+        "/home/me/.gemini/policies/a.toml",
+    ];
+    for p in agents {
+        m.put(p, "x");
+    }
+    let mut told = m.since(&before);
+    told.sort();
+    assert_eq!(told, agents.map(|p| format!("{p}: {AGENT}")));
+    let before = m.state();
+    let others = [
+        (
+            "/etc/networkd-dispatcher/routable.d/50-x",
+            "run as root when the network changes: not this one, it cannot be run",
+        ),
+        ("/etc/sysctl.d/k8s.conf", "read when the system starts: 1 lines"),
+        ("/etc/zypp/repos.d/x.repo", "says where packages come from: 1 lines"),
+        ("/home/me/.bashrc.d/x.sh", "read when a shell starts: 1 lines"),
+        ("/usr/share/keyrings/x.gpg", "trusted to sign packages"),
+    ];
+    for (p, _) in others {
+        m.put(p, "x\n");
+    }
+    let mut told = m.since(&before);
+    told.sort();
+    assert_eq!(told, others.map(|(p, says)| format!("{p}: {says}")));
 }

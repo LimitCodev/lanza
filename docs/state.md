@@ -65,7 +65,7 @@ kind	path	package	version	note
 added	/etc/systemd/system/multi-user.target.wants/nginx.service	nginx-common	1.22.1-9	starts by itself, with multi-user.target
 added	/home/me/.config/systemd/user/default.target.wants/bank.service	-	-	starts by itself, with default.target
 added	/var/lib/systemd/linger/me	-	-	the services of this user start at boot, without a login
-added	/etc/group	-	-	me is in group docker, which can lead to root
+added	/etc/group	-	-	me is in group docker, which is as good as root
 changed	/home/me/.bashrc	-	-	read when a shell starts: 118 lines, was 114
 ```
 
@@ -75,12 +75,12 @@ changed	/home/me/.bashrc	-	-	read when a shell starts: 118 lines, was 114
 | cron, OpenRC, runit, `rc.local` | `/etc/crontab`, `/etc/cron.*`, users' tables, `/etc/runlevels`, `/var/service` |
 | the desktop and the session | `autostart`, `.xinitrc`, i3, sway, Hyprland, Openbox, KDE |
 | shells | the startup files of bash, zsh and fish, `/etc/profile.d`, `environment.d` |
-| who is let in | accounts that can log in or are root, groups that lead to root, `sudoers`, `doas`, polkit, PAM, SSH keys and server |
-| coding agents | hooks, MCP servers, plugins and permissions of Claude Code, Codex, Gemini CLI, Cursor and opencode, the user's and the system's |
-| the rest | `ld.so.preload`, kernel modules, udev, NetworkManager's scripts, containers of systemd, hooks of the package manager, where packages come from and whose signature is trusted, certificate authorities, git's configuration, `/etc/hosts` |
+| who is let in | accounts that can log in or are root, groups that lead to root or read what others cannot, `sudoers`, `doas`, polkit, PAM, SSH keys and server |
+| coding agents | hooks, MCP servers, plugins, rules and permissions of Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor and opencode, the user's and the system's |
+| the rest | `ld.so.preload`, `sysctl.d`, kernel modules, udev, NetworkManager's and networkd-dispatcher's scripts, containers of systemd, hooks of the package manager, where packages come from and whose signature is trusted, certificate authorities, git's configuration, `/etc/hosts` |
 
 The whole list is in `src/state/starts/places.rs`. Each is known by what it says and not by the stamp of its file: `usermod` writes the same
-`/etc/passwd` again, and systemd its links. Of `.claude.json` only the parts that run something count, as its counters change every minute; the other settings of agents count whole.
+`/etc/passwd` again, and systemd its links. Of `.claude.json` only the parts that run something count, as its counters change every minute; the other settings of agents count whole, and the note says that which part changed is not known.
 No text of these files is kept or shown, since a job or a unit can hold a password: a state has the start of a SHA-256. The package is the one of
 the file, and for a link to a unit, the one of the unit.
 

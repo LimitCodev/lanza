@@ -1,6 +1,9 @@
 //! What to say of something that starts by itself, from what a state has of it.
 
-use super::{Start, extension, places::PLACES};
+use super::{
+    Start, extension,
+    places::{GROUPS, PLACES},
+};
 use crate::cmds::told;
 use crate::sys::fmt::Write as _;
 use crate::sys::fs;
@@ -49,7 +52,10 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         "unit-link" => return format!("another name of {}{again}", s.target.rsplit('/').next().unwrap_or(name)),
         "account" if s.print == "0" => return format!("{} is root: its user number is 0{open}{rest}", s.target),
         "account" => return format!("{} can log in, user number {}{open}{rest}", s.target, s.print),
-        "group" => return format!("{} is in group {}, which can lead to root", s.target, s.print),
+        "group" => {
+            let can = GROUPS.iter().find(|g| g.0 == s.print).map_or("", |g| g.1);
+            return format!("{} is in group {}, {can}", s.target, s.print);
+        }
         _ => {}
     }
     if s.print == "odd" {
@@ -81,6 +87,10 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
             (true, false) if !was.is_empty() => n += "; it could not be run before",
             _ => {}
         }
+    }
+    // Counters are kept in some of them too.
+    if s.tag == "agent" && !was.is_empty() {
+        n += "; which part of it changed is not known";
     }
     if s.target != old.target && !s.target.is_empty() {
         let _ = write!(n, "; a link to {}", s.target);
