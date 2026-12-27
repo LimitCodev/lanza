@@ -11,7 +11,7 @@ use crate::sys::{
 };
 
 /// Runs `f` as the whole program `name`: its exit code, or 2 and the error on stderr.
-pub fn start(name: &str, f: fn() -> Result<i32, Box<dyn Error>>) -> ! {
+pub fn start(name: &str, f: impl FnOnce() -> Result<i32, Box<dyn Error>>) -> ! {
     stdio_open();
     match f() {
         Ok(code) => exit(code),

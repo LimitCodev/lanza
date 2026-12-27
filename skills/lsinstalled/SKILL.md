@@ -7,7 +7,7 @@ compatibility: Linux, with the lsinstalled command on PATH
 
 # lsinstalled
 
-It only reads files, needs no root, and answers in milliseconds. One line per name, fields separated by tabs.
+It writes nothing but its own cache, needs no root, and answers in milliseconds. One line per name, fields separated by tabs.
 
 | To learn | Run |
 |---|---|
@@ -28,7 +28,6 @@ node	missing	-	-	-	there, but not on PATH: /home/me/.nvm/versions/node/v22.10.1/
 - Read the note. A `missing` one may be there, but not on `PATH`: run it by the path given, do not install it again. `also ... (shadowed)`
   is another copy, hidden behind the first. `no package database was found` means that packages cannot be seen from here.
 - `version` is the package's. When the exact version of the program matters, run it with `--version`.
-- An answer is complete: nothing has to be checked again with `which` or the package manager.
 - `lsinstalled --help` has the rest.
 
 Before you change a machine, note the id that `--state` gives; when you finish, tell what `--since ID` prints.
