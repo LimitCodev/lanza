@@ -30,12 +30,18 @@ count() { n=$(cat); [ "$n" = "$most" ] || echo "$n, not $most"; }
 check audit_processes "$(cut -d' ' -f1 "$tmp/trace" | sort -u | wc -l | count)"
 check audit_all_end "$(grep -cE '^[0-9]+ +\+\+\+ exited with 0' "$tmp/trace" | count; tail -1 "$tmp/trace" | grep -v "^$first ")"
 check audit_one_speaks "$(grep -E '^[0-9]+ +write\([12],' "$tmp/trace" | grep -v "^$first ")"
-taskset -c "$one" strace -f -qq -e trace=fork,clone,clone3,pipe2 -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
-check audit_alone_on_one_processor "$(cat "$tmp/trace")"
+# None is made: that is seen at the start, and no audit by one processor waited for. The first line shows that the time is enough.
+soon() { timeout 5 "$@" > /dev/null 2>&1; }
+# What was made: the end that `timeout` puts to it is in the trace too.
+made() { grep -E '^[0-9]+ +(fork|clone3?|pipe2)\(' "$tmp/trace"; }
+soon strace -f -qq -e trace=fork,clone,clone3 -o "$tmp/trace" "$bin" --audit
+check audit_shared_soon "$(made > /dev/null || echo "nothing was made in 5 seconds")"
+soon taskset -c "$one" strace -f -qq -e trace=fork,clone,clone3,pipe2 -o "$tmp/trace" "$bin" --audit
+check audit_alone_on_one_processor "$(made)"
 # Nor where a container has the time of one, though it sees them all. Not everywhere can a test have that.
 if [ "${2:-}" != std ] && systemd-run --user --scope -q -p CPUQuota=100% true 2> /dev/null; then
-    systemd-run --user --scope -q -p CPUQuota=100% strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
-    check audit_alone_with_the_time_of_one "$(cat "$tmp/trace")"
+    soon systemd-run --user --scope -q -p CPUQuota=100% strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit
+    check audit_alone_with_the_time_of_one "$(made)"
 fi
 # Nor where there is memory for one: the kernel would end them all, and the answer with them. Only how it starts matters.
 if [ "${2:-}" != std ] && systemd-run --user --scope -q -p MemoryMax=32M true 2> /dev/null; then
@@ -54,8 +60,8 @@ refused fork error=EAGAIN:when=2+
 refused pipe2 error=EMFILE
 refused pipe2 error=EMFILE:when=2+
 refused sched_getaffinity error=EPERM
-strace -f -qq -o "$tmp/trace" -e trace=fork,sched_getaffinity -e inject=sched_getaffinity:error=EPERM "$bin" --audit > /dev/null 2>&1
-check audit_alone_when_not_told "$(grep fork "$tmp/trace")"
+soon strace -f -qq -o "$tmp/trace" -e trace=fork,sched_getaffinity -e inject=sched_getaffinity:error=EPERM "$bin" --audit
+check audit_alone_when_not_told "$(made)"
 refused prctl error=EPERM
 refused prctl signal=KILL
 refused wait4 error=ECHILD
@@ -81,17 +87,22 @@ begin() {
 killed=0 wrong=
 for i in $(seq 12); do
     begin
+    # It ended before they were seen.
+    [ ${#kids[@]} -gt 0 ] || { wait $pid; continue; }
     # One of them, or all, as a machine without memory does.
     if [ $((i % 4)) = 0 ]; then kill -9 "${kids[@]}"; else kill -9 "${kids[i % ${#kids[@]}]}"; fi 2> /dev/null && killed=$((killed + 1))
     wait $pid || wrong+="ended with $? "
     wrong+=$(diff "$tmp/truth" "$tmp/said" | head -3)
 done
 check audit_helpers_killed "$wrong$([ $killed -gt 3 ] || echo "only $killed killed in time")"
+# Waits for "$@" to be so, and not for ever.
+until_so() { for _ in $(seq 3000); do "$@" && return; sleep 0.01; done; echo "audit: waited in vain for: $*"; return 1; }
+asked() { [ "$(grep -cs ' prctl(' "$1")" -ge "$2" ]; }
 # When the first ends before them, by whatever signal, the kernel ends them all.
 # Whoever runs this may ignore SIGPIPE, as the runners of GitHub do, and that is passed on.
 for s in TERM PIPE KILL; do
     env --default-signal=PIPE strace -f -q --seccomp-bpf -o "$tmp/ends" -e trace=prctl "$bin" --audit --deep > /dev/null 2>&1 & tracer=$!
-    until [ -e "$tmp/ends" ] && [ "$(grep -c ' prctl(' "$tmp/ends")" = $((most - 1)) ]; do sleep 0.01; done
+    until_so asked "$tmp/ends" $((most - 1))
     kill -$s "$(cat "/proc/$tracer/task/$tracer/children")"; wait $tracer 2> /dev/null
     check "audit_killed_by_SIG$s" "$(grep -c "killed by SIG\($s\|KILL\)" "$tmp/ends" | count)"
     rm "$tmp/ends"
@@ -103,12 +114,12 @@ alone_does_nothing() {
         alone[\$1] && !/prctl|getppid|exit_group/
         END { if (!length(alone)) print \"none was alone\" }" "$tmp/orphans"
 }
-orphans() { strace -f -qq -o "$tmp/orphans" -e trace=prctl,getppid,openat,exit_group -e inject=prctl:"$1" "$bin" --audit; }
+orphans() { ${most_time:-} strace -f -qq -o "$tmp/orphans" -e trace=prctl,getppid,openat,exit_group -e inject=prctl:"$1" "$bin" --audit; }
 orphans delay_enter=400000 > /dev/null 2>&1 &
-while ! grep -qs ' prctl(' "$tmp/orphans"; do sleep 0.01; done
+until_so asked "$tmp/orphans" 1
 kill -9 "$(head -1 "$tmp/orphans" | cut -d' ' -f1)"; wait $! 2> /dev/null
 check audit_orphans "$(alone_does_nothing getppid)"
-orphans error=EPERM > /dev/null 2>&1
+most_time="timeout 5" orphans error=EPERM > /dev/null 2>&1
 check audit_would_be_orphans "$(alone_does_nothing prctl)"
 
 if [ "$fails" != 0 ]; then echo "audit: $fails failed"; exit 1; fi

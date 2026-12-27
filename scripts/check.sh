@@ -2,7 +2,10 @@
 # Everything that must pass before a commit: format, lints, tests, the release build, the command line of `lsinstalled`,
 # the bench tools, the app list against GLib, cargo-deny and the X end-to-end tests. Shellcheck and Xvfb run in the
 # lab container (lab/run.sh) when the host lacks them and podman is there. Tools that are missing anyway are reported
-# as skipped, not passed.
+# as skipped, not passed. All of it is three parts, which CI runs on a machine each: base, command and audit. `std` is
+# lsinstalled as other processors than x86_64 get it, built on std. `distros` compares its answers with the package manager
+# of each distribution, whose images it downloads.
+# Usage: scripts/check.sh [base|command|audit|std|distros]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 step() { printf '\n== %s\n' "$1"; }
@@ -13,28 +16,77 @@ host_or_lab() {
     if command -v "$1" > /dev/null; then "$@"; elif command -v podman > /dev/null; then lab/run.sh "$@"; else skip "$1"; fi
 }
 export PATH="$PATH:$HOME/.cargo/bin"
+# As the runners of GitHub start everything: a test that needs the signal must ask for it, here too.
+trap '' PIPE
 
-step "rustfmt"; cargo fmt --all --check
-step "clippy";  $nice cargo clippy --locked --release --all-targets -- -D warnings
-step "tests";   $nice cargo test --locked --release
-step "files under 300 lines"
-if git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 >= 300 { print; bad = 1 } END { exit !bad }'; then exit 1; fi
-step "build";   $nice cargo build --locked --release
-step "cli";     tests/cli.sh; tests/state.sh
-step "twins";   $nice tests/twins.sh
-step "contract"; if command -v strace > /dev/null; then tests/contract.sh; tests/audit.sh; else skip "strace"; fi
-step "no X11 in lsinstalled"
-if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
-step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done
-host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh lab/*.sh
-step "bench tools"
-cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
-cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
-cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
-step "apps vs GLib"
-if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
-step "cargo deny"
-if cargo deny --version > /dev/null 2>&1; then cargo deny --workspace check; else skip "cargo-deny"; fi
-step "e2e"
-if command -v Xvfb > /dev/null || ! command -v podman > /dev/null; then lanza/tests/e2e.sh; else lab/run.sh; fi
+build() { step "build"; $nice cargo build --locked --release "$@"; }
+base() {
+    step "rustfmt"; cargo fmt --all --check
+    step "clippy";  $nice cargo clippy --locked --release --all-targets -- -D warnings
+    step "tests";   $nice cargo test --locked --release
+    # Without the optimizations a sum that does not fit ends the test, in place of giving another number.
+    step "tests with overflow checks"; $nice cargo test --locked -p lsinstalled --lib
+    step "files under 300 lines"
+    if git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 >= 300 { print; bad = 1 } END { exit !bad }'; then exit 1; fi
+    build
+    step "cli";     tests/cli.sh; tests/state.sh
+    step "no X11 in lsinstalled"
+    if cargo tree -p lsinstalled -e normal --prefix none | grep -E '^(x11rb|ab_glyph)'; then exit 1; fi
+    step "scripts"; for f in scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh; do bash -n "$f"; done
+    host_or_lab shellcheck -S style scripts/*.sh bench/*.sh tests/*.sh lanza/tests/*.sh lab/*.sh
+    step "bench tools"
+    cc -O2 -Wall -Wextra -Werror -o target/measure bench/measure.c -lX11 -lXdamage
+    cc -O2 -Wall -Wextra -Werror -o target/enter bench/enter.c -lX11 -lXtst
+    cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
+    step "apps vs GLib"
+    if python3 -c 'import gi' 2> /dev/null; then scripts/apps-vs-glib.sh; else skip "PyGObject"; fi
+    step "cargo deny"
+    if cargo deny --version > /dev/null 2>&1; then cargo deny --workspace check; else skip "cargo-deny"; fi
+    step "e2e"
+    if command -v Xvfb > /dev/null || ! command -v podman > /dev/null; then lanza/tests/e2e.sh; else lab/run.sh; fi
+}
+command_() {
+    build -p lsinstalled
+    step "twins";   $nice tests/twins.sh
+    step "contract"
+    if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
+    # As `cargo install` and the distributions build it, without .cargo/config.toml.
+    step "contract, built with other flags"
+    RUSTFLAGS="-C force-frame-pointers=yes" $nice cargo build --locked --release -p lsinstalled --target-dir target/packager
+    if command -v strace > /dev/null; then tests/contract.sh target/packager/release/lsinstalled; else skip "strace"; fi
+}
+audit() {
+    build -p lsinstalled
+    step "audit"
+    if command -v strace > /dev/null; then tests/audit.sh; else skip "strace"; fi
+}
+std() {
+    export LSINSTALLED_STD=1 CARGO_TARGET_DIR=target/std
+    step "tests on std"; $nice cargo test --locked --release -p lsinstalled
+    build -p lsinstalled
+    bin=target/std/release/lsinstalled
+    step "cli";      tests/cli.sh $bin; tests/state.sh $bin
+    step "contract"; tests/contract.sh $bin std
+    step "audit";    tests/audit.sh $bin std
+}
+distros() {
+    build -p lsinstalled
+    local engine image bad=0
+    engine=$(command -v podman || command -v docker) || { echo "check: neither podman nor docker"; exit 1; }
+    for image in archlinux:latest debian:13 debian:12 ubuntu:24.04 alpine:latest registry.fedoraproject.org/fedora:latest; do
+        case $image in */*) ;; *) image=docker.io/library/$image ;; esac
+        step "$image"
+        "$engine" run --rm --init -v "$PWD/target/release:/b:ro" -v "$PWD/tests:/t:ro" "$image" sh /t/distro.sh /b/lsinstalled || bad=1
+    done
+    [ $bad = 0 ] || exit 1
+}
+case "${1:-all}" in
+    all) base; command_; audit ;;
+    base) base ;;
+    command) command_ ;;
+    audit) audit ;;
+    std) std ;;
+    distros) distros ;;
+    *) echo "check: no such part: $1" >&2; exit 2 ;;
+esac
 printf '\nall checks passed\n'
