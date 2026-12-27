@@ -2,6 +2,7 @@
 //! file of every package is looked at; `check.rs` says which of them are read.
 
 mod apk;
+mod caps;
 mod check;
 pub(crate) mod digest;
 mod dirs;

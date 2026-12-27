@@ -90,6 +90,9 @@ fn check(p: &std::path::Path) {
     assert_eq!(call::may_run(o).is_ok(), crate::sys::call::may_run(p).is_ok());
     assert_eq!(call::mounted(o, call::NOEXEC), crate::sys::call::mounted(p, crate::sys::call::NOEXEC));
     assert_eq!(call::mounted(o, call::NOSUID), crate::sys::call::mounted(p, crate::sys::call::NOSUID));
+    let (mut a, mut b) = ([0; 28], [0; 28]);
+    let powers = (call::capabilities(o, &mut a), crate::sys::call::capabilities(p, &mut b));
+    assert_eq!((powers.0.map_err(io::Error::raw_os_error), a), (powers.1.map_err(|e| e.raw_os_error()), b));
 }
 
 /// The names in a directory, each with whether it is a file, a directory or a link, in order.

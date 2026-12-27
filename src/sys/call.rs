@@ -49,6 +49,7 @@ pub(super) mod nr {
     pub const GETPPID: usize = 110;
     pub const STATFS: usize = 137;
     pub const PRCTL: usize = 157;
+    pub const GETXATTR: usize = 191;
     pub const SCHED_GETAFFINITY: usize = 204;
     pub const GETDENTS64: usize = 217;
     pub const CLOCK_GETTIME: usize = 228;
@@ -90,7 +91,7 @@ pub(super) fn again<T>(mut f: impl FnMut() -> Res<T>) -> Res<T> {
 }
 
 /// Runs `f` with the address of `p` as the kernel takes texts, ended by a NUL. A path with one inside names no file.
-fn path<T>(p: &Path, f: impl Fn(usize) -> Res<T>) -> Res<T> {
+pub(super) fn path<T>(p: &Path, f: impl Fn(usize) -> Res<T>) -> Res<T> {
     let b = p.as_bytes();
     if b.contains(&0) {
         return Err(super::io::ErrorKind::InvalidInput.into());
@@ -176,6 +177,8 @@ pub fn may_run(p: &Path) -> Res<()> {
     // SAFETY: a text ended by a NUL.
     path(p, |p| unsafe { syscall(nr::FACCESSAT, [CWD, p, 1, 0, 0, 0]) }).map(drop)
 }
+
+pub use super::stat::capabilities;
 
 /// What a mount can refuse: to run a file as its owner, and to run it at all.
 pub const NOSUID: u64 = 2;

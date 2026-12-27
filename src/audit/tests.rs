@@ -1,6 +1,7 @@
 //! `--audit` on made-up roots: a file is installed as a package manager does it, changed in one way, and looked at again.
 
 mod apk;
+mod caps;
 mod dpkg;
 mod gzip;
 mod pacman;
