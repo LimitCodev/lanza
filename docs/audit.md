@@ -57,7 +57,24 @@ Everything else is read and compared. That is every file when the times prove no
 - **xbps**, whose record does not tell when a file came: every one is read.
 - **apk**, which keeps one file for all packages. Alpine's are few: 0.08 s for 39 packages.
 
-Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the times aside and reads all.
+Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the times aside and reads all. It also looks [outside `PATH`](#programs-that-give-more-rights-wherever-they-are).
+
+## Programs that give more rights, wherever they are
+
+A copy of a shell with `chmod u+s` in `/opt/x` or `/var/tmp` makes root of whoever starts it, and is on no `PATH`. `--deep` looks into every
+directory for setuid, setgid and file capabilities, and tells those of no package as `unowned`, with what they give. Nothing less than a look at
+every file finds them: neither change moves a time of the directory.
+
+- **Every disk of this machine**, each once, though it is mounted in several places. Not what is on another machine or answered by a
+  program (NFS, sshfs), which can make an audit wait for ever: the last line names each one left out, and any type of file system not
+  known here. FAT and what the kernel makes up have no such marks.
+- **What this user cannot look at** is counted in the last line; as root there is next to nothing. Where `/proc` does not say what is mounted
+  nothing is searched, the last line says so, and `--need` fails.
+- **Programs of a package** are named in the last line where the package does not record the mark: all of them with dpkg, and capabilities
+  anywhere. `su` and `passwd` are to be expected there, and `perl` is not.
+- **Containers and snapshots** are whole systems with a `su` of their own. Each store is one line with a count, and `--all` tells
+  every program in it. A file that lies in a store and not inside a container is told as any other.
+- Seen where the audit runs: in a container, the container.
 
 ## Many processors
 
@@ -75,7 +92,7 @@ with less than 64 MB of memory.
   machine it runs on. Then the disk has to be looked at from another.
 - **Portage and xbps record** neither permissions nor owners; Portage, no sizes, and an MD5. The last line says so.
 - **dpkg records little:** an MD5, no permissions, no owner, not where a link leads. The last line counts the files with nothing recorded.
-- **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`),
+- **Not covered:** files that no package brought, outside `PATH`, unless `--deep` finds that they give more rights; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`),
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
   directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.

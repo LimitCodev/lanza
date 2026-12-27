@@ -9,9 +9,11 @@ mod dirs;
 mod dpkg;
 mod globs;
 mod inflate;
+mod mounts;
 mod pacman;
 mod portage;
 pub(crate) mod programs;
+mod raised;
 mod rpm;
 mod split;
 pub(crate) mod times;
@@ -53,7 +55,8 @@ impl Kind {
 
 type Row = report::Row<Kind>;
 
-/// Prints what is not as installed, and the totals. `deep` reads every file; `all` prints every line. Returns whether
+/// Prints what is not as installed, and the totals. `deep` reads every file, and looks everywhere for
+/// programs that run with more rights; `all` prints every line. Returns whether
 /// every file is known to be as its package installed it, edited configuration aside.
 pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<bool> {
     let root = Path::new("/");
@@ -70,15 +73,16 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     if let Some(programs) = a.beside.take() {
         programs(&mut a);
     }
+    let (everywhere, searched) = if deep { raised::audit(&mut a, all) } else { (String::new(), true) };
     // Of two lines of one kind and path, that of a package first, and those in the order of the packages.
     a.rows.sort_by(|x, y| (x.kind, &x.path, x.package.is_none()).cmp(&(y.kind, &y.path, y.package.is_none())));
-    let clean = sure(&a) && pkg::unread(root).is_none() && a.rows.iter().all(|r| r.kind > Kind::Unread);
+    let clean = searched && sure(&a) && pkg::unread(root).is_none() && a.rows.iter().all(|r| r.kind > Kind::Unread);
 
     // Edited configuration is what it is for, and an image leaves files out: counted, and told when all is asked for.
     let count = |k| k == Kind::Config || image && k == Kind::Gone;
     let cap = |k| if all { usize::MAX } else { [CAP, 0][usize::from(count(k))] };
     let hidden = report::rows(o, &a.rows, &Kind::ALL, cap, "lsinstalled --audit --all", json)?;
-    report::last(o, "total", "", &(total(&a, root) + &hidden), json)?;
+    report::last(o, "total", "", &(total(&a, root) + &everywhere + &hidden), json)?;
     Ok(clean)
 }
 

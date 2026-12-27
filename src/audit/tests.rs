@@ -6,6 +6,7 @@ mod dpkg;
 mod gzip;
 mod pacman;
 mod plain;
+mod raised;
 mod rpm;
 mod split;
 
