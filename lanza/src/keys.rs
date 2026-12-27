@@ -2,39 +2,98 @@
 
 use crate::state::Key;
 
-pub struct Keymap {
-    pub min: u8,
-    pub per: usize,
-    pub syms: Vec<u32>,
-}
+/// The answer to XKB's `GetMap` with the keysyms, as it came. The core protocol's table does not say how many levels a layout has,
+/// so with two of them nobody can tell which column is whose.
+pub struct Keymap(pub Vec<u8>);
 
 const SHIFT: u16 = 1;
 const LOCK: u16 = 2;
 const CTRL: u16 = 4;
-// shortcut: AltGr is taken to be Mod5, as XKB sets it by default; read the modifier map if a layout moves it.
+// shortcut: NumLock is taken to be Mod2 and AltGr Mod5, as XKB sets them by default; read the modifier map if a layout moves them.
+const NUM: u16 = 0x10;
 const ALTGR: u16 = 0x80;
 
 impl Keymap {
-    /// Columns 0-1 are levels 1-2, columns 4-5 `AltGr`'s levels 3-4: how XKB lays out the core protocol's table.
+    /// The keysyms of `code`: how many layouts it has, how many levels each, and its syms, layout by layout.
+    fn key(&self, code: u8) -> Option<(usize, usize, &[[u8; 4]])> {
+        let first = *self.0.get(17)?;
+        let mut rest = self.0.get(40..)?;
+        for _ in 0..code.checked_sub(first)? {
+            let n = u16::from_ne_bytes([*rest.get(6)?, *rest.get(7)?]);
+            rest = rest.get(8 + 4 * usize::from(n)..)?;
+        }
+        let n = u16::from_ne_bytes([*rest.get(6)?, *rest.get(7)?]);
+        let syms = rest.get(8..8 + 4 * usize::from(n))?;
+        // Four bits say what to do with a layout past the last: as nearly always, begin again.
+        Some((usize::from(rest[4] & 15), usize::from(rest[5]), syms.as_chunks().0))
+    }
+
+    /// Levels 1 and 2 are without and with Shift, 3 and 4 the same with `AltGr`.
     pub fn sym(&self, code: u8, state: u16) -> u32 {
-        let i = code.wrapping_sub(self.min) as usize * self.per;
-        let row = self.syms.get(i..i + self.per).unwrap_or_default();
-        let at = |n: usize| row.get(n).copied().unwrap_or(0);
-        let base = if state & ALTGR != 0 && at(4) != 0 { 4 } else { 0 };
-        let (lower, upper) = (at(base), at(base + 1));
-        let caps = state & LOCK != 0 && char_of(lower).is_some_and(char::is_alphabetic);
-        if (state & SHIFT != 0) != caps && upper != 0 { upper } else { lower }
+        // Codes past the last one asked for have no key.
+        let Some((layouts @ 1.., levels @ 1.., syms)) = self.key(code) else { return 0 };
+        let at = |layout: usize, level: usize| {
+            let sym = syms.get(layout * levels + level).filter(|_| level < levels);
+            sym.map_or(0, |s| u32::from_ne_bytes(*s))
+        };
+        let mut layout = usize::from(state >> 13 & 3) % layouts;
+        // Ctrl+W is the same key in Russian, where it types another letter.
+        if state & CTRL != 0 && !(0x20..0x7f).contains(&at(layout, 0)) {
+            layout = (0..layouts).find(|l| (0x20..0x7f).contains(&at(*l, 0))).unwrap_or(layout);
+        }
+        let base = if state & ALTGR != 0 && at(layout, 2) != 0 { 2 } else { 0 };
+        let (lower, upper) = (at(layout, base), at(layout, base + 1));
+        let case = |s, f: fn(char) -> bool| char_of(s).is_some_and(f);
+        let lock = if (KP_FIRST..=KP_LAST).contains(&upper) {
+            state & NUM != 0
+        } else {
+            state & LOCK != 0 && case(lower, char::is_lowercase) && case(upper, char::is_uppercase)
+        };
+        if (state & SHIFT != 0) != lock && upper != 0 { upper } else { lower }
     }
 }
+
+/// The keypad's keysyms that type: `*` to `9`.
+const KP_FIRST: u32 = 0xffaa;
+const KP_LAST: u32 = 0xffb9;
+
+/// Keysyms older than Unicode, which layouts still use: the first byte, and what the second types from 0xa0 on.
+/// From X.Org's `keysymdef.h`.
+#[rustfmt::skip]
+const OLDER: [(u32, &str); 5] = [
+    // Latin 2.
+    (1, " Ą˘Ł ĽŚ  ŠŞŤŹ ŽŻ ą˛ł ľśˇ šşťź˝žżŔ  Ă ĹĆ Č Ę Ě  ĎĐŃŇ  Ő  ŘŮ Ű  Ţ ŕ  ă ĺć č ę ě  ďđńň  ő  řů ű  ţ˙"),
+    // Latin 3.
+    (2, " Ħ    Ĥ  İ ĞĴ    ħ    ĥ  ı ğĵ        ĊĈ              Ġ  Ĝ    ŬŜ      ċĉ              ġ  ĝ    ŭŝ"),
+    // Latin 4.
+    (3, "  ĸŖ ĨĻ   ĒĢŦ      ŗ ĩļ   ēģŧŊ ŋĀ      Į    Ė  Ī ŅŌĶ     Ų   ŨŪ ā      į    ė  ī ņōķ     ų   ũū"),
+    // Cyrillic.
+    (6, " ђѓёєѕіїјљњћќґўџ№ЂЃЁЄЅІЇЈЉЊЋЌҐЎЏюабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"),
+    // Greek.
+    (7, " ΆΈΉΊΪ ΌΎΫ Ώ  ΅― άέήίϊΐόύϋΰώ     ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣ ΤΥΦΧΨΩ       αβγδεζηθικλμνξοπρσςτυφχψω"),
+];
 
 /// The char a keysym types: Latin-1 keysyms are their code, Unicode ones are 0x1000000 plus it; keypad keys too.
 pub fn char_of(sym: u32) -> Option<char> {
     match sym {
-        0x20..=0x7e | 0xa0..=0xff => char::from_u32(sym),
+        // The signs of money too.
+        0x20..=0x7e | 0xa0..=0xff | 0x20a0..=0x20ac => char::from_u32(sym),
         0x0100_0100..=0x0110_ffff => char::from_u32(sym - 0x0100_0000),
-        0xffb0..=0xffb9 => char::from_u32(sym - 0xffb0 + '0' as u32),
-        0xffaa => Some('*'),
+        0x13bc => Some('Œ'),
+        0x13bd => Some('œ'),
+        0x13be => Some('Ÿ'),
+        // Arabic, Hebrew and Thai lie as in Unicode.
+        0x5ac..=0x5f2 => char::from_u32(sym + 0x60),
+        0xce0..=0xcfa => char::from_u32(sym - 0xce0 + 0x5d0),
+        0xda1..=0xdf9 => char::from_u32(sym - 0xda1 + 0xe01),
+        0x1a0..=0x7ff => {
+            let page = OLDER.iter().find(|p| p.0 == sym >> 8)?.1;
+            page.chars().nth((sym as usize & 0xff).checked_sub(0xa0)?).filter(|c| *c != ' ')
+        }
+        0xffb0..=KP_LAST => char::from_u32(sym - 0xffb0 + '0' as u32),
+        KP_FIRST => Some('*'),
         0xffab => Some('+'),
+        0xffac => Some(','),
         0xffad => Some('-'),
         0xffae => Some('.'),
         0xffaf => Some('/'),
@@ -51,12 +110,13 @@ pub fn key(sym: u32, state: u16) -> Option<Key> {
         0xff09 if shift => Key::PrevMode,
         0xff09 => Key::NextMode,
         0xfe20 => Key::PrevMode,
-        0xff52 => Key::Up,
-        0xff54 => Key::Down,
-        0xff55 => Key::PageUp,
-        0xff56 => Key::PageDown,
-        0xff50 => Key::Home,
-        0xff57 => Key::End,
+        // Each with its twin on the keypad.
+        0xff52 | 0xff97 => Key::Up,
+        0xff54 | 0xff99 => Key::Down,
+        0xff55 | 0xff9a => Key::PageUp,
+        0xff56 | 0xff9b => Key::PageDown,
+        0xff50 | 0xff95 => Key::Home,
+        0xff57 | 0xff9c => Key::End,
         _ if ctrl => match char_of(sym)?.to_ascii_lowercase() {
             'c' | 'g' | '[' => Key::Quit,
             'u' => Key::Clear,
@@ -75,17 +135,77 @@ pub fn key(sym: u32, state: u16) -> Option<Key> {
 mod tests {
     use super::*;
 
+    /// The server's answer for keys from code 24 on, each with the syms of its layouts.
+    fn map(keys: &[&[&[u32]]]) -> Keymap {
+        let mut b = vec![0; 40];
+        b[17] = 24;
+        for layouts in keys {
+            let width = layouts.iter().map(|l| l.len()).max().unwrap_or(0);
+            let n = (width * layouts.len()) as u16;
+            b.extend([0, 0, 0, 0, layouts.len() as u8, width as u8]);
+            b.extend(n.to_ne_bytes());
+            for l in *layouts {
+                b.extend((0..width).flat_map(|i| l.get(i).copied().unwrap_or(0).to_ne_bytes()));
+            }
+        }
+        Keymap(b)
+    }
+
+    /// The bits in which XKB says which layout is on.
+    const SECOND: u16 = 1 << 13;
+    const THIRD: u16 = 2 << 13;
+
     #[test]
     fn levels_caps_and_altgr() {
-        // keycode 24 (q): q Q, group 2 unused, AltGr @.
-        let m = Keymap { min: 24, per: 6, syms: vec!['q' as u32, 'Q' as u32, 0, 0, '@' as u32, 0x0100_03a9] };
-        assert_eq!(m.sym(24, 0), 'q' as u32);
-        assert_eq!(m.sym(24, SHIFT), 'Q' as u32);
-        assert_eq!(m.sym(24, LOCK), 'Q' as u32);
-        assert_eq!(m.sym(24, LOCK | SHIFT), 'q' as u32);
-        assert_eq!(m.sym(24, ALTGR), '@' as u32);
-        assert_eq!(char_of(m.sym(24, ALTGR | SHIFT)), Some('Ω'));
-        assert_eq!(m.sym(99, 0), 0);
+        let m = map(&[&[], &[&['q' as u32, 'Q' as u32, '@' as u32, 0x0100_03a9]], &[&[0xe9, '2' as u32]]]);
+        assert_eq!(m.sym(25, 0), 'q' as u32);
+        assert_eq!(m.sym(25, SHIFT), 'Q' as u32);
+        assert_eq!(m.sym(25, LOCK), 'Q' as u32);
+        assert_eq!(m.sym(25, LOCK | SHIFT), 'q' as u32);
+        assert_eq!(m.sym(25, ALTGR), '@' as u32);
+        assert_eq!(char_of(m.sym(25, ALTGR | SHIFT)), Some('Ω'));
+        assert_eq!(m.sym(26, LOCK), 0xe9, "in French 2 is not the capital of é");
+        for none in [0, 23, 24, 27, 255] {
+            assert_eq!(m.sym(none, 0), 0);
+        }
+        assert_eq!(Keymap(m.0[..50].to_vec()).sym(25, 0), 0, "an answer cut short");
+    }
+
+    #[test]
+    fn each_layout_has_its_own_levels() {
+        // us,gr,ru as the server has it: q is ; in Greek, with a third level, and Cyrillic_shorti in Russian.
+        let m = map(&[&[&['q' as u32, 'Q' as u32], &[0x3b, 0x3a, 0xb7], &[0x6ca, 0x6ea]], &[&[0x20]]]);
+        assert_eq!(char_of(m.sym(24, 0)), Some('q'));
+        assert_eq!(char_of(m.sym(24, SECOND)), Some(';'));
+        assert_eq!(char_of(m.sym(24, SECOND | ALTGR)), Some('·'));
+        assert_eq!(char_of(m.sym(24, THIRD)), Some('й'));
+        assert_eq!(char_of(m.sym(24, THIRD | LOCK)), Some('Й'));
+        assert_eq!(char_of(m.sym(24, ALTGR)), Some('q'), "no third level: AltGr changes nothing");
+        assert_eq!(char_of(m.sym(24, THIRD | CTRL)), Some('q'), "a shortcut is the same key in every layout");
+        assert_eq!(m.sym(25, THIRD), 0x20, "a key with one layout has it in all");
+    }
+
+    #[test]
+    fn the_keypad_types_with_num_lock() {
+        let m = map(&[&[&[0xff95, 0xffb7]]]);
+        assert_eq!(key(m.sym(24, 0), 0), Some(Key::Home));
+        assert_eq!(key(m.sym(24, NUM), NUM), Some(Key::Char('7')));
+        assert_eq!(m.sym(24, NUM | SHIFT), 0xff95);
+        assert_eq!(m.sym(24, SHIFT), 0xffb7);
+    }
+
+    #[test]
+    fn older_keysyms() {
+        let typed: String =
+            [0x1b3, 0x1a3, 0x2b9, 0x3bf, 0x6c1, 0x6ff, 0x7e1, 0x7f9, 0xce0, 0x5c7, 0xda1, 0x20ac, 0x13bd]
+                .iter()
+                .filter_map(|s| char_of(*s))
+                .collect();
+        assert_eq!(typed, "łŁıŋаЪαωאاก€œ");
+        // Dead keys, a hole in a page, one before it, and pages that are not here.
+        for none in [0xfe50, 0x1a4 - 0x20, 0x1a4 + 1 + 0xffff_0000, 0x7a0, 0x690, 0x4b1, 0xffff_ffff, 0] {
+            assert_eq!(char_of(none), None, "{none:#x}");
+        }
     }
 
     #[test]

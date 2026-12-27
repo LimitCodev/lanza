@@ -2,7 +2,7 @@
 //! pointer grab, and putting a frame on screen.
 
 use crate::{canvas::Canvas, keys::Keymap, theme::BG};
-use std::{error::Error, marker::PhantomData, thread, time::Duration};
+use std::{error::Error, io::IoSlice, marker::PhantomData, thread, time::Duration};
 use x11rb::{
     connection::{Connection, RequestConnection as _, SequenceNumber},
     cookie::Cookie,
@@ -75,15 +75,35 @@ pub struct Display {
     grab: Option<Grab>,
 }
 
+const XKB: &str = "XKEYBOARD";
+
+/// Tells the server that lanza knows XKB, so that a key's state says which layout is on, and asks for the syms of every key.
+/// By hand: two requests out of the hundreds in x11rb's `xkb`.
+fn keyboard(c: &RustConnection, first: u8, codes: u8) -> Res<Cookie<'_, RustConnection, GetKeyboardMappingReply>> {
+    let op = c.extension_information(XKB)?.ok_or("the X server has no XKEYBOARD")?.major_opcode;
+    let send = |b: &[u8]| c.send_request_with_reply::<GetKeyboardMappingReply>(&[IoSlice::new(b)], Vec::new());
+    // UseExtension 1.0. Its answer is of no interest: every server has that version.
+    let [one, seven, two] = [1u16, 7, 2].map(u16::to_ne_bytes);
+    drop(send(&[op, 0, two[0], two[1], one[0], one[1], 0, 0])?);
+    // GetMap of the core keyboard (0x100): of all its parts, the syms (2), for `codes` keys from the first.
+    let mut get = [0; 28];
+    get[..4].copy_from_slice(&[op, 8, seven[0], seven[1]]);
+    get[4..6].copy_from_slice(&0x100u16.to_ne_bytes());
+    get[8..10].copy_from_slice(&two);
+    get[12..14].copy_from_slice(&[first, codes]);
+    Ok(send(&get)?)
+}
+
 /// `render`: ask for RENDER's formats too, for the xrender backend.
 pub fn connect(render: bool) -> Res<Display> {
     let (conn, n) = RustConnection::connect(None)?;
     let setup = conn.setup();
     let screen = &setup.roots[n];
-    let (root, (min, max)) = (screen.root, (setup.min_keycode, setup.max_keycode));
+    let (root, first, codes) = (screen.root, setup.min_keycode, setup.max_keycode - setup.min_keycode + 1);
     // Everything asked at once; the replies are read after: a few round trips in all. An extension's requests wait
-    // for its opcode, so both are asked for first.
+    // for its opcode, so all are asked for first.
     conn.prefetch_extension_information(x11rb::protocol::randr::X11_EXTENSION_NAME)?;
+    conn.prefetch_extension_information(XKB)?;
     if render {
         conn.prefetch_extension_information(render::X11_EXTENSION_NAME)?;
     }
@@ -103,7 +123,7 @@ pub fn connect(render: bool) -> Res<Display> {
     let grab = Some((Later::new(grab_keyboard(&conn, root)?), Later::new(ptr)));
     let pointer = conn.query_pointer(root)?;
     let monitors = conn.randr_get_monitors(root, true)?;
-    let kb = conn.get_keyboard_mapping(min, max - min + 1)?;
+    let kb = keyboard(&conn, first, codes)?;
     let rm = conn.get_property(false, root, AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING, 0, 1 << 16)?;
     let ask = |c: &RustConnection| -> RenderAsk {
         Ok((Later::new(c.render_query_version(0, 11)?), Later::new(c.render_query_pict_formats()?)))
@@ -127,8 +147,7 @@ pub fn connect(render: bool) -> Res<Display> {
         .reply()
         .ok()
         .and_then(|r| r.monitors.iter().find(|m| inside(m)).map(|m| (m.x, m.y, m.width, m.height)));
-    let kb = kb.reply()?;
-    let keymap = Keymap { min, per: kb.keysyms_per_keycode as usize, syms: kb.keysyms };
+    let keymap = Keymap(kb.raw_reply()?);
     // Resources are a nicety: a failed read means 96 dpi, never a failed start.
     let resources = rm.reply().map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default();
     Ok(Display {

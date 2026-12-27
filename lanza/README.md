@@ -69,6 +69,9 @@ fade-exclude = [ "class_g = 'Lanza'" ];
 | Tab | next mode |
 | Esc, Ctrl+c, a click outside | close |
 
+Keys type what the layout in use says, the second and the others too, with AltGr and with the keypad. Shortcuts are the same keys in a layout
+without Latin letters. No dead keys and no input method: `´` and then `a` types `a`, which finds `á`.
+
 A name typed whole comes first: `git` and Enter starts `git`, however often `github-desktop` was picked. Then come names
 that start with the words, and among equals the ones picked most. At 1000 picks in all every count is halved, so an old
 favorite makes room; no dates are kept.
