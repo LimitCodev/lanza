@@ -14,6 +14,9 @@ use crate::{
     needle::{ALL, Asked, fit},
 };
 
+/// The most read of a `.desktop` file.
+const MOST: u64 = 1 << 20;
+
 #[derive(Default, Debug, PartialEq)]
 pub struct App {
     pub name: String,
@@ -186,11 +189,20 @@ pub fn matching(asked: &Asked) -> Vec<Item> {
     out
 }
 
+fn desktops() -> Vec<String> {
+    env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect()
+}
+
+/// The name in the `.desktop` file `file` for no language in particular.
+pub fn untranslated(file: &str) -> Option<String> {
+    let text = crate::cache::try_bytes(Path::new(file), MOST).ok()?;
+    Some(parse(&String::from_utf8_lossy(&text), &[], &desktops())?.name)
+}
+
 /// Reads every `.desktop` file under `dirs`.
 pub fn scan_files(dirs: &[PathBuf]) -> Scan {
     let locs = locales(&locale());
-    let desktops: Vec<String> =
-        env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(str::to_owned).collect();
+    let desktops = desktops();
     let mut s = Scan::default();
     for d in dirs {
         walk(d, d, &locs, &desktops, &mut s);
@@ -224,7 +236,7 @@ fn walk(base: &Path, dir: &Path, locs: &[String], desk: &[String], s: &mut Scan)
         }
         let file = p.to_string_lossy().into_owned();
         s.stamps.push((file.clone(), crate::cache::stamp(&p)));
-        let text = crate::cache::try_bytes(&p, 1 << 20).unwrap_or_else(|e| {
+        let text = crate::cache::try_bytes(&p, MOST).unwrap_or_else(|e| {
             // Not there, not for this user, not a file: its stamp tells when that changes. A disk that fails has none.
             s.unlisted |= !matches!(e.kind(), NotFound | PermissionDenied | InvalidData);
             Vec::new()

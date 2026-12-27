@@ -3,7 +3,16 @@
 
 use crate::sys::prelude::*;
 use crate::sys::{fmt::Write as _, fs, path::Path};
-use crate::{cmds, desktop, fold::fold, item::Item, offpath, pkg, rank, search, why};
+use crate::{
+    cmds, desktop,
+    fold::fold,
+    item::{Action, Item},
+    offpath, pkg, rank, search, why,
+};
+
+mod notes;
+pub use notes::some;
+use notes::{brings, leads, odd, partial};
 
 pub struct Answer {
     pub query: String,
@@ -47,16 +56,27 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         let asked: Vec<_> = out.iter().filter(|a| open(a)).map(|a| rank::tokens(&a.query)).collect();
         let apps = desktop::matching(&asked);
         let progs = cmds::matching(&asked);
-        for a in out.iter_mut().filter(|a| open(a)) {
+        let mut gone = Vec::new();
+        for (i, a) in out.iter_mut().enumerate().filter(|(_, a)| open(a)) {
             let other_case = || {
                 let (n, _) = progs.iter().find(|(n, _)| n.eq_ignore_ascii_case(&a.query))?;
                 program(&a.query, n, dirs).1
             };
-            if let Some(b) = app(&a.query, &apps).or_else(other_case) {
+            let mut found = app(&a.query, &apps);
+            if found.as_ref().is_some_and(|b| b.path.is_none()) {
+                gone.extend(found.take().map(|b| (i, b)));
+            }
+            if let Some(b) = found.or_else(other_case) {
                 *a = b;
             }
         }
         let whole = packages(&mut out);
+        // An app left behind without its program answers when nothing else has its name.
+        for (i, b) in gone {
+            if open(&out[i]) {
+                out[i] = b;
+            }
+        }
         let unread = match pkg::unread(Path::new("/")) {
             Some(m) => Some(format!("{m} packages are not read: it may be one")),
             None if whole => pkg::blind(Path::new("/")).map(|b| b + ": it may be a package"),
@@ -67,7 +87,8 @@ pub fn find(names: &[String]) -> Vec<Answer> {
                 a.note = Some(there);
                 continue;
             }
-            let notes: Vec<String> = partial(&a.query, &apps, &progs).into_iter().chain(unread.clone()).collect();
+            let notes: Vec<String> =
+                partial(&a.query, &apps, &progs).into_iter().chain(odd(&a.query)).chain(unread.clone()).collect();
             a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
@@ -82,6 +103,13 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
     assign(&mut out, owners);
+    for a in out.iter_mut().filter(|a| a.kind == "cmd") {
+        if let (Some(path), Some((name, _))) = (&a.path, &a.package)
+            && let Some(there) = leads(path, name)
+        {
+            a.note = Some(a.note.take().map_or_else(|| there.clone(), |n| format!("{n}; {there}")));
+        }
+    }
     let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()).peekable();
     // Whoever reads `-` cannot tell "of no package" from "not known", and asks the package manager.
     let blind = unowned.peek().and_then(|_| pkg::blind(Path::new("/")));
@@ -163,11 +191,20 @@ fn program<'a>(query: &'a str, name: &str, dirs: &[String]) -> (&'a str, Option<
     (query, Some(Answer::new(query, if first.is_some() { "cmd" } else { "noexec" }, Some(path), note)))
 }
 
-/// The app shown as `query`, case and accents aside.
+/// The app shown as `query`, or called so before translation, case and accents aside: one that starts, if any does.
 fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     let q: String = fold(query).into_iter().collect();
-    let it = apps.iter().find(|it| it.fname() == q)?;
-    let path = search::app_path(it);
+    let original = |it: &Item| {
+        // The untranslated name is among the keywords: few files are read.
+        let Action::App { file, .. } = &it.action else { return false };
+        it.fkeys.contains(&q[..]) && desktop::untranslated(file).is_some_and(|n| fold(&n).into_iter().eq(q.chars()))
+    };
+    let mut named: Vec<&Item> = apps.iter().filter(|it| it.fname() == q).collect();
+    if named.is_empty() {
+        named = apps.iter().filter(|it| original(it)).collect();
+    }
+    let first = *named.first()?;
+    let (it, path) = named.into_iter().find_map(|it| Some((it, Some(search::app_path(it)?)))).unwrap_or((first, None));
     let mut notes = vec![format!("desktop id {}", search::app_id(it).unwrap_or_default())];
     if path.is_none() {
         let name = search::app_program(it).unwrap_or_default();
@@ -213,39 +250,6 @@ fn packages(out: &mut [Answer]) -> bool {
         };
     }
     whole
-}
-
-/// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.
-fn brings(programs: &[String]) -> (Option<String>, String) {
-    if programs.is_empty() {
-        return (None, "no programs".into());
-    }
-    let base = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
-    // Started by name: on `PATH`, runnable, and not hidden by another file of that name.
-    let real = |p: &str| fs::canonicalize(p).ok();
-    let named: Vec<(String, String)> = programs
-        .iter()
-        .filter_map(|p| Some((base(p), cmds::which(&base(p)).filter(|q| real(q) == real(p))?)))
-        .collect();
-    match &named[..] {
-        [] => (None, format!("programs this user cannot start by name: {}", some(programs, 12))),
-        [(n, p)] => (Some(p.clone()), format!("runs as {n}")),
-        _ => (None, format!("programs: {}", some(&named.into_iter().map(|n| n.0).collect::<Vec<_>>(), 12))),
-    }
-}
-
-/// The first `n` of `v`, and how many are left out.
-pub fn some(v: &[String], n: usize) -> String {
-    let more = if v.len() > n { format!(", +{} more", v.len() - n) } else { String::new() };
-    v[..v.len().min(n)].join(", ") + &more
-}
-
-/// For a missing name, whether a search would show anything: without it, a reader has to run one to be sure.
-fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<String> {
-    let toks = rank::tokens(query);
-    let hit = |it: &Item| rank::tier(it, &toks).is_some();
-    let n = apps.iter().filter(|it| hit(it)).count() + search::programs(progs, &toks).filter(hit).count();
-    (n > 0).then(|| format!("partial matches: {n}, see lsinstalled --search {query}"))
 }
 
 #[cfg(test)]

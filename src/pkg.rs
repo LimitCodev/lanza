@@ -226,10 +226,12 @@ fn merge(found: Vec<(String, String, Vec<String>)>, program: impl Fn(&String) ->
 }
 
 /// Whether a package can put a file at `p`. The rest (a home, `/tmp`, `/usr/local`, a project's `node_modules/.bin`) is
-/// owned by none.
+/// owned by none, or by one that its path names (`bypath`).
 fn packaged(p: &str) -> bool {
-    !p.starts_with("/usr/local/")
-        && ["/usr/", "/bin/", "/sbin/", "/lib", "/opt/", "/etc/"].iter().any(|d| p.starts_with(d))
+    const NONE: [&str; 5] = ["/usr/local/", "/var/home/", "/var/tmp/", "/var/lib/flatpak/", "/var/lib/snapd/"];
+    const SOME: [&str; 9] = ["/usr/", "/bin/", "/sbin/", "/lib", "/opt/", "/etc/", "/boot/", "/srv/", "/var/"];
+    let under = |dirs: &[&str]| dirs.iter().any(|d| p.starts_with(d));
+    !under(&NONE) && under(&SOME)
 }
 
 /// Whether a package can have `p`, or what it leads to.
@@ -243,7 +245,7 @@ fn others(dirs: impl Iterator<Item = String>) -> Vec<String> {
     let named = |d: &str| d.ends_with("/bin") || d.ends_with("/sbin");
     // `/usr/bin/` is `/usr/bin`.
     let dirs = dirs.map(|d| d.trim_end_matches('/').to_owned());
-    dirs.filter(|d| !named(d) && packaged(d) && !d.contains([':', '\n', '\r'])).collect()
+    dirs.filter(|d| !named(d) && packaged(&format!("{d}/")) && !d.contains([':', '\n', '\r'])).collect()
 }
 
 /// Scans for `extra` and the `cached` directories, and renders the new cache; the last value says whether to keep it.

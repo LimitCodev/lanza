@@ -114,9 +114,13 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
     }
     // Said, not left to inference: an empty list or a cut one reads as "that is all" only to one who knows the rules.
     if !json && hits.is_empty() {
-        writeln!(o, "# no match: {}", out::tsv(&[("", Some(words))]))?;
+        let words = out::tsv(&[("", Some(words))]);
+        writeln!(o, "# no match: {words} (packages are not searched: ask for one by its name)")?;
     } else if !json && more > 0 {
-        writeln!(o, "# {more} more: lsinstalled --search --all {}", out::tsv(&[("", Some(words))]))?;
+        writeln!(o, "# {more} more: lsinstalled --search --all {}", out::tsv(&[("", Some(&out::shell(words)))]))?;
+    } else if more > 0 {
+        // Beside the objects, which are all that stdout has. Nobody to tell when that fails.
+        let _ = writeln!(io::stderr(), "lsinstalled: {more} more: add --all");
     }
     Ok(hits.len())
 }

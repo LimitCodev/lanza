@@ -26,7 +26,9 @@ impl Tree {
     }
 
     fn owner(&self, p: &str) -> String {
-        owner(self.0.join(p).to_str().unwrap()).map_or("-".into(), |(n, v)| format!("{n} {v}"))
+        let at = |d: &str| self.0.join(d);
+        let own = owner_in(at(p).to_str().unwrap(), || vec![at("flatpak")], &[at("snap")], &at("Cellar"));
+        own.map_or("-".into(), |(n, v)| format!("{n} {v}"))
     }
 }
 
@@ -103,6 +105,7 @@ fn nix_store_names() {
     assert_eq!(got.map(own), want.map(|w| Some(w.to_owned())));
     assert_eq!(store("/nix/store/short-1/bin/x"), None);
     assert_eq!(store("/usr/bin/x"), None);
+    assert_eq!(store(&format!("/tmp/nix/store/{hash}-git-2/bin/x")), None, "not the store");
 }
 
 #[test]

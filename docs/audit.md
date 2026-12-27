@@ -24,7 +24,7 @@ total	-	-	-	13368 files of 172 packages: 4780 compared, 7923 not changed since t
 | `altered` | the content, size, permissions, owner or type is not the recorded one, or a link leads elsewhere |
 | `gone` | recorded and not there, and not left out on purpose |
 | `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list or go into |
-| `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user, if anyone can write to it, and what it hides |
+| `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user (`marked to run as` one, where the kernel does not do it: a script, or a mount with `nosuid`), if anyone can write to it, and what it hides |
 | `noexec` | a program that does not run, and [why](lsinstalled.md#why-it-does-not-run) |
 | `config` | configuration whose content was edited, as it is meant to be, or cannot be read: counted, and listed with `--all`. One with looser permissions, another owner, a link in its place or a link that leads elsewhere is `altered` |
 | `total` | always the last line: how many files, how many were compared, and what this answer does not cover. Without it the output was cut |
