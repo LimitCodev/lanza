@@ -516,7 +516,7 @@ same changes as the lists of `dpkg-query`, `dnf` and apk's database before and a
 work, `--state` gives no name.
 
 What starts by itself ([state.md](state.md#what-starts-by-itself)), 144 files here, takes `--state` from 5.3 to 9.2 ms, medians of 400 alternating
-rounds. The rest stays as it was, of 2000: `git` 347 -> 342 us, a missing name 915 -> 904. The binary is 931 -> 1005 KB. Each `statx`
+rounds. The rest stays as it was, of 2000: `git` 347 -> 342 us, a missing name 915 -> 904. The binary is 931 -> 1009 KB. Each `statx`
 that it makes there was failed once with an error of the disk: no state got another name. In Debian 12, after installing nginx, cron and systemd,
 `--since` told the services that they had enabled, and in Fedora and Alpine (OpenRC) those of cronie, OpenSSH and dropbear.
 
