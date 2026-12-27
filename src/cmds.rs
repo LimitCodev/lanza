@@ -36,8 +36,13 @@ fn split_path() -> Vec<String> {
     let path = env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
     let path = path.to_string_lossy();
     let mut dirs: Vec<String> = Vec::new();
-    // An empty entry is the current directory.
-    for d in path.split(':').map(|d| if d.is_empty() { "." } else { d }) {
+    // An empty entry is the current directory. `/usr/bin/` is `/usr/bin`, and `/` stays.
+    let clean = |d| match str::trim_end_matches(d, '/') {
+        "" if d.is_empty() => ".",
+        "" => "/",
+        d => d,
+    };
+    for d in path.split(':').map(clean) {
         if !dirs.iter().any(|x| x == d) {
             dirs.push(d.to_owned());
         }

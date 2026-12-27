@@ -9,7 +9,7 @@ mod split;
 
 use super::{
     Kind,
-    check::Audit,
+    check::{Audit, nobody},
     digest::{Algo, of},
     dirs::other,
     sure,
@@ -141,6 +141,16 @@ fn an_owner_the_kernel_has_no_name_for_is_not_another() {
     assert_eq!(other(5, Some(0), NONE), Some((5, 0)));
     assert_eq!(other(65534, Some(0), NONE), None);
     assert_eq!(other(65534, Some(0), None), Some((65534, 0)), "where it knows them all it is one like the others");
+    let all = "         0          0 4294967295\n";
+    for (users, kernel, usr, want) in [
+        (all, "7.3.6-arch1-1\n", 0, None),
+        ("0 1000 1\n", "7.3.6-arch1-1\n", 0, NONE),
+        (all, "4.19.0-gvisor\n", 65534, NONE),
+        (all, "4.19.0-gvisor\n", 0, None),
+        (all, "7.3.6-arch1-1\n", 65534, None), // Given to nobody, and that is told.
+    ] {
+        assert_eq!(nobody(users, kernel, Some(usr)), want, "{users} {kernel} {usr}");
+    }
 }
 
 #[test]

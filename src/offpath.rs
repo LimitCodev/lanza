@@ -165,7 +165,7 @@ fn named(dir: &str, a: &str, z: &str) -> Vec<String> {
 
 /// `n` after what sorts it: rustup's `stable`, then versions, then the rest, whose numbers may be a date. The numbers each as
 /// wide as the widest: 10 comes after 9, as it does not as text.
-fn key(n: &str) -> String {
+pub fn key(n: &str) -> String {
     let version = n.strip_prefix('v').unwrap_or(n).starts_with(|c: char| c.is_ascii_digit());
     let rank = if n.starts_with("stable") {
         "2"

@@ -12,7 +12,7 @@ use crate::{
 
 mod notes;
 pub use notes::some;
-use notes::{brings, leads, odd, partial};
+use notes::{brings, closed, leads, odd, partial, shut};
 
 pub struct Answer {
     pub query: String,
@@ -83,13 +83,18 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             None if whole => pkg::blind(Path::new("/")).map(|b| b + ": it may be a package"),
             None => Some(format!("{}: it may be a package", pkg::PART)),
         };
+        let closed = closed(dirs);
         for a in out.iter_mut().filter(|a| open(a)) {
             if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
                 a.note = Some(there);
                 continue;
             }
-            let notes: Vec<String> =
-                partial(&a.query, &apps, &progs).into_iter().chain(odd(&a.query)).chain(unread.clone()).collect();
+            let notes: Vec<String> = partial(&a.query, &apps, &progs)
+                .into_iter()
+                .chain(odd(&a.query))
+                .chain(closed.clone())
+                .chain(unread.clone())
+                .collect();
             a.note = (!notes.is_empty()).then(|| notes.join("; "));
         }
     }
@@ -162,6 +167,10 @@ fn file(p: &str) -> (&str, Option<Answer>) {
     let there = fs::metadata(p).is_ok_and(|m| m.is_file());
     let a = match cmds::which(p) {
         Some(q) => Some(Answer::new(p, "cmd", Some(q), None)),
+        None if shut(p) => {
+            let note = "this user cannot look into its directory: it may be there";
+            Some(Answer::new(p, "missing", None, Some(note.into())))
+        }
         None if there => Some(Answer::new(p, "noexec", Some(p.into()), Some(why::denied(p)))),
         None => None,
     };

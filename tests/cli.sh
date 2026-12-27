@@ -171,6 +171,11 @@ app org.zz.App "Zz Flat" zzp; mv "$tmp/applications/org.zz.App.desktop" "$f/app/
 ln -s "$f/app/org.zz.App/x86_64/stable/active/export/org.zz.App.desktop" "$tmp/applications/"
 check flatpak_app "$(fake org.zz.App | tail -1 | cut -f2-)" "pkg	-	org.zz.App	1.2	Flatpak app: flatpak run org.zz.App"
 check flatpak_runtimes "$(fake org.zz.Run | tail -1 | cut -f2-)" "pkg	-	org.zz.Run	3	Flatpak runtime; also installed: 4"
+# What this user cannot see is not said to be missing and no more.
+mkdir "$tmp/shut"; cp "$tmp/a/zzp" "$tmp/shut/zzin"; chmod 000 "$tmp/shut"
+[ "$(id -u)" = 0 ] || check closed_directory "$(row "$tmp/shut/zzin") $(fpath=$fpath:$tmp/shut row zzin)" \
+    "missing	-	this user cannot look into its directory: it may be there missing	-	this user cannot look into /shut, on PATH: it may be there"
+check path_with_a_slash_at_the_end "$(fpath=$tmp/a/:$tmp/a row zzp)" "cmd	/a/zzp	-"
 # The shape of a path is no package where that manager keeps none: such a program would be hidden from an audit.
 k=$tmp/x/Cellar/zz/1 x=$tmp/x/nix/store/ms53k7z85zlaa29firfhh81sxyr5haz3-zz-1 y=$tmp/x/flatpak/app/zz/x86_64/stable/$id
 mkdir -p "$k/bin" "$x/bin" "$y/bin" "$tmp/x/snap/bin" "$tmp/x/snap/zzsnap/current/meta"
@@ -228,7 +233,7 @@ if command -v python3 > /dev/null; then
     check json "$(json zzp "Zz Gone" nope)" "6 6 6"
     check json_search "$(json --search zz | tr ' ' '\n' | sort -u | tr '\n' ' ')" "10 6 "
 fi
-chmod 755 "$home/.volta/bin"; rm -rf "$tmp"
+chmod 755 "$home/.volta/bin" "$tmp/shut"; rm -rf "$tmp"
 # Closed stdin and stdout: /dev/null takes their place, no write lands on another file.
 ( exec 0<&- 1>&-; "$bin" sh ); check closed_stdio $? 0
 

@@ -10,6 +10,7 @@ use super::all::Installed;
 use super::{Owners, SEP, db::Db};
 use crate::sys::prelude::*;
 use crate::sys::{
+    cmp::Reverse,
     collections::{BTreeMap, HashSet},
     fs,
     os::unix::fs::FileExt as _,
@@ -179,7 +180,8 @@ impl<'a> Index<'a> {
     }
 
     /// The installed packages called `name`, case aside: name, version, programs. The one with the first program
-    /// of all goes first, and those without any last: a version told beside a path is that of the path.
+    /// of all goes first, and those without any last, the newest before the others: a version told beside a path is that of
+    /// the path, and of rpm's kernels, which have none, that of the last installed is asked for.
     /// `None` as in `rows`.
     pub fn named(&mut self, name: &str) -> Option<Vec<(String, String, Vec<String>)>> {
         let row = |r: &String| {
@@ -188,8 +190,8 @@ impl<'a> Index<'a> {
         };
         let rows = self.rows(&format!("p{}", name.to_ascii_lowercase()))?;
         let mut found: Vec<_> = rows.iter().filter_map(row).collect();
-        // Stable: those without programs stay in the order of their names and versions.
-        found.sort_by_cached_key(|p| (p.2.is_empty(), p.2.first().cloned()));
+        // By their numbers, which is not all that a package manager looks at (`~rc1`), but 6.17.10 comes after 6.17.9.
+        found.sort_by_cached_key(|p| (p.2.is_empty(), p.2.first().cloned(), Reverse(crate::offpath::key(&p.1))));
         Some(found)
     }
 }
