@@ -2,8 +2,6 @@
 
 pub const START: [u32; 8] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476, 0, 0, 0, 0];
 
-const TURNS: [[u32; 4]; 4] = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
-
 #[rustfmt::skip]
 const SINES: [u32; 64] = [
     0xd76a_a478, 0xe8c7_b756, 0x2420_70db, 0xc1bd_ceee, 0xf57c_0faf, 0x4787_c62a, 0xa830_4613, 0xfd46_9501,
@@ -16,20 +14,32 @@ const SINES: [u32; 64] = [
     0x6fa8_7e4f, 0xfe2c_e6e0, 0xa301_4314, 0x4e08_11a1, 0xf753_7e82, 0xbd3a_f235, 0x2ad7_d2bb, 0xeb86_d391,
 ];
 
+/// Sixteen steps, written one by one: as a loop, each asked which round it is in and looked up how far to turn, and all took a
+/// third longer. `$f` comes in parts to be added; `$word` as a factor and what is added to it.
+macro_rules! round {
+    ($s:ident, $w:ident, $r:literal, |$b:ident, $c:ident, $d:ident| [$($f:expr),+], $word:expr, $turns:expr) => {
+        round!(@ $s, $w, $r, |$b, $c, $d| [$($f),+], $word, $turns, 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)
+    };
+    (@ $s:ident, $w:ident, $r:literal, |$b:ident, $c:ident, $d:ident| $f:tt, $word:expr, $turns:expr, $($i:literal)+) => {
+        $(round!(% $s, $w, $r, |$b, $c, $d| $f, $word, $turns, $i);)+
+    };
+    (% $s:ident, $w:ident, $r:literal, |$b:ident, $c:ident, $d:ident| [$($f:expr),+], $word:expr, $turns:expr, $i:literal) => {
+        let (a, $b, $c, $d) = $s;
+        let x = a.wrapping_add(const { SINES[16 * $r + $i] }).wrapping_add($w[const { $word[0] * $i + $word[1] & 15 }]);
+        let x = x$(.wrapping_add($f))+;
+        $s = ($d, $b.wrapping_add(x.rotate_left(const { $turns[$i % 4] })), $b, $c);
+    };
+}
+
 pub fn blocks(s: &mut [u32; 8], blocks: &[[u8; 64]]) {
     for block in blocks {
         let words = block.as_chunks::<4>().0;
-        let [mut a, mut b, mut c, mut d, ..] = *s;
-        for i in 0..64 {
-            let (f, w) = match i / 16 {
-                0 => (d ^ (b & (c ^ d)), i),
-                1 => (c ^ (d & (b ^ c)), 5 * i + 1),
-                2 => (b ^ c ^ d, 3 * i + 5),
-                _ => (c ^ (b | !d), 7 * i),
-            };
-            let x = a.wrapping_add(f).wrapping_add(SINES[i]).wrapping_add(u32::from_le_bytes(words[w % 16]));
-            (a, d, c, b) = (d, c, b, b.wrapping_add(x.rotate_left(TURNS[i / 16][i % 4])));
-        }
-        [a, b, c, d].iter().zip(s.iter_mut()).for_each(|(x, s)| *s = s.wrapping_add(*x));
+        let w: [u32; 16] = core::array::from_fn(|i| u32::from_le_bytes(words[i]));
+        let mut v = (s[0], s[1], s[2], s[3]);
+        round!(v, w, 0, |b, c, d| [d ^ (b & (c ^ d))], [1, 0], [7, 12, 17, 22]);
+        round!(v, w, 1, |b, c, d| [!d & c, d & b], [5, 1], [5, 9, 14, 20]);
+        round!(v, w, 2, |b, c, d| [b ^ (c ^ d)], [3, 5], [4, 11, 16, 23]);
+        round!(v, w, 3, |b, c, d| [c ^ (b | !d)], [7, 0], [6, 10, 15, 21]);
+        [v.0, v.1, v.2, v.3].iter().zip(s.iter_mut()).for_each(|(x, s)| *s = s.wrapping_add(*x));
     }
 }

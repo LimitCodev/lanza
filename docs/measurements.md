@@ -564,6 +564,20 @@ Two copies of one binary differed by 14 us on `git`: it is of the size of the no
 Tried and left out: the audit marked `#[cold]`, alone and with the linker keeping such code apart (no difference), and asking for all the
 pages of the program at once (+35 to 50 us).
 
+## MD5, its steps written one by one
+
+dpkg records an MD5 of each file, so an audit of Debian that reads them all spends most of its time there. As a loop of 64 steps each one
+asked which round it was in and looked up how far to turn. In `node:24` (Debian 12, 413 packages, 18 694 files compared), medians of
+15 alternating rounds, repeated with the order turned round:
+
+| | loop | one by one |
+|---|---|---|
+| `lsinstalled --audit --deep`, wall | 294 ms | 214 ms |
+| the same, CPU of all processes | 2319 ms | 1680 ms |
+| MD5 alone, one processor, 64 MB in memory | 0.60 GB/s | 0.80 GB/s |
+
+`openssl speed md5`, written in assembler, gives 0.98 GB/s on the same processor. The binary grows by 1.6 KB.
+
 ## Answers that were wrong
 
 A program's link is read to tell when it leads to a program of another package, as Arch's `java` does. Medians of 1200 alternating
