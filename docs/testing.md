@@ -22,7 +22,7 @@ more run in CI only: `std`, on an ARM machine, where the command is built on std
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
 | `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
-| `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine and Fedora: name and version of every package, and the owner of every program, as its own package manager gives them |
+| `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine and Fedora: name and version of every package, and the owner of every program, as its own package manager gives them. In a distroless image, that packages are found |
 
 ## A change that must not change an answer
 

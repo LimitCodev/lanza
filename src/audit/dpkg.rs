@@ -7,7 +7,7 @@ use super::{
     globs::Globs,
     times::{Installed, written},
 };
-use crate::pkg::db::{self, DPKG_DIVERSIONS, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES};
+use crate::pkg::db::{self, DPKG_DIVERSIONS, DPKG_EACH, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES};
 use crate::sys::prelude::*;
 use crate::sys::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -87,6 +87,31 @@ pub fn audit(a: &mut Audit) {
     });
     let listed: HashSet<&str> = all.iter().zip(counted).filter(|(_, n)| *n > 0).map(|(p, _)| p.2.as_str()).collect();
     a.whole &= vers.keys().all(|k| listed.contains(k.as_str()));
+}
+
+/// The packages of an image without a package manager, and whether it is one. All is read: nothing says when it was installed.
+pub fn distroless(a: &mut Audit) -> bool {
+    let before = a.packages;
+    for e in db::list(&a.root.join(DPKG_EACH), &mut a.whole) {
+        let f = db::file_name(&e);
+        if f.ends_with(".md5sums") {
+            continue;
+        }
+        let (Ok(t), Ok(sums)) = (db::read(&e), fs::read(e.with_file_name(format!("{f}.md5sums")))) else {
+            a.whole = false;
+            continue;
+        };
+        let Some((name, ver)) = db::field(&t, "Package").zip(db::field(&t, "Version")) else { continue };
+        let files: Vec<File> = sums.split(|&c| c == b'\n').filter_map(sum).map(digested).collect();
+        a.dpkg += 1;
+        a.package((name, ver), None, &files, |_| false);
+    }
+    a.packages > before
+}
+
+fn digested((p, d): Sum) -> File {
+    let is = Is::File(Digest::Hex(Algo::Md5, d));
+    File { path: p.into(), is, mode: None, owner: (None, None), size: None, config: false }
 }
 
 /// `digest  path`, the path from the root.

@@ -1,11 +1,15 @@
 //! The package managers' own databases, read as files: pacman (`var/lib/pacman/local`), dpkg (`var/lib/dpkg`), apk
 //! (`lib/apk/db/installed`) and rpm (`rpm.rs`). As bytes: one odd one in one package must not hide all the others.
 
+mod dpkg;
+
+pub use dpkg::{diversions, field, key, stanzas};
+
 use super::rpm;
 use crate::cmds::told;
 use crate::sys::prelude::*;
 use crate::sys::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -16,6 +20,8 @@ pub const DPKG_INFO: &str = "var/lib/dpkg/info";
 pub const DPKG_STATUS: &str = "var/lib/dpkg/status";
 pub const DPKG_UPDATES: &str = "var/lib/dpkg/updates";
 pub const DPKG_DIVERSIONS: &str = "var/lib/dpkg/diversions";
+/// Of an image without a package manager ("distroless"): a stanza in a file for each package, and `NAME.md5sums` beside it.
+pub const DPKG_EACH: &str = "var/lib/dpkg/status.d";
 /// apk 3 moves its database under `usr`.
 pub const APK: [&str; 2] = ["lib/apk/db/installed", "usr/lib/apk/db/installed"];
 /// Program path, its directory resolved (`/bin/ls` and `/usr/bin/ls` are one file on a merged `/usr`) ->
@@ -34,7 +40,7 @@ pub struct Db {
     pub busy: bool,
 }
 
-const FILES: [&str; 7] = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, APK[0], APK[1]];
+const FILES: [&str; 8] = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, DPKG_EACH, APK[0], APK[1]];
 
 /// The state of every file and directory `scan` depends on.
 pub fn stamps(root: &Path) -> Vec<String> {
@@ -87,11 +93,6 @@ pub fn pacman_name(dir: &str) -> Option<(&str, String)> {
     let mut p = dir.rsplitn(3, '-');
     let (rel, ver) = (p.next()?, p.next()?);
     Some((p.next()?, format!("{ver}-{rel}")))
-}
-
-/// Files dpkg moved aside, three lines each: from, to, and the package whose own file stays at `from`.
-pub fn diversions(t: &str) -> HashMap<&str, (&str, &str)> {
-    t.lines().collect::<Vec<_>>().as_chunks().0.iter().map(|&[from, to, by]| (from, (to, by))).collect()
 }
 
 struct Scan<'a> {
@@ -169,49 +170,6 @@ impl Scan<'_> {
         }
     }
 
-    /// Versions in `status`, one stanza per package; files in `info/<package>[:arch].list`.
-    fn dpkg(&mut self) {
-        let mut vers = BTreeMap::new();
-        stanzas(&self.text(DPKG_STATUS), &mut vers);
-        // The journal of a dpkg at work, or killed: whole stanzas newer than `status`, in files named by number.
-        let mut journal = self.list(DPKG_UPDATES);
-        self.busy |= !journal.is_empty();
-        journal.retain(|p| file_name(p).bytes().all(|b| b.is_ascii_digit()));
-        journal.sort();
-        for p in journal {
-            match read(&p) {
-                Ok(t) => stanzas(&t, &mut vers),
-                Err(_) => self.whole = false,
-            }
-        }
-        let moved = self.text(DPKG_DIVERSIONS);
-        let moved = diversions(&moved);
-        let (mut listed, mut lists) = (HashSet::new(), 0);
-        for e in self.list(DPKG_INFO) {
-            let f = file_name(&e);
-            let Some(stem) = f.strip_suffix(".list") else { continue };
-            lists += 1;
-            let name = stem.split(':').next().unwrap_or(stem);
-            let Some((key, ver)) = vers.get_key_value(stem).or_else(|| vers.get_key_value(name)) else { continue };
-            let Ok(t) = read(&e) else {
-                self.whole = false;
-                continue;
-            };
-            let files = t.lines().map(|f| match moved.get(f) {
-                Some((to, by)) if *by != name => to,
-                _ => f,
-            });
-            self.package(name, ver, files);
-            listed.insert(key.clone());
-        }
-        // One without the other, emptied or hidden: every program would be nobody's.
-        self.whole &= vers.is_empty() == (lists == 0);
-        // Installed, its file list missing: still installed.
-        for (k, v) in vers.iter().filter(|(k, _)| !listed.contains(*k)) {
-            self.all.push((k.split(':').next().unwrap_or(k).into(), v.clone()));
-        }
-    }
-
     /// One stanza per package: `P:` name, `V:` version, then `F:` a directory and `R:` each file in it.
     fn apk(&mut self) {
         let Some(t) = APK.iter().map(|p| self.text(p)).find(|t| !t.is_empty()) else { return };
@@ -246,43 +204,6 @@ impl Scan<'_> {
     }
 }
 
-fn field<'t>(stanza: &'t str, k: &str) -> Option<&'t str> {
-    stanza.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(": "))
-}
-
-/// The package of a dpkg stanza, or package:arch where several architectures can be installed together: how its `.list`
-/// is named.
-pub fn key(stanza: &str) -> Option<String> {
-    let name = field(stanza, "Package")?;
-    Some(match (field(stanza, "Multi-Arch"), field(stanza, "Architecture")) {
-        (Some("same"), Some(a)) => format!("{name}:{a}"),
-        _ => name.into(),
-    })
-}
-
-/// Applies the dpkg stanzas of `t` to `vers`: `key` -> version. A package without files on disk leaves the map.
-pub fn stanzas(t: &str, vers: &mut BTreeMap<String, String>) {
-    for s in t.split("\n\n") {
-        let Some(key) = key(s) else { continue };
-        let state = field(s, "Status").and_then(|s| s.rsplit(' ').next());
-        let there = matches!(
-            state,
-            Some(
-                "installed"
-                    | "triggers-pending"
-                    | "triggers-awaited"
-                    | "half-configured"
-                    | "unpacked"
-                    | "half-installed"
-            )
-        );
-        match field(s, "Version").filter(|_| there) {
-            Some(v) => vers.insert(key, v.into()),
-            None => vers.remove(&key),
-        };
-    }
-}
-
 /// Reads every database under `root`; a machine has one, or none (then nothing is owned). Programs are the files in a
 /// `bin` or `sbin` directory, or in one of `extra` (directories named otherwise, such as `/usr/bin/core_perl`).
 pub fn scan(root: &Path, extra: &[String]) -> Db {
@@ -291,6 +212,7 @@ pub fn scan(root: &Path, extra: &[String]) -> Db {
         Scan { root, extra, dirs: HashMap::new(), owners: Owners::new(), all: Vec::new(), whole: true, busy: false };
     s.pacman();
     s.dpkg();
+    s.distroless();
     s.apk();
     s.rpm();
     let with: HashSet<&(String, String)> = s.owners.values().collect();

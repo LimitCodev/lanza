@@ -77,6 +77,8 @@ with less than 64 MB of memory.
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
   directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.
+- **A distroless image** has the digests of its packages in `var/lib/dpkg/status.d`, and leaves out many of their files on purpose. Those
+  gone are counted in the last line and told with `--all`; `--need` fails for them, as they are not there.
 - **A huge file** put in the place of one that dpkg or apk brought is read to its end, as they record no sizes.
 - In a container that does not know a file's user or group, that one is not compared.
 

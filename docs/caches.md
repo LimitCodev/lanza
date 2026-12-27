@@ -96,7 +96,7 @@ a new `PATH` directory per session, and each would rebuild the cache. One that n
 
 Stamped: pacman's `var/lib/pacman/local` (one directory per installed package, named with its version: installing,
 removing or upgrading adds or removes one), dpkg's `var/lib/dpkg/info` (a `.list` file per package),
-`var/lib/dpkg/status`, `var/lib/dpkg/updates` (its journal) and `var/lib/dpkg/diversions`, apk's `lib/apk/db/installed` (`usr/lib/apk` too), and
+`var/lib/dpkg/status`, `var/lib/dpkg/updates` (its journal), `var/lib/dpkg/diversions` and `var/lib/dpkg/status.d` (of a distroless image), apk's `lib/apk/db/installed` (`usr/lib/apk` too), and
 rpm's `rpmdb.sqlite` with its log.
 Nothing is written on a machine without any of them, while pacman's `db.lck` exists, while dpkg's journal holds a file, while
 rpm's log holds changes,

@@ -53,7 +53,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | what an installer left to start by itself, or let in | no | no | same answer |
 | which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.14 s: [how](docs/audit.md) |
 
-Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
+Packages come from pacman's, dpkg's (also in distroless images), apk's and rpm's own databases. Those of Flatpak, Nix, snap
 and Homebrew are told by their paths. On other systems (openSUSE, Void) programs and apps are found, and `package` is `-`.
 
 ## For AI agents

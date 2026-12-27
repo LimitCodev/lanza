@@ -278,8 +278,10 @@ fn blind_says_whether_there_is_nothing_or_nothing_it_can_read() {
     d.write("var/db/xbps/pkgdb.plist", "");
     assert_eq!(blind(), "xbps packages are not read");
     fs::remove_dir_all(d.0.join("var/db")).unwrap();
-    d.write("var/lib/dpkg/status.d/base", "");
-    assert_eq!(blind(), "dpkg packages are not read");
+    d.write("nix/var/nix/db/x", "");
+    assert_eq!(blind(), "Nix packages are not read");
+    fs::remove_dir_all(d.0.join("nix")).unwrap();
+    d.write("var/lib/x", "");
     if crate::sys::call::geteuid() != 0 {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = |m| fs::set_permissions(d.0.join("var/lib"), fs::Permissions::from_mode(m)).unwrap();
