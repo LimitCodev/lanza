@@ -152,8 +152,8 @@ fn accounts_and_groups_one_by_one() {
     assert_eq!(
         m.since(&before),
         [
-            "/etc/group: me is in group docker, which can lead to root",
-            "/etc/group: you is in group docker, which can lead to root",
+            "/etc/group: me is in group docker, which is as good as root",
+            "/etc/group: you is in group docker, which is as good as root",
             "/etc/passwd: toor is root: its user number is 0",
             "/etc/passwd: web can log in, user number 33",
         ]

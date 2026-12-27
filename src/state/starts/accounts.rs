@@ -30,7 +30,7 @@ impl Found<'_> {
         let groups: Vec<Vec<String>> = groups.lines().map(fields).filter(|f| f.len() == 4).collect();
         // By name, whatever its number is; and by number, as the kernel knows them: a group of another name with the same one
         // is the same, and those who have it as their first are in no list of members.
-        let named = |f: &[String]| GROUPS.iter().find(|g| **g == f[0]).copied();
+        let named = |f: &[String]| GROUPS.iter().map(|g| g.0).find(|g| *g == f[0]);
         let leads: Vec<(u32, &str)> = groups.iter().filter_map(|f| Some((number(&f[2])?, named(f)?))).collect();
         for f in &groups {
             let same = || leads.iter().find(|(n, _)| number(&f[2]) == Some(*n)).map(|(_, g)| *g);
