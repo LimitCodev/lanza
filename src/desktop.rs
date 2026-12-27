@@ -99,7 +99,8 @@ pub fn parse(text: &str, locs: &[String], desktops: &[String]) -> Option<App> {
             "TryExec" => a.try_exec = unescape(v),
             "Path" if !v.is_empty() => a.dir = Some(unescape(v)),
             "Terminal" => a.terminal = v == "true",
-            "NoDisplay" | "Hidden" => hidden |= v == "true",
+            // As GLib reads it.
+            "NoDisplay" | "Hidden" => hidden |= matches!(v, "true" | "1"),
             "OnlyShowIn" => only = Some(v),
             "NotShowIn" => not = Some(v),
             _ => {}
@@ -271,7 +272,7 @@ mod tests {
         };
         assert!(with("").is_some());
         assert!(with("NoDisplay=true").is_none());
-        assert!(with("Hidden=true").is_none());
+        assert!(with("Hidden=true").is_none() && with("NoDisplay=1").is_none());
         assert!(with("OnlyShowIn=GNOME;KDE;").is_none());
         assert!(with("OnlyShowIn=i3;").is_some());
         assert!(with("NotShowIn=i3;").is_none());

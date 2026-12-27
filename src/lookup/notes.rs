@@ -1,7 +1,7 @@
 //! What the note of an answer says beside it: the programs a package brings, where a link leads, what else to ask.
 
-use crate::sys::fs;
 use crate::sys::prelude::*;
+use crate::sys::{fs, io::ErrorKind};
 use crate::{cmds, item::Item, out, pkg, rank, search};
 
 /// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.
@@ -54,4 +54,15 @@ pub fn leads(path: &str, package: &str) -> Option<String> {
     let real = real.to_str()?;
     let (name, version) = pkg::owners(&[real]).pop().flatten().filter(|o| o.0 != package)?;
     Some(format!("leads to {real}, of {name} {version}"))
+}
+
+/// Whether this user is not let as far as `p`, there or not.
+pub fn shut(p: &str) -> bool {
+    fs::metadata(p).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied)
+}
+
+/// For a missing name, the first directory of `PATH` that this user cannot look into.
+pub fn closed(dirs: &[String]) -> Option<String> {
+    let d = dirs.iter().find(|d| shut(&format!("{d}/.")))?;
+    Some(format!("this user cannot look into {d}, on PATH: it may be there"))
 }

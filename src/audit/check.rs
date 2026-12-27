@@ -93,6 +93,14 @@ pub fn text(b: &[u8]) -> Cow<'_, str> {
     String::from_utf8_lossy(b)
 }
 
+/// Whom a file is shown to be of when its owner is not known here, by the map of `users`. A gVisor without root says that it
+/// knows them all, and shows root's files as nobody's: `/usr` too. On another `kernel` such a `/usr` was given away.
+pub fn nobody(users: &str, kernel: &str, usr: Option<u32>) -> Option<u32> {
+    let all = users.split_whitespace().eq(["0", "0", "4294967295"]);
+    let hides = kernel.trim_end().ends_with("-gvisor") && usr == Some(NOBODY);
+    (!all || hides).then_some(NOBODY)
+}
+
 /// Where a link leads.
 pub fn leads(p: &Path) -> Vec<u8> {
     fs::read_link(p).map(|t| call::as_bytes(&t).to_vec()).unwrap_or_default()
@@ -101,8 +109,9 @@ pub fn leads(p: &Path) -> Vec<u8> {
 impl<'r> Audit<'r> {
     pub fn new(root: &'r Path, deep: bool) -> Self {
         let users = fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
-        let nobody = (!users.split_whitespace().eq(["0", "0", "4294967295"])).then_some(NOBODY);
-        Audit::empty(root, deep, nobody)
+        let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+        let usr = fs::metadata(root.join("usr")).map(|m| m.uid());
+        Audit::empty(root, deep, nobody(&users, &kernel, usr.ok()))
     }
 
     /// One that has found nothing yet, of the same machine.

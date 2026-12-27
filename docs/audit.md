@@ -78,7 +78,8 @@ with less than 64 MB of memory.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
   directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.
 - **A huge file** put in the place of one that dpkg or apk brought is read to its end, as they record no sizes.
-- In a container that does not know a file's user or group, that one is not compared.
+- In a container that does not know a file's user or group, that one is not compared. Nor in a gVisor sandbox that shows root's files as
+  nobody's, `/usr` among them. On any other kernel a `/usr` of nobody's is told as altered.
 
 ## Checked against
 

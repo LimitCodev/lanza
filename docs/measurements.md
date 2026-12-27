@@ -575,3 +575,23 @@ rounds against the binary before it, in microseconds, the second run in brackets
 | `lsinstalled zzz` (missing) | 918 (911) | 931 (930) |
 
 Asked for some 3000 names of `/usr/bin` on an Arch desktop, 20 answers changed, each of them a note that says where the link leads.
+
+## Inside gVisor
+
+gVisor (release-20261226.0, `runsc --rootless do`) puts a kernel of its own between a program and the machine, as some sandboxes for
+agents do. On the files of an Arch desktop with 1344 packages the names, `--search` and `--audit --all` give the same bytes inside
+and outside. One run of each, on four processors, in milliseconds:
+
+| | outside | inside |
+|---|---|---|
+| `lsinstalled git`, with its cache | 1.4 | 8.4 |
+| `lsinstalled zzz` (missing), with its cache | 2.0 | 12.7 |
+| `lsinstalled --all`, with its cache | 14 | 99 |
+| `lsinstalled --state`, with its cache | 10 | 42 |
+| `lsinstalled --audit` | 316 | 10 929 |
+
+These times include the start of the process by a shell. An audit asks for the state of 328 660 files, and there each question is
+answered by a second process.
+
+To tell of a missing name that a directory of `PATH` is closed, each is asked once: 935 -> 952 us for `lsinstalled zzz`, medians of 1000
+alternating rounds; `lsinstalled git` stays as it was.
