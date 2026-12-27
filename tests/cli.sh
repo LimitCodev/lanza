@@ -190,6 +190,7 @@ s "zz;id" ''; s -zzdash ''
 check offered_quoted "$(row 'z;id')" "missing	-	partial matches: 1, see lsinstalled --search 'z;id'"
 # Run as it is offered, with lsinstalled put aside: the name comes back whole and nothing else is run.
 s "zz';touch ran;'x" ''; offer=$(row "z';touch ran;'x" | sed 's/.*see //; s/; asked as.*//')
+# shellcheck disable=SC2317 # The function is run by the eval.
 check offered_is_one_word "$(cd "$tmp" && lsinstalled() { printf '%s,' "$@"; } && eval "$offer"; ls "$tmp/ran" 2> /dev/null)" "--search,z';touch ran;'x,"
 check offered_dash "$(fake -- -zzdas | tail -1 | cut -f6)" "partial matches: 1, see lsinstalled --search -- -zzdas"
 check asked_as_one "$(row "zzp zzcase")" "missing	-	asked as one name, with its spaces"
