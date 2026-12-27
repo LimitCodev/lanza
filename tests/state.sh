@@ -8,15 +8,15 @@ tmp=$(mktemp -d); trap 'chmod -R u+rwx "$tmp"; rm -rf "$tmp"' EXIT
 mkdir "$tmp"/{a,b,v1,v2}; fpath=$tmp/a:$tmp/b
 s() { printf '#!/bin/sh\n%s\n' "${2-}" > "$tmp/$1"; chmod 755 "$tmp/$1"; }
 # The answer without its header, times and temporary directory; and only the id, or only what is not the last line.
-said() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" "$bin" "$@" | tail -n +2 | sed "s#$tmp##g;s/last changed [0-9TZ:-]*/changed at/"; }
+said() { PATH=$fpath HOME=${home-$tmp/home} XDG_CACHE_HOME="$tmp/cache" "$bin" "$@" | tail -n +2 | sed "s#$tmp##g;s/last changed [0-9TZ:-]*/changed at/"; }
 state() { said --state | cut -f4; }
 rows() { said "$@" | sed '$d' | cut -f1,2,5; }
 last() { said "$@" | tail -1 | cut -f5; }
-need() { PATH=$fpath XDG_CACHE_HOME="$tmp/cache" "$bin" --need "$@" > /dev/null 2>&1; echo $?; }
+need() { PATH=$fpath HOME=${home-$tmp/home} XDG_CACHE_HOME="$tmp/cache" "$bin" --need "$@" > /dev/null 2>&1; echo $?; }
 
 s a/kept; s a/hides; s b/hides; s a/gone; s a/closed; s b/written
 id=$(state)
-check header "$(PATH=$fpath XDG_CACHE_HOME="$tmp/cache" "$bin" --state | cut -f1-3)" "kind	path	package
+check header "$(PATH=$fpath HOME=${home-$tmp/home} XDG_CACHE_HOME="$tmp/cache" "$bin" --state | cut -f1-3)" "kind	path	package
 state	-	-"
 check id "$(echo "$id" | grep -cE '^[0-9a-f]{16}$')" 1
 ln -s a "$tmp/link"
@@ -33,7 +33,7 @@ changed	/b/written	changed at
 removed	/a/closed	there, but no program this user can run
 removed	/a/gone	-"
 check changes_need "$(need --since "$id")" 1
-check json "$(PATH=$fpath XDG_CACHE_HOME="$tmp/cache" "$bin" --since "$id" --json | grep -c '^{"kind":"[a-z]*","path":')" 6
+check json "$(PATH=$fpath HOME=${home-$tmp/home} XDG_CACHE_HOME="$tmp/cache" "$bin" --since "$id" --json | grep -c '^{"kind":"[a-z]*","path":')" 6
 check directories_are_the_states "$(fpath=/nope rows --since "$id" | wc -l) $(fpath=/nope last --since "$id" | grep -c 'other directories now')" "5 1"
 check does_not_hide_itself "$(fpath=$tmp/z:$fpath rows --since "$id" | grep -c 'fresh.*hid')" 0
 
@@ -54,6 +54,18 @@ mkdir "$tmp"/{m1,m2,m3}; s m2/stays; s m3/goes; id=$(fpath=$tmp/m1:$tmp/m2:$tmp/
 check directory_becomes_link "$(fpath=$tmp/m1:$tmp/m2:$tmp/m3 rows --since "$id")" ""
 mv "$tmp/m3/goes" "$tmp/m2/"; rmdir "$tmp/m3"; ln -s m2 "$tmp/m3"
 check directories_merged "$(fpath=$tmp/m2:$tmp/m3 rows --since "$id" | grep -v ^added)" "removed	/m3/goes	still there: its directory leads to another one now"
+
+# What an installer leaves beside programs. The home directory is the state's, whoever asks later.
+mkdir -p "$tmp/home/.config/systemd/user/default.target.wants"; echo "alias a=b" > "$tmp/home/.bashrc"; id=$(state)
+check starts_same "$(cp "$tmp/home/.bashrc" "$tmp/x" && mv "$tmp/x" "$tmp/home/.bashrc"; need --since "$id")" 0
+ln -s /etc/passwd "$tmp/home/.config/systemd/user/default.target.wants/zz.service"
+echo ". nvm.sh" >> "$tmp/home/.bashrc"
+check starts "$(rows --since "$id")" "added	/home/.config/systemd/user/default.target.wants/zz.service	starts by itself, with default.target
+changed	/home/.bashrc	read when a shell starts: 2 lines, was 1"
+check starts_need "$(need --since "$id")" 1
+mkdir "$tmp/other"; id=$(state)
+check another_home "$(home=$tmp/other need --since "$id") $(home=$tmp/other last --since "$id" | grep -c 'HOME is another one now')" "1 1"
+check no_home "$(home='' need --since "$(home='' state)")" 0
 
 # What was asked about before is no part of a state: a library's directory is indexed from then on.
 lib=$(find /usr/lib -mindepth 2 -maxdepth 2 -type f -perm -111 -not -path '*/bin/*' 2> /dev/null | sort | while read -r f; do
@@ -93,7 +105,7 @@ check asked_for_stays "$(find "$kept/$new" -newermt 2001-01-01 | wc -l)" 1
 printf 'lsinstalled-state 1\np\0zlib\0001\0' > "$kept/00000000000000ff"
 check damaged "$(need --since 00000000000000ff)" 2
 check not_kept "$(XDG_CACHE_HOME=/proc "$bin" --state | tail -1 | grep -c 'not kept: ')" 1
-check unknown "$(PATH=$fpath XDG_CACHE_HOME="$tmp/cache" "$bin" --since 0123456789abcdef 2>&1; echo $?)" \
+check unknown "$(PATH=$fpath HOME=${home-$tmp/home} XDG_CACHE_HOME="$tmp/cache" "$bin" --since 0123456789abcdef 2>&1; echo $?)" \
     "lsinstalled: no such state is kept here: take one with --state
 2"
 # shellcheck disable=SC2086 # Several words each.

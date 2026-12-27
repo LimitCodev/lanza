@@ -31,7 +31,7 @@ lsinstalled --need git jq         # the same, and exit 1 unless all are there an
 lsinstalled --search browser      # apps and programs matching a word
 lsinstalled --all                 # everything, for an inventory
 lsinstalled --state               # a short id of all that is installed
-lsinstalled --since ID            # what was installed, upgraded or removed after that id
+lsinstalled --since ID            # what was installed, removed or set to start after that id
 lsinstalled --audit               # files that are not as installed, and programs of no package
 lsinstalled --json NAME...        # one JSON object per line
 ```
@@ -50,6 +50,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | there, but this user cannot run it | no | does not say so | yes |
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
+| what an installer left to start by itself, or let in | no | no | same answer |
 | which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.8 s: [how](docs/audit.md) |
 
 Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap

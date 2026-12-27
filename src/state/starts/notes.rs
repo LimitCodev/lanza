@@ -1,0 +1,84 @@
+//! What to say of something that starts by itself, from what a state has of it.
+
+use super::{Start, places::PLACES};
+use crate::cmds::told;
+use crate::sys::fmt::Write as _;
+use crate::sys::fs;
+use crate::sys::prelude::*;
+
+/// Whether whoever has the file at `path` is whoever has what it leads to, and that.
+pub fn leads(path: &str, value: &str) -> Option<String> {
+    matches!(Start::parse(value).tag, "starts" | "boot-link" | "unit-link")
+        .then(|| told(fs::canonicalize(path)).map(|p| p.display().to_string()))
+        .flatten()
+}
+
+/// What to say of the one at `path`, `was` before.
+pub fn note(path: &str, value: &str, was: &str) -> String {
+    let (s, old) = (Start::parse(value), Start::parse(was));
+    let mut up = path.rsplit('/');
+    let (name, dir) = (up.next().unwrap_or_default(), up.next().unwrap_or_default());
+    let unit = dir.rsplit_once('.').map_or(dir, |d| d.0);
+    // The same link: it is the unit that is another.
+    let again = if !was.is_empty()
+        && s.target == old.target
+        && !["gone", "shut"].iter().any(|p| [s.print, old.print].contains(p))
+    {
+        "; the unit changed"
+    } else {
+        ""
+    };
+    let open = if s.mode == "open" { ", without a password" } else { "" };
+    let same = s.tag == old.tag && s.target == old.target && s.count != old.count;
+    let rest = if same { "; its password, first group, home or shell is another one now" } else { "" };
+    match s.tag {
+        // systemd goes by the name of the link: a unit of that name starts, wherever it is.
+        "starts" if s.print == "gone" => {
+            return format!("starts by itself, with {unit}, if there is a unit of that name: not where it leads");
+        }
+        "starts" => {
+            let until = if path.contains("/run/") { "; until the next boot" } else { "" };
+            return format!("starts by itself, with {unit}{until}{again}");
+        }
+        "boot-link" => return format!("starts at boot: {dir}"),
+        "unit-link" if s.target == "/dev/null" => return "masked: it cannot start".into(),
+        "unit-link" => return format!("another name of {}{again}", s.target.rsplit('/').next().unwrap_or(name)),
+        "account" if s.print == "0" => return format!("{} is root: its user number is 0{open}{rest}", s.target),
+        "account" => return format!("{} can log in, user number {}{open}{rest}", s.target, s.print),
+        "group" => return format!("{} is in group {}, which can lead to root", s.target, s.print),
+        _ => {}
+    }
+    if s.print == "odd" {
+        return "its name is not text: only that it is there is known".into();
+    }
+    let place = PLACES.iter().find(|p| p.tag == s.tag);
+    let mut n = match s.tag {
+        "unit" => "a unit: it starts only when something asks for it".into(),
+        "units" => "units of systemd".into(),
+        "unit.d" => format!("changes how {unit} runs"),
+        _ => place.map_or("", |p| p.says).to_owned(),
+    };
+    let can = |mode: &str| u32::from_str_radix(mode, 8).is_ok_and(|m| m & 0o111 != 0);
+    if s.tag == "desktop" && s.count == "0" {
+        n += ": not this one, it is Hidden";
+    } else if let Some(p) = place.filter(|p| !p.lines.is_empty() && !s.count.is_empty()) {
+        let _ = write!(n, ": {} {}", s.count, p.lines);
+        if !old.count.is_empty() && old.count != s.count {
+            let _ = write!(n, ", was {}", old.count);
+        }
+    }
+    if place.is_some_and(|p| p.runs) {
+        match (can(s.mode), can(old.mode)) {
+            (false, _) => n += ": not this one, it cannot be run",
+            (true, false) if !was.is_empty() => n += "; it could not be run before",
+            _ => {}
+        }
+    }
+    if s.target != old.target && !s.target.is_empty() {
+        let _ = write!(n, "; a link to {}", s.target);
+    }
+    if s.print.starts_with("shut") {
+        n += if was.is_empty() { "; this user cannot read it" } else { "; changed, and this user cannot read it" };
+    }
+    n
+}
