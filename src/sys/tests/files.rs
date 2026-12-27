@@ -101,7 +101,8 @@ fn list(p: &std::path::Path) -> (io::Result<Names>, std::io::Result<Names>) {
 #[test]
 fn files_as_std_sees_them() {
     let t = Tmp::new("files");
-    let d = &t.0;
+    // As deep as the `..` below go up: other tests make and remove files in the directory above, between one question and the other.
+    let d = &t.0.join("1/2/3");
     std::fs::create_dir_all(d.join("a/b")).unwrap();
     std::fs::write(d.join("a/f"), "x").unwrap();
     let long = "l".repeat(250);

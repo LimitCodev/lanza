@@ -59,8 +59,8 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         let whole = packages(&mut out);
         let unread = match pkg::unread(Path::new("/")) {
             Some(m) => Some(format!("{m} packages are not read: it may be one")),
-            None if whole => None,
-            None => Some("the package database could not be read whole: it may be a package".into()),
+            None if whole => pkg::blind(Path::new("/")).map(|b| b + ": it may be a package"),
+            None => Some(format!("{}: it may be a package", pkg::PART)),
         };
         for a in out.iter_mut().filter(|a| open(a)) {
             if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
@@ -82,6 +82,15 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     let files: Vec<&str> = out.iter().flat_map(|a| &a.files).map(String::as_str).collect();
     let owners = pkg::owners(&files);
     assign(&mut out, owners);
+    // `-` says that nobody's package has it: not so where no package can be seen.
+    let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.files.iter().any(|f| pkg::could_have(f)));
+    if let Some(first) = unowned.next()
+        && let Some(b) = pkg::blind(Path::new("/"))
+    {
+        for a in [first].into_iter().chain(unowned) {
+            a.note = Some(a.note.take().map_or_else(|| b.clone(), |n| format!("{n}; {b}")));
+        }
+    }
     out
 }
 

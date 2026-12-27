@@ -34,10 +34,11 @@ pub struct Db {
     pub busy: bool,
 }
 
+const FILES: [&str; 7] = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, APK[0], APK[1]];
+
 /// The state of every file and directory `scan` depends on.
 pub fn stamps(root: &Path) -> Vec<String> {
-    let all = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIVERSIONS, APK[0], APK[1]];
-    let mut st = all.map(|p| crate::cache::stamp(&root.join(p))).to_vec();
+    let mut st = FILES.map(|p| crate::cache::stamp(&root.join(p))).to_vec();
     // With its log, which a change reaches first.
     for p in rpm::PLACES {
         let main = crate::cache::stamp(&root.join(p));
@@ -45,6 +46,12 @@ pub fn stamps(root: &Path) -> Vec<String> {
         st.extend([main, log]);
     }
     st
+}
+
+/// Whether one of them could not be looked for: closed to this user, or on a disk that fails.
+pub fn closed(root: &Path) -> bool {
+    let mut all = FILES.iter().chain(&rpm::PLACES);
+    all.any(|p| fs::metadata(root.join(p)).is_err_and(|e| !crate::cmds::nowhere(&e)))
 }
 
 /// `dir` resolved through symlinks, relative to `root`, between slashes: `/usr/bin/`.
@@ -179,10 +186,11 @@ impl Scan<'_> {
         }
         let moved = self.text(DPKG_DIVERSIONS);
         let moved = diversions(&moved);
-        let mut listed = HashSet::new();
+        let (mut listed, mut lists) = (HashSet::new(), 0);
         for e in self.list(DPKG_INFO) {
             let f = file_name(&e);
             let Some(stem) = f.strip_suffix(".list") else { continue };
+            lists += 1;
             let name = stem.split(':').next().unwrap_or(stem);
             let Some((key, ver)) = vers.get_key_value(stem).or_else(|| vers.get_key_value(name)) else { continue };
             let Ok(t) = read(&e) else {
@@ -196,6 +204,8 @@ impl Scan<'_> {
             self.package(name, ver, files);
             listed.insert(key.clone());
         }
+        // One without the other, emptied or hidden: every program would be nobody's.
+        self.whole &= vers.is_empty() == (lists == 0);
         // Installed, its file list missing: still installed.
         for (k, v) in vers.iter().filter(|(k, _)| !listed.contains(*k)) {
             self.all.push((k.split(':').next().unwrap_or(k).into(), v.clone()));

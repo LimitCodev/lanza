@@ -57,7 +57,7 @@ and Homebrew are told by their paths. On other systems (openSUSE, Void) programs
 
 ## For AI agents
 
-Add this line to your `AGENTS.md` or `CLAUDE.md`:
+Add this line to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
 
 ```text
 To learn whether programs, apps or packages are installed on this machine, run `lsinstalled NAME...`.
