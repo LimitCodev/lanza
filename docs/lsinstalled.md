@@ -84,6 +84,13 @@ many more there are; `--state` says it in its
 last line, and [`--since`](state.md) does not compare a state taken there with one taken outside. With `--json`, `--search` and `--all`
 do not say it: ask for a name.
 
+## Versions
+
+The contract is the command: its options, the columns and their order, the kinds, the JSON keys and the exit codes. Before 1.0 a
+change that breaks it raises the second number of the version, and any other the third; from 1.0 on, the first. A new option, a new
+JSON key or a new kind does not break it: skip the kinds you do not know. The wording of the notes, the files of the cache and the
+Rust library are not part of it. [CHANGELOG.md](../CHANGELOG.md) says when an id that `--state` gave can no longer be compared.
+
 ## Why it does not run
 
 A file can be there, with its permissions, and still fail with "No such file or directory" or "Exec format error". The

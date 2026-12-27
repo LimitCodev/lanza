@@ -17,11 +17,12 @@ One call answers what `which`, the package manager and `ls /usr/share/applicatio
 name, in the order asked. A name can be a program, a desktop app, a package or a file. It tells apart what is missing
 from what is there but cannot run, and says when another copy hides behind the first in `PATH`.
 
-It only reads files: it never runs the programs it describes, needs no display and leaves nothing running. It is about
-the machine, not about a project's dependencies (`npm ls`, `pip list`).
+It writes nothing but its own cache, in `~/.cache/lsinstalled`, runs none of the programs it describes, never opens the network
+and leaves nothing running: `tests/contract.sh` checks it with `strace` on every commit. It is about the machine, not about a
+project's dependencies (`npm ls`, `pip list`).
 
-**Status:** open source under the MIT license. First release, 0.1.0, still being improved: see
-[docs/roadmap.md](docs/roadmap.md). Issues and pull requests are welcome.
+**Status:** open source under the MIT license. Version 0.1.0, not released yet: build it from source. What is
+next: [docs/roadmap.md](docs/roadmap.md). Issues and pull requests are welcome.
 
 ## Use
 
@@ -51,7 +52,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | what an installer left to start by itself, or let in | no | no | same answer |
-| which files changed since they were installed | no | 73 s (`pacman -Qkk`) | 0.14 s: [how](docs/audit.md) |
+| which files changed since they were installed | no | yes, reading every file | yes, reading those that may have changed: [how, how fast and what it cannot see](docs/audit.md) |
 
 Packages come from pacman's, dpkg's, apk's and rpm's own databases. Those of Flatpak, Nix, snap
 and Homebrew are told by their paths. On other systems (openSUSE, Void) programs and apps are found, and `package` is `-`.
@@ -61,18 +62,18 @@ and Homebrew are told by their paths. On other systems (openSUSE, Void) programs
 Add this line to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
 
 ```text
-To learn what this machine has, run `lsinstalled`: `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version; `lsinstalled --audit`, which files are not as their package installed them and which programs no package brought; `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it. Its answers need no second check.
+To learn what this machine has, run `lsinstalled`: `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version; `lsinstalled --audit`, which files are not as their package installed them and which programs no package brought; `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it. The version is the package's: run a program with `--version` when the exact one matters.
 ```
 
 [skills/lsinstalled](skills/lsinstalled/SKILL.md) says the same as a skill, with how to read an answer: copy the directory to
 `~/.claude/skills/`, or wherever your agent looks for them.
 
-Since it only reads, the whole command can be allowed without a prompt, in Claude Code with
+Since it changes nothing but its cache, the whole command can be allowed without a prompt, in Claude Code with
 `"allow": ["Bash(lsinstalled *)"]`.
 
 ## Install
 
-Needs Rust 1.88 or newer.
+Linux only. On `x86_64` it needs no C library; on other processors it is built on Rust's std. To build it, Rust 1.88 or newer:
 
 ```sh
 cargo build --release -p lsinstalled

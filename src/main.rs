@@ -44,11 +44,16 @@ fn main() -> ! {
     entry::start("lsinstalled", || cli::run(sys::env::args_os().skip(1)))
 }
 
-/// The C `main`, called by glibc's start code; `std::env::args_os` still works, as std reads them in `.init_array`.
+/// The C `main`, called by the C library's start code. The arguments are the ones it is given: std finds them by itself only
+/// with glibc.
 // SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
 #[cfg(not(bare))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
-    entry::start("lsinstalled", || cli::run(sys::env::args_os().skip(1)))
+extern "C" fn main(count: i32, given: *const *const core::ffi::c_char) -> i32 {
+    use std::os::unix::ffi::OsStrExt as _;
+    // SAFETY: the C library gives `count` texts ended by a NUL, which stay as long as the process.
+    let arg = |i| unsafe { core::ffi::CStr::from_ptr(*given.add(i)) }.to_bytes();
+    let names = (1..usize::try_from(count).unwrap_or(0)).map(|i| std::ffi::OsStr::from_bytes(arg(i)).to_owned());
+    entry::start("lsinstalled", || cli::run(names))
 }
