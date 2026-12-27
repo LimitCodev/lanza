@@ -1,12 +1,27 @@
-//! rpm's database where it is an SQLite file (Fedora 33, RHEL 9 and later): one row per package, holding its header, a
-//! list of tagged values (<https://rpm.org/docs/latest/manual/format_header.html>).
+//! rpm's database: an SQLite file (Fedora 33, RHEL 9 and later), one of rpm's own (openSUSE) or a Berkeley DB (RHEL 8 and
+//! older). Each holds a header per package, a list of tagged values (<https://rpm.org/docs/latest/manual/format_header.html>).
 
-use super::sqlite::{Cell, Sqlite, columns};
+mod bdb;
+mod ndb;
+
+pub use super::sqlite::Cell;
+
+use super::sqlite::{Sqlite, columns};
 use crate::sys::prelude::*;
 use crate::sys::{fs, path::Path};
+use bdb::Bdb;
+use ndb::Ndb;
 
-/// Fedora's place, and the older one; on Fedora the second is a link to the first.
-pub const PLACES: [&str; 2] = ["usr/lib/sysimage/rpm/rpmdb.sqlite", "var/lib/rpm/rpmdb.sqlite"];
+/// Fedora's directory, and the older one; on Fedora the second is a link to the first.
+pub const DIRS: [&str; 2] = ["usr/lib/sysimage/rpm", "var/lib/rpm"];
+/// Its names there, the newer first: a conversion can leave the old one.
+pub const NAMES: [&str; 3] = ["rpmdb.sqlite", "Packages.db", "Packages"];
+
+pub enum Rpm {
+    Sqlite(Sqlite),
+    Ndb(Ndb),
+    Bdb(Bdb),
+}
 
 const NAME: u32 = 1000;
 const VERSION: u32 = 1001;
@@ -16,32 +31,106 @@ const DIR_INDEXES: u32 = 1116;
 const BASE_NAMES: u32 = 1117;
 const DIR_NAMES: u32 = 1118;
 
-pub fn open(root: &Path) -> Option<Sqlite> {
-    PLACES.iter().find_map(|p| Sqlite::open(&root.join(p)))
+/// Every place where it can be.
+pub fn places() -> impl Iterator<Item = String> {
+    DIRS.iter().flat_map(|d| NAMES.iter().map(move |n| format!("{d}/{n}")))
+}
+
+/// A database to read. Not a pipe, which would be waited for.
+pub fn file(p: &Path) -> Option<fs::File> {
+    Some(crate::cache::open(p, u64::MAX).ok()?.0)
+}
+
+/// The first that has a package, or else the first there is: Oracle Linux 9 has an empty one in the newer place. None when one
+/// on the way there cannot be read: its packages would be missing without a word.
+pub fn open(root: &Path) -> Option<Rpm> {
+    let mut empty = None;
+    for p in places().map(|p| root.join(p)) {
+        let sqlite = Sqlite::open(&p).map(Rpm::Sqlite);
+        let Some(db) = sqlite.or_else(|| Ndb::open(&p).map(Rpm::Ndb)).or_else(|| Bdb::open(&p).map(Rpm::Bdb)) else {
+            if nowhere(&p) {
+                continue;
+            }
+            return None;
+        };
+        if db.any() {
+            return Some(db);
+        }
+        empty = empty.or(Some(db));
+    }
+    empty
 }
 
 /// Whether there is a database, also one that `open` cannot make sense of or that this user cannot reach.
 pub fn there(root: &Path) -> bool {
-    PLACES.iter().any(|p| !fs::metadata(root.join(p)).is_err_and(|e| crate::cmds::nowhere(&e)))
+    places().any(|p| !nowhere(&root.join(p)))
+}
+
+fn nowhere(p: &Path) -> bool {
+    fs::metadata(p).is_err_and(|e| crate::cmds::nowhere(&e))
+}
+
+impl Rpm {
+    /// Whether it holds a package, one that can be read or not.
+    fn any(&self) -> bool {
+        match self {
+            Rpm::Sqlite(db) => {
+                let mut any = false;
+                // Stops at the first.
+                let all = db.table("Packages", &mut |_| {
+                    any = true;
+                    None
+                });
+                any || all.is_none()
+            }
+            _ => !matches!(rows(self), (r, true) if r.is_empty()),
+        }
+    }
+
+    /// Whether a change is being written, as far as that shows: in SQLite's log, or by rpm's lock.
+    pub fn at_work(&self, root: &Path) -> bool {
+        match self {
+            Rpm::Sqlite(db) => db.at_work(),
+            _ => super::all::locked(root),
+        }
+    }
+
+    /// Whether what is read is whole also while a change is being written: only SQLite keeps the two apart.
+    pub fn steady(&self) -> bool {
+        matches!(self, Rpm::Sqlite(_))
+    }
 }
 
 /// Calls `package` with the header of each installed package, until it returns `None`.
-fn headers(db: &Sqlite, mut package: impl FnMut(&Header) -> Option<()>) -> Option<()> {
-    db.table("Packages", &mut |r| package(&Header::new(columns(r)?.get(1)?)?))
+fn headers(db: &Rpm, mut package: impl FnMut(&Header) -> Option<()>) -> Option<()> {
+    if let Rpm::Sqlite(db) = db {
+        return db.table("Packages", &mut |r| package(&Header::new(columns(r)?.get(1)?)?));
+    }
+    let (rows, whole) = rows(db);
+    rows.into_iter().try_for_each(|(at, _)| header(db, at, &mut package))?;
+    whole.then_some(())
 }
 
 /// Where the header of each installed package is, for `header`, how long it is, and whether that is all of them.
-pub fn rows(db: &Sqlite) -> (Vec<(Cell, u64)>, bool) {
-    db.cells("Packages")
+pub fn rows(db: &Rpm) -> (Vec<(Cell, u64)>, bool) {
+    match db {
+        Rpm::Sqlite(db) => db.cells("Packages"),
+        Rpm::Ndb(db) => db.cells(),
+        Rpm::Bdb(db) => db.cells(),
+    }
 }
 
 /// Calls `package` with the header that is at `at`.
-pub fn header(db: &Sqlite, at: Cell, package: impl FnOnce(&Header) -> Option<()>) -> Option<()> {
-    package(&Header::new(columns(&db.cell(at)?)?.get(1)?)?)
+pub fn header(db: &Rpm, at: Cell, package: impl FnOnce(&Header) -> Option<()>) -> Option<()> {
+    match db {
+        Rpm::Sqlite(db) => package(&Header::new(columns(&db.cell(at)?)?.get(1)?)?),
+        Rpm::Ndb(db) => package(&Header::new(&db.cell(at)?)?),
+        Rpm::Bdb(db) => package(&Header::new(&db.cell(at)?)?),
+    }
 }
 
 /// Calls `package` with each installed package: name, version, and its files as (directory, name).
-pub fn packages(db: &Sqlite, mut package: impl FnMut(&str, &str, &[(&str, &str)])) -> Option<()> {
+pub fn packages(db: &Rpm, mut package: impl FnMut(&str, &str, &[(&str, &str)])) -> Option<()> {
     headers(db, |h| {
         let (name, ver) = name(h)?;
         let files = files(h)?;
@@ -81,6 +170,8 @@ impl<'a> Header<'a> {
     pub fn new(b: &'a [u8]) -> Option<Self> {
         let entries = number(b.get(..4)?) as usize;
         let (index, data) = b.get(8..)?.split_at_checked(entries.checked_mul(16)?)?;
+        // One cut short would lose files without a word.
+        let data = data.get(..number(&b[4..8]) as usize)?;
         Some(Header { index: index.as_chunks().0, data })
     }
 

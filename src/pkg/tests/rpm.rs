@@ -37,7 +37,8 @@ fn both_ways(d: &Root) -> (Vec<String>, Vec<String>, bool) {
     let _ = db::packages(&file, |name, ver, _| one.push(format!("{name} {ver}")));
     let (rows, mut whole) = db::rows(&file);
     for (at, len) in rows {
-        assert_eq!(file.cell(at).map_or(len, |r| r.len() as u64), len);
+        let db::Rpm::Sqlite(sqlite) = &file else { panic!("another form") };
+        assert_eq!(sqlite.cell(at).map_or(len, |r| r.len() as u64), len);
         let name = |h: &Header| db::name(h).map(|(n, v)| other.push(format!("{n} {v}")));
         whole &= db::header(&file, at, name).is_some();
     }

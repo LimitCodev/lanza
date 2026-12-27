@@ -180,7 +180,10 @@ answer follows its journal and nothing is cached.
 
 ## Known limits
 
-- rpm's packages are read where its database is SQLite: Fedora, RHEL 9 and later, not openSUSE or RHEL 8.
+- rpm's packages are read in the three forms its database has had: SQLite (Fedora, RHEL 9 and later), its own (openSUSE) and
+  Berkeley DB (RHEL 7 and 8, Amazon Linux 2). In the last two only rpm's lock tells that it is
+  writing, and an answer says then that they could not be read whole: where the lock cannot be seen, as from another container, a package can be missed meanwhile.
+- The packages of Void (xbps), Gentoo (Portage), Clear Linux (swupd) and Nix by their own names are not read, and a missing name says so.
 - A Nix package is told for a program (`rg` is of `ripgrep`) and is not found by its own name. Flatpaks are looked for in the
   system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
 - An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its

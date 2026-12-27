@@ -18,7 +18,7 @@ commands they still ran.
    find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.
 3. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the
    output, or as a filter, would separate them.
-4. **rpm before SQLite** (openSUSE, RHEL 8), and Void's xbps. `package` is `-` there today, and a missing name says that those
+4. **Void's xbps and Gentoo's Portage.** `package` is `-` there today, and a missing name says that those
    packages are not read. A Nix package by its own name, too: it is found only through its programs.
 5. **The program's own version**, read from files, never by running it: a package's version can differ from what the
    program prints.

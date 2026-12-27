@@ -590,6 +590,13 @@ rounds against the binary before it, in microseconds, the second run in brackets
 
 Asked for some 3000 names of `/usr/bin` on an Arch desktop, 20 answers changed, each of them a note that says where the link leads.
 
+## rpm's three forms of database
+
+Every name and version that `lsinstalled` gives in openSUSE Leap 16.1 (118 packages and 6 keys), Rocky Linux 8 (148) and Amazon Linux 2 (107) is the one
+that a reader written apart, in Python, finds in the same file. Oracle Linux 9 has an empty database beside the real one: 0 packages
+before, 188 now. On a machine without rpm nothing is slower: `lsinstalled git` took 962 and 1025 us before, 970 and 999 after, medians of two runs
+of 300 alternating rounds, with `env` before each.
+
 ## Inside gVisor
 
 gVisor (release-20261226.0, `runsc --rootless do`) puts a kernel of its own between a program and the machine, as some sandboxes for

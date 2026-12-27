@@ -6,7 +6,7 @@ use crate::sys::prelude::*;
 use crate::sys::{collections::HashMap, fs, os::unix::fs::FileExt as _, path::Path};
 
 /// The largest record read; rpm refuses a header above it too.
-const MAX: usize = 256 << 20;
+pub const MAX: usize = 256 << 20;
 
 /// Where a record starts: the page, and the place in it.
 pub type Cell = (usize, usize);
@@ -57,7 +57,7 @@ fn checksum(mut s: [u32; 2], b: &[u8], little: bool) -> [u32; 2] {
 
 impl Sqlite {
     pub fn open(p: &Path) -> Option<Self> {
-        let file = fs::File::open(p).ok()?;
+        let file = super::rpm::file(p)?;
         let mut h = [0; 100];
         file.read_exact_at(&mut h, 0).ok()?;
         let page = match be(&h, 16, 2)? {
@@ -70,7 +70,7 @@ impl Sqlite {
         let used = page - usize::from(h[20]);
         let mut wal_path = p.as_os_str().to_owned();
         wal_path.push("-wal");
-        let wal = fs::File::open(wal_path).ok();
+        let wal = super::rpm::file(Path::new(&wal_path));
         let mut s = Sqlite { file, page, used, pages: 0, budget: 0, newer: HashMap::new(), wal };
         s.log();
         let size = |f: &fs::File| f.metadata().map_or(0, |m| m.len());

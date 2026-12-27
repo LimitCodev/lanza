@@ -46,17 +46,23 @@ const FILES: [&str; 8] = [PACMAN, DPKG_INFO, DPKG_STATUS, DPKG_UPDATES, DPKG_DIV
 pub fn stamps(root: &Path) -> Vec<String> {
     let mut st = FILES.map(|p| crate::cache::stamp(&root.join(p))).to_vec();
     // With its log, which a change reaches first.
-    for p in rpm::PLACES {
-        let main = crate::cache::stamp(&root.join(p));
-        let log = if main == "-" { "-".into() } else { crate::cache::stamp(&root.join(format!("{p}-wal"))) };
-        st.extend([main, log]);
+    let stamp = |p: String| crate::cache::stamp(&root.join(p));
+    for d in rpm::DIRS {
+        // Nowhere, on most machines: asked once and not for each name.
+        if stamp(d.into()) != "-" {
+            for n in rpm::NAMES {
+                let main = stamp(format!("{d}/{n}"));
+                let log = if main == "-" { "-".into() } else { stamp(format!("{d}/{n}-wal")) };
+                st.extend([main, log]);
+            }
+        }
     }
     st
 }
 
 /// Whether one of them could not be looked for: closed to this user, or on a disk that fails.
 pub fn closed(root: &Path) -> bool {
-    let mut all = FILES.iter().chain(&rpm::PLACES);
+    let mut all = FILES.iter().map(|p| (*p).to_owned()).chain(rpm::places());
     all.any(|p| fs::metadata(root.join(p)).is_err_and(|e| !crate::cmds::nowhere(&e)))
 }
 
@@ -193,14 +199,15 @@ impl Scan<'_> {
             self.whole &= !rpm::there(self.root);
             return;
         };
-        self.busy |= db.at_work();
         let whole = rpm::packages(&db, |name, ver, files| {
             for (dir, file) in files {
                 self.own(dir.trim_matches('/'), file, name, ver);
             }
             self.all.push((name.into(), ver.into()));
         });
-        self.whole &= whole.is_some();
+        let work = db.at_work(self.root);
+        self.busy |= work;
+        self.whole &= whole.is_some() && (db.steady() || !work);
     }
 }
 
