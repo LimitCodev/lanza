@@ -62,7 +62,8 @@ A name is tried in this order, and the first that fits answers:
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
 a failure; `2` on bad usage or an error, with the message on stderr. With `--need`, `1` unless every name is installed
-and usable: not `missing`, not `noexec`, and no app whose program is gone or does not run.
+and usable: not `missing`, not `noexec`, no app whose program is gone or does not run, and no package with a program of the name asked
+that this name does not start, `PATH` leaving it out. A package without such a program (`zlib`, `ripgrep`) only has to be installed.
 
 ### Where no package database is seen
 

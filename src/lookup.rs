@@ -36,7 +36,8 @@ impl Answer {
         Answer { query: query.into(), kind, path, package: None, files, broken: false, note }
     }
 
-    /// Installed and usable: not missing, not a program that does not run, not an app whose program is gone or does not.
+    /// Installed and usable: not missing, not a program that does not run, not an app whose program is gone or
+    /// does not, not a package whose program of that name is not on `PATH`.
     pub fn usable(&self) -> bool {
         !self.broken && matches!((self.kind, &self.path), ("cmd" | "app", Some(_)) | ("pkg", _))
     }
@@ -240,12 +241,19 @@ fn packages(out: &mut [Answer]) -> bool {
             continue;
         };
         let (path, mut note) = brings(&p.programs);
+        // It has a program of the name asked, and that name starts nothing.
+        let broken = p
+            .programs
+            .iter()
+            .filter_map(|f| f.rsplit('/').next())
+            .any(|f| f.eq_ignore_ascii_case(&a.query) && !cmds::exists(f));
         if !p.others.is_empty() {
             let _ = write!(note, "; also installed: {}", some(&p.others, 12));
         }
         *a = Answer {
             package: Some((p.name, p.version)),
             files: Vec::new(),
+            broken,
             ..Answer::new(&a.query, "pkg", path, Some(note))
         };
     }

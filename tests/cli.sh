@@ -40,6 +40,10 @@ st=$(trap '' PIPE; "$bin" --all | head -1 > /dev/null; echo "${PIPESTATUS[0]}");
 check by_package "$("$bin" findutils | tail -1 | cut -f2-4)" "pkg	-	findutils"
 check package_programs "$("$bin" findutils | tail -1 | cut -f6 | grep -cw find)" 1
 
+# Of a package whose program has its name, that name must start it: findutils has none of its own.
+need_off() { PATH=/nosuch "$bin" --need "$1" > /dev/null; echo $?; }
+check need_a_package_not_on_path "$(need_off bash) $(need_off findutils)" "1 0"
+
 # A fake PATH: two copies of one name, a directory listed twice under two names, a file this user cannot run, an app.
 tmp=$(mktemp -d) && mkdir "$tmp/a" "$tmp/b" "$tmp/applications" && ln -s a "$tmp/link"
 printf '#!/bin/sh\ntouch "%s/ran"\n' "$tmp" | tee "$tmp"/{a/zzp,b/zzp,b/zzdenied,b/zzdeniedx,b/ZZCase} > /dev/null
@@ -216,7 +220,7 @@ check error_escaped "$("$bin" $'--\e[31m' 2>&1 | head -c 40)" 'lsinstalled: unkn
 (cd "$tmp/b" && env -u XDG_CACHE_HOME HOME= "$bin" sh > /dev/null); check empty_home_writes_nothing "$(ls -A "$tmp/b/.cache" 2> /dev/null)" ""
 check runs_nothing "$(ls "$tmp/ran" 2> /dev/null)" ""
 if command -v python3 > /dev/null; then
-    json() { fake "$@" --json | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
+    json() { fake "$@" --json 2> /dev/null | python3 -c 'import json, sys; print(*(len(json.loads(l)) for l in sys.stdin))'; }
     check json "$(json zzp "Zz Gone" nope)" "6 6 6"
     check json_search "$(json --search zz | tr ' ' '\n' | sort -u | tr '\n' ' ')" "10 6 "
 fi
