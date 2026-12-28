@@ -8,6 +8,7 @@
 mod accounts;
 mod json;
 mod notes;
+mod parts;
 pub mod places;
 
 use super::record::{Record, What};
@@ -32,6 +33,7 @@ struct Start<'a> {
     /// The start of the SHA-256 of what it says, or its stamp; of a link to a unit, whether that is there.
     print: &'a str,
     mode: &'a str,
+    /// Of the settings of an agent, `parts.rs`.
     count: &'a str,
     /// Where a link leads. The last: a path may have a line break.
     target: &'a str,
@@ -182,6 +184,9 @@ impl Found<'_> {
             }
         };
         let (mut said, mut count) = (text, String::new());
+        if tag == "agent" {
+            count = parts::parts(path, &said);
+        }
         if path.ends_with("/.claude.json") {
             said = json::parts(said);
             if said.is_empty() {

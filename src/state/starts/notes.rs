@@ -1,7 +1,7 @@
 //! What to say of something that starts by itself, from what a state has of it.
 
 use super::{
-    Start, extension,
+    Start, extension, parts,
     places::{GROUPS, PLACES},
 };
 use crate::cmds::told;
@@ -88,9 +88,8 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
             _ => {}
         }
     }
-    // Counters are kept in some of them too.
-    if s.tag == "agent" && !was.is_empty() {
-        n += "; which part of it changed is not known";
+    if s.tag == "agent" && s.print != old.print && !s.print.starts_with("shut") {
+        n += &parts::note(path, s.count, old.count, !was.is_empty());
     }
     if s.target != old.target && !s.target.is_empty() {
         let _ = write!(n, "; a link to {}", s.target);

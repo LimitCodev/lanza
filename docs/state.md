@@ -80,8 +80,10 @@ changed	/home/me/.bashrc	-	-	read when a shell starts: 118 lines, was 114
 | the rest | `ld.so.preload`, `sysctl.d`, kernel modules, udev, NetworkManager's and networkd-dispatcher's scripts, containers of systemd, hooks of the package manager, where packages come from and whose signature is trusted, certificate authorities, git's configuration, `/etc/hosts` |
 
 The whole list is in `src/state/starts/places.rs`. Each is known by what it says and not by the stamp of its file: `usermod` writes the same
-`/etc/passwd` again, and systemd its links. Of `.claude.json` only the parts that run something count, as its counters change every minute; the other settings of agents count whole, and the note says that which part changed is not known.
-No text of these files is kept or shown, since a job or a unit can hold a password: a state has the start of a SHA-256. The package is the one of
+`/etc/passwd` again, and systemd its links. Of `.claude.json` only the parts that run something count, as its counters change every minute; the other settings of agents count whole.
+The note says which parts of an agent's settings are new, changed or gone, in JSON and TOML: `new in it: hooks.SessionStart; changed in it: model`.
+A part has one name, or two where agents have what they run, trust or need no question for; a name that is not a plain word is `?`. That a part changed is told, and never what it says.
+No text of these files is kept or shown, since a job or a unit can hold a password: a state has the start of a SHA-256, of each part of an agent's settings too, and only this user can read it. The package is the one of
 the file, and for a link to a unit, the one of the unit.
 
 What this user cannot read (`/etc/sudoers`, the tables of cron) is known by its stamp: `changed, and this user cannot read it`.

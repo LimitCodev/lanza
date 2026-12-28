@@ -5,7 +5,7 @@ use crate::sys::fmt::Write as _;
 use crate::sys::prelude::*;
 
 /// Part of what is named: another format gives other names, and no old one is read.
-const MAGIC: &str = "lsinstalled-state 3\n";
+const MAGIC: &str = "lsinstalled-state 4\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum What {

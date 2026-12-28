@@ -651,3 +651,9 @@ The second is paid at every start that shows such a line, since what another fon
 `lsinstalled --agents` takes 7.8 ms with the 4 settings files of a desktop, the look-up of the programs that they name included (median of 40).
 A file of 1 MB made to be slow, 32,000 servers or hooks, took over 12 s and is given up after 0.3 to 0.7 s, saying so.
 `lsinstalled git` went from 325 and 320 us to 331 and 326 in two runs of 300 alternating rounds, two pages more: the binary is 151 KB bigger.
+
+## Which part of an agent's settings changed
+
+`lsinstalled --state`, medians of 60 alternating rounds with made-up home directories: 6.3 -> 6.4 ms with the settings of one agent, 8.9 -> 14.1 ms
+with a `.claude.json` of 1.9 MB beside them, which is now read as JSON and not only searched. That was 20.4 ms until the reader copied the plain
+runs of a text at once, which took `--agents` from 13.8 to 8.1 ms with the same file. The binary is 30 KB bigger.

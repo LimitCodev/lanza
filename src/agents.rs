@@ -3,8 +3,8 @@
 //!
 //! A command can have a password in it: its program and the files it names are shown, and that there is more.
 
-mod command;
-mod json;
+pub mod command;
+pub mod json;
 mod says;
 mod starts;
 mod tasks;
@@ -23,6 +23,7 @@ use crate::{
     report::{self, CAP},
     state::starts::{paths, places::AGENTS},
 };
+pub use says::place;
 use says::says;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
