@@ -8,6 +8,7 @@ use super::{
     fs::{self, File},
     io::{ErrorKind, Read as _, Write as _},
     path::Path,
+    root,
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
 };
 use alloc::{vec, vec::Vec};
@@ -69,7 +70,7 @@ pub fn unpack(mut sent: &[u8], done: &mut [Option<Vec<u8>>]) {
 
 /// How many processors this process may use.
 fn processors() -> usize {
-    allowed().min(granted(Path::new("/")).unwrap_or(usize::MAX))
+    allowed().min(root::outside(|| granted(Path::new("/"))).unwrap_or(usize::MAX))
 }
 
 /// How many of them its control groups grant it time and memory for, as `docker run --cpus 1` and `--memory` do: it sees

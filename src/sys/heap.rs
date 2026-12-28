@@ -5,7 +5,11 @@
 // A block starts at a multiple of 16.
 #![allow(unsafe_code, clippy::cast_ptr_alignment)]
 
-use super::{bytes::copy, call};
+use super::{
+    bytes::copy,
+    call::{Res, nr, syscall},
+    limits,
+};
 use core::{
     alloc::{GlobalAlloc, Layout},
     cell::UnsafeCell,
@@ -63,7 +67,7 @@ unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         if large(&l) {
             let ok = l.align() <= PAGE && l.size() <= isize::MAX as usize - PAGE;
-            return if ok { call::mmap(pages(l.size())).map_or(null_mut(), |p| p as *mut u8) } else { null_mut() };
+            return if ok { mmap(pages(l.size())).map_or(null_mut(), |p| p as *mut u8) } else { null_mut() };
         }
         let (size, list) = class(l.size());
         // SAFETY: one thread, and nothing called from here comes back to the heap. A block on a list is free, so its first
@@ -76,7 +80,7 @@ unsafe impl GlobalAlloc for Heap {
                 return p.cast();
             }
             if s.end - s.at < size {
-                let Ok(p) = call::mmap(PIECE) else { return null_mut() };
+                let Ok(p) = mmap(PIECE) else { return null_mut() };
                 (s.at, s.end) = (p, p + PIECE);
             }
             s.at += size;
@@ -88,7 +92,7 @@ unsafe impl GlobalAlloc for Heap {
         // SAFETY: the caller gives back a block of this heap with the layout it was asked for; one thread, as above.
         unsafe {
             if large(&l) {
-                return call::munmap(p as usize, pages(l.size()));
+                return munmap(p as usize, pages(l.size()));
             }
             let s = &mut *self.0.get();
             let (size, list) = class(l.size());
@@ -118,7 +122,7 @@ unsafe impl GlobalAlloc for Heap {
         unsafe {
             let to = Layout::from_size_align_unchecked(new, l.align());
             if large(&l) && large(&to) && new <= isize::MAX as usize - PAGE {
-                return call::mremap(p as usize, pages(l.size()), pages(new)).map_or(null_mut(), |p| p as *mut u8);
+                return mremap(p as usize, pages(l.size()), pages(new)).map_or(null_mut(), |p| p as *mut u8);
             }
             if !large(&l) && !large(&to) {
                 let (old, size) = (class(l.size()).0, class(new).0);
@@ -140,4 +144,37 @@ unsafe impl GlobalAlloc for Heap {
             q
         }
     }
+}
+
+/// `len` new bytes, all zero.
+pub fn mmap(len: usize) -> Res<usize> {
+    const READ_WRITE: usize = 3;
+    const PRIVATE_ANONYMOUS: usize = 0x22;
+    // SAFETY: at an address the kernel picks, over nothing.
+    unsafe { syscall(nr::MMAP, [0, len, READ_WRITE, PRIVATE_ANONYMOUS, usize::MAX, 0]) }
+        .inspect_err(|_| limits::no_memory())
+}
+
+/// # Safety
+/// `at` and `len` must be those of a block of `mmap`, which nothing uses any more.
+pub unsafe fn munmap(at: usize, len: usize) {
+    // SAFETY: the caller's promise.
+    let _ = unsafe { syscall(nr::MUNMAP, [at, len, 0, 0, 0, 0]) };
+}
+
+/// # Safety
+/// `at` and `len` must be those of a block of `mmap`, from now on only to be used at the address returned.
+pub unsafe fn mremap(at: usize, len: usize, new: usize) -> Res<usize> {
+    const MAY_MOVE: usize = 1;
+    // SAFETY: the caller's promise.
+    unsafe { syscall(nr::MREMAP, [at, len, new, MAY_MOVE, 0, 0]) }.inspect_err(|_| limits::no_memory())
+}
+
+/// Makes memory read-only.
+///
+/// # Safety
+/// Nothing may write there afterwards.
+pub unsafe fn read_only(at: usize, len: usize) {
+    // SAFETY: the caller's promise.
+    let _ = unsafe { syscall(nr::MPROTECT, [at, len, 1, 0, 0, 0]) };
 }

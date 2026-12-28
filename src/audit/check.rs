@@ -21,6 +21,7 @@ use crate::sys::{
     io::{self, ErrorKind, Read as _},
     os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
     path::Path,
+    root,
 };
 
 /// What a file was when it was installed.
@@ -99,8 +100,8 @@ pub fn leads(p: &Path) -> Vec<u8> {
 
 impl<'r> Audit<'r> {
     pub fn new(root: &'r Path, deep: bool) -> Self {
-        let users = fs::read_to_string("/proc/self/uid_map").unwrap_or_default();
-        let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+        let here = |p| root::outside(|| fs::read_to_string(p).unwrap_or_default());
+        let (users, kernel) = (here("/proc/self/uid_map"), here("/proc/sys/kernel/osrelease"));
         let usr = fs::metadata(root.join("usr")).map(|m| m.uid());
         Audit::empty(root, deep, nobody(&users, &kernel, usr.ok()))
     }
@@ -150,7 +151,8 @@ impl<'r> Audit<'r> {
                 (p, m)
             })
             .collect();
-        let installed = installed.filter(|_| !self.deep);
+        // Times are what whoever made a stranger's system says they are.
+        let installed = installed.filter(|_| !self.deep && root::dir().is_none());
         // Older than the installation: kept from the one before, as edited configuration is, or the record was touched.
         let older = |m: &Metadata| installed.is_some_and(|i| i.after(m));
         let touched = files.iter().zip(&seen).any(|(f, (_, m))| {
@@ -276,6 +278,10 @@ impl<'r> Audit<'r> {
         // It may have become a FIFO or a link since it was looked at.
         let flags = call::NONBLOCK | call::NOFOLLOW;
         let mut f = fs::File::options().read(true).custom_flags(flags).open(p)?;
+        // Of nothing but holes, it would be read for years: no disk packs a thousand times.
+        if root::dir().is_some() && f.metadata().is_ok_and(|m| m.len() >> 10 > (m.blocks() << 9).max(1 << 20)) {
+            return Err(ErrorKind::InvalidData.into());
+        }
         self.buffer.resize(256 << 10, 0);
         let mut h = Hasher::new(algo);
         loop {

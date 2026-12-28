@@ -1,7 +1,10 @@
 //! The arguments and the environment, where the kernel put them: on the stack, before the program starts.
 #![allow(unsafe_code)]
 
-use super::ffi::{OsStr, OsString};
+use super::{
+    ffi::{OsStr, OsString},
+    root,
+};
 use alloc::{borrow::ToOwned, string::String};
 use core::{
     ptr::null_mut,
@@ -38,6 +41,13 @@ pub fn args_os() -> impl Iterator<Item = OsString> {
 }
 
 pub fn var_os(name: &str) -> Option<OsString> {
+    if root::inside().is_some() {
+        match root::var(name) {
+            Ok(v) => return Some(OsStr::from_bytes(v.as_bytes()).to_owned()),
+            Err(false) => return None,
+            Err(true) => {}
+        }
+    }
     let value = |p: *const u8| {
         // SAFETY: a text ended by a NUL, which is in no name: the first byte that differs ends the search inside it.
         let same = |(i, c): (usize, u8)| unsafe { *p.add(i) } == c;

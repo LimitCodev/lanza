@@ -10,7 +10,7 @@ use crate::sys::{
     os::unix::fs::{MetadataExt as _, PermissionsExt as _},
     sync::OnceLock,
 };
-use crate::{cmds, why};
+use crate::{cmds, out, why};
 
 /// Directories of programs, the likeliest first. `$NAME` at the start is that variable; `*` is any text in one name, and
 /// what it stands for goes from the newest version to the oldest. Never in a directory of thousands: listing `/usr/lib` takes
@@ -101,7 +101,7 @@ pub fn find(name: &str, asked: usize) -> Option<Result<String, String>> {
             None => good.push(p),
             // A text beside the programs, as in `/opt/*`, is none of them.
             Some(_) if !runs && fs::metadata(&p).is_ok_and(|m| m.permissions().mode() & 0o111 == 0) => {}
-            Some(why) => bad = bad.or(Some(format!("{p}: {}", why.trim_start_matches("there, but ")))),
+            Some(why) => bad = bad.or(Some(format!("{}: {}", out::name(&p), why.trim_start_matches("there, but ")))),
         }
     }
     if good.is_empty() {

@@ -2,6 +2,11 @@
 
 What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.md#versions)) goes first in each version.
 
+## Next
+
+- `--root DIR`: names, `--search`, `--all` and `--audit` of a system that is not running, such as a container image or a mounted disk
+  ([docs/root.md](docs/root.md)). On `x86_64`.
+
 ## 0.1.0, 2026-12-28
 
 The first version: names, `--search`, `--all`, `--state`, `--since`, `--audit` and `--agents`, with the packages of pacman, dpkg, apk, rpm, Portage and xbps,

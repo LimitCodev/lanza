@@ -4,13 +4,14 @@
 
 mod binfmt;
 
-use crate::cmds;
 use crate::sys::prelude::*;
 use crate::sys::{
     call, fs,
     os::unix::fs::{FileExt as _, MetadataExt as _, PermissionsExt as _},
     path::Path,
+    root,
 };
+use crate::{cmds, out};
 
 /// How much of a script the kernel reads for its `#!` line (`BINPRM_BUF_SIZE`), and how many scripts deep it goes.
 const HEAD: usize = 256;
@@ -54,7 +55,9 @@ pub fn broken(p: &str) -> Option<String> {
         let n = f.read_at(&mut b, 0).ok()?;
         let head = &b[..n];
         // Said of the file it is true of: the one asked about, or the interpreter it leads to.
-        let of = |why: String| if at == p { why } else { format!("its interpreter does not start: {at}: {why}") };
+        let of = |why: String| {
+            if at == p { why } else { format!("its interpreter does not start: {}: {why}", out::name(&at)) }
+        };
         if head.starts_with(ELF) {
             return elf(&f, &at, head).map(of);
         }
@@ -69,10 +72,10 @@ pub fn broken(p: &str) -> Option<String> {
             return None;
         }
         if gone(&interp) {
-            return Some(of(format!("its interpreter is not there: {interp}")));
+            return Some(of(format!("its interpreter is not there: {}", out::name(&interp))));
         }
         if cmds::which(&interp).is_none() {
-            return Some(of(format!("its interpreter does not run: {interp}")));
+            return Some(of(format!("its interpreter does not run: {}", out::name(&interp))));
         }
         depth += 1;
         if depth > DEPTH {
@@ -83,7 +86,7 @@ pub fn broken(p: &str) -> Option<String> {
                 depth = 0;
                 match cmds::which(prog) {
                     Some(p) => p,
-                    None => return Some(of(format!("its interpreter is not on PATH: {prog}"))),
+                    None => return Some(of(format!("its interpreter is not on PATH: {}", out::name(prog)))),
                 }
             }
             None => interp,
@@ -139,7 +142,8 @@ fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
         if big { b.iter().fold(0, add) } else { b.iter().rev().fold(0, add) }
     };
     let machine = num(h, 18, 2);
-    if let Some(own) = foreign(machine, big) {
+    // A system in `--root` may be another machine's, whole.
+    if let Some(own) = foreign(machine, big).filter(|_| root::dir().is_none()) {
         return (!binfmt::takes(p, h)).then(|| format!("built for {}, not for {own}", arch(machine)));
     }
     let (off, size, count) = if wide {
@@ -163,7 +167,7 @@ fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
         return Some(CUT.into());
     }
     let loader = str::from_utf8(loader.split(|&c| c == 0).next()?).ok()?;
-    (loader.starts_with('/') && gone(loader)).then(|| format!("its loader is not there: {loader}"))
+    (loader.starts_with('/') && gone(loader)).then(|| format!("its loader is not there: {}", out::name(loader)))
 }
 
 /// This machine's name when it does not run code for `machine`; `None` when it does, or may (32-bit code on 64 bits).

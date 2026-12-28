@@ -21,6 +21,7 @@ more run in CI only: `std`, on an ARM machine, where the command is built on std
 | `src/sys/tests*` | the layer in place of std ([no-libc.md](no-libc.md)): the same questions to both |
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
+| `tests/root.sh`, `tests/outside.sh` | `--root`: a made-up system whose links try to lead out, seen with `strace`, and files that are pipes or have no end; images of twelve distributions seen from outside and from inside |
 | `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
 | `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine, Fedora, openSUSE, Oracle Linux 9, Rocky Linux 8, Amazon Linux 2, Void and Gentoo: name and version of every package, and the owner of every program, as its own package manager gives them. In a distroless image, that packages are found |
 

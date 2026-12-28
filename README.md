@@ -34,6 +34,7 @@ lsinstalled --all                 # everything, for an inventory
 lsinstalled --state               # a short id of all that is installed
 lsinstalled --since ID            # what was installed, removed or set to start after that id
 lsinstalled --audit               # files that are not as installed, and programs of no package
+lsinstalled --root DIR NAME...    # the same of a container image or a disk, without starting it
 lsinstalled --agents DIR          # hooks, MCP servers and permissions that a project brings
 lsinstalled --json NAME...        # one JSON object per line
 ```

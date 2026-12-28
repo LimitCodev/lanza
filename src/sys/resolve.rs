@@ -5,6 +5,7 @@ use super::{
     fs::{metadata, read_link},
     io::{Error, Result},
     path::{Path, PathBuf},
+    root,
 };
 use alloc::{borrow::ToOwned, vec, vec::Vec};
 
@@ -16,6 +17,9 @@ const NOTDIR: i32 = 20;
 const LOOP: i32 = 40;
 
 fn current() -> Result<Vec<u8>> {
+    if root::inside().is_some() {
+        return Ok(Vec::new());
+    }
     let mut b = vec![0; 4096];
     let n = call::getcwd(&mut b)?;
     b.truncate(n.saturating_sub(1));

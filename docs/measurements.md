@@ -634,6 +634,19 @@ answered by a second process.
 To tell of a missing name that a directory of `PATH` is closed, each is asked once: 935 -> 952 us for `lsinstalled zzz`, medians of 1000
 alternating rounds; `lsinstalled git` stays as it was.
 
+## Another system with `--root`
+
+In a container of Debian 13 on one processor, medians of 20 alternating rounds of 200 calls each, us, against the commit before built alike:
+
+| | before | after |
+|---|---|---|
+| `lsinstalled sh` | 343 | 347.5 |
+| `lsinstalled nosuch` | 562.5 | 566 |
+
+The binary is 19 KB bigger, and the calls to the kernel are the same 55. With the option, means of 200 calls in two rounds: `--root / sh`, which
+has no cache, 2.6 ms; of an image mounted in the container, 2.9. Each path costs the kernel several calls and not one. `--root / --audit`
+reads every file and took 76 ms, where `--audit` takes 65 and `--audit --deep` 107.
+
 ## Characters that the font lacks
 
 `lanza dmenu`, first frame painted, us: medians of 40 starts of each version, in alternation, on Xvfb with the glyphs of earlier runs

@@ -3,7 +3,10 @@
 // The linker puts headers, tables and addresses at multiples of 8.
 #![allow(unsafe_code, clippy::cast_ptr_alignment)]
 
-use super::{bytes, call, env, heap::Heap};
+use super::{
+    bytes, call, env,
+    heap::{self, Heap},
+};
 use core::{arch::global_asm, ffi::c_void, fmt::Write as _, panic::PanicInfo};
 
 // Two arguments: the stack as the kernel leaves it, and where the binary starts in memory, a symbol of the linker's that
@@ -77,7 +80,7 @@ unsafe fn relocate(base: *mut u8) {
         if let Some((at, len)) = find(RELRO) {
             // Whole pages: the linker ends it at the end of one.
             let from = at as usize & !4095;
-            call::read_only(from, (at as usize + len).next_multiple_of(4096) - from);
+            heap::read_only(from, (at as usize + len).next_multiple_of(4096) - from);
         }
     }
 }

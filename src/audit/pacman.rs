@@ -61,14 +61,23 @@ fn backup(list: &Path, whole: &mut bool) -> Vec<Vec<u8>> {
     lines.iter().filter_map(|l| Some(l.split(|&c| c == b'\t').next()?.into())).collect()
 }
 
+/// The most that one file of settings, and all of them, may take: some take a few kilobytes.
+const CONF: u64 = 1 << 20;
+
 /// `pacman.conf`, and the files it names.
 /// shortcut: neither patterns nor files named by those, until someone keeps `NoExtract` there: it is told as gone.
 fn settings(root: &Path) -> String {
-    let mut t = fs::read_to_string(root.join("etc/pacman.conf")).unwrap_or_default();
+    let read =
+        |p: &str| crate::cache::bytes(&root.join(p), CONF).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    let mut t = read("etc/pacman.conf");
     let more: Vec<String> = words(&t, "Include").map(str::to_owned).collect();
     for p in more {
+        // One file named a million times is no more than this either. What is left out can only have more told.
+        if t.len() as u64 > CONF {
+            break;
+        }
         t += "\n";
-        t += &fs::read_to_string(root.join(p.trim_start_matches('/'))).unwrap_or_default();
+        t += &read(p.trim_start_matches('/'));
     }
     t
 }

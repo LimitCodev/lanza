@@ -5,6 +5,7 @@ lsinstalled [--need] [--json] [--] NAME...
 lsinstalled --search [--all] [--json] WORDS...
 lsinstalled --all [--json]
 lsinstalled --audit [--all] [--deep] [--need] [--json]
+lsinstalled --root DIR ...                               # any of the above, of an image or a disk
 lsinstalled --agents [--all] [--need] [--json] [DIR...]
 lsinstalled --state [--json]
 lsinstalled --since ID [--all] [--need] [--json]
@@ -152,6 +153,11 @@ open yet: [agents.md](agents.md).
 
 `--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it, and what
 starts by itself since then: [state.md](state.md).
+
+## A system that is not running
+
+`--root DIR` asks the same of the system in DIR, an image or a mounted disk, with names, `--search`, `--all` and `--audit`:
+[root.md](root.md).
 
 ## Escapes and JSON
 

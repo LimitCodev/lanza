@@ -117,7 +117,8 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
         let words = out::tsv(&[("", Some(words))]);
         writeln!(o, "# no match: {words} (packages are not searched: ask for one by its name)")?;
     } else if !json && more > 0 {
-        writeln!(o, "# {more} more: lsinstalled --search --all {}", out::tsv(&[("", Some(&out::shell(words)))]))?;
+        let again = format!("{}--search --all {}", out::root(), out::shell(words));
+        writeln!(o, "# {more} more: lsinstalled {}", out::tsv(&[("", Some(&again))]))?;
     } else if more > 0 {
         // Beside the objects, which are all that stdout has. Nobody to tell when that fails.
         let _ = writeln!(io::stderr(), "lsinstalled: {more} more: add --all");

@@ -10,7 +10,7 @@ use crate::sys::{
     path::{Path, PathBuf},
     thread,
 };
-use crate::{cmds::told, pkg};
+use crate::{cmds::told, out, pkg};
 
 /// Where the layers of containers and the snapshots are, each a whole system with its `su`: `*` is the name of one. A file that is
 /// not inside one is told as any other.
@@ -93,7 +93,9 @@ pub fn audit(a: &mut Audit, all: bool) -> (String, bool) {
     }
     if !unsure.is_empty() {
         unsure.sort();
-        t = t + "; of a package, which does not record whether they should: " + &unsure.join(" ");
+        t = t
+            + "; of a package, which does not record whether they should: "
+            + &unsure.iter().map(|p| out::name(p)).collect::<Vec<_>>().join(" ");
     }
     (t, true)
 }

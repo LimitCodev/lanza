@@ -50,6 +50,8 @@ command_() {
     step "twins";   $nice tests/twins.sh
     step "contract"
     if command -v strace > /dev/null; then tests/contract.sh; else skip "strace"; fi
+    step "root"
+    if command -v strace > /dev/null; then tests/root.sh; else skip "strace"; fi
     # As `cargo install` and the distributions build it, without .cargo/config.toml.
     step "contract, built with other flags"
     RUSTFLAGS="-C force-frame-pointers=yes" $nice cargo build --locked --release -p lsinstalled --target-dir target/packager
@@ -71,7 +73,7 @@ std() {
 }
 distros() {
     build -p lsinstalled
-    local engine image bad=0
+    local engine image bad=0 images=()
     engine=$(command -v podman || command -v docker) || { echo "check: neither podman nor docker"; exit 1; }
     # From openSUSE on: rpm's own database, one that is empty beside the real one, and two of Berkeley DB; then xbps and Portage.
     for image in archlinux:latest debian:13 debian:12 ubuntu:24.04 alpine:latest registry.fedoraproject.org/fedora:latest \
@@ -80,7 +82,11 @@ distros() {
         case $image in */*) ;; *) image=docker.io/library/$image ;; esac
         step "$image"
         "$engine" run --rm --init -v "$PWD/target/release:/b:ro" -v "$PWD/tests:/t:ro" "$image" sh /t/distro.sh /b/lsinstalled || bad=1
+        images+=("$image")
     done
+    # The same images seen from outside. Docker mounts none.
+    step "outside"
+    if command -v podman > /dev/null; then tests/outside.sh podman "${images[@]}" || bad=1; else skip "podman"; fi
     # Without a shell or a package manager to compare with: that its packages are found, libc6 by its version.
     step "distroless"
     local said

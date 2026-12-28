@@ -26,7 +26,7 @@ use crate::sys::{
     path::Path,
 };
 use crate::{
-    pkg,
+    out, pkg,
     report::{self, CAP},
 };
 use check::Audit;
@@ -81,7 +81,7 @@ pub fn run(o: &mut impl Write, all: bool, deep: bool, json: bool) -> io::Result<
     // Edited configuration is what it is for, and an image leaves files out: counted, and told when all is asked for.
     let count = |k| k == Kind::Config || image && k == Kind::Gone;
     let cap = |k| if all { usize::MAX } else { [CAP, 0][usize::from(count(k))] };
-    let hidden = report::rows(o, &a.rows, &Kind::ALL, cap, "lsinstalled --audit --all", json)?;
+    let hidden = report::rows(o, &a.rows, &Kind::ALL, cap, &format!("lsinstalled {}--audit --all", out::root()), json)?;
     report::last(o, "total", "", &(total(&a, root) + &everywhere + &hidden), json)?;
     Ok(clean)
 }

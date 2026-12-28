@@ -26,7 +26,8 @@ pub fn brings(programs: &[String]) -> (Option<String>, String) {
 /// The first `n` of `v`, and how many are left out.
 pub fn some(v: &[String], n: usize) -> String {
     let more = if v.len() > n { format!(", +{} more", v.len() - n) } else { String::new() };
-    v[..v.len().min(n)].join(", ") + &more
+    let names: Vec<_> = v.iter().take(n).map(|n| out::name(n)).collect();
+    names.join(", ") + &more
 }
 
 /// For a missing name, what a search would show, or how much: without it, a reader has to run one to be sure.
@@ -39,8 +40,8 @@ pub fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<
     names.dedup();
     match names.len() {
         0 => None,
-        1..=3 => Some(format!("partial matches: {}", names.join(", "))),
-        n => Some(format!("partial matches: {n}, see lsinstalled --search {}", out::shell(query))),
+        1..=3 => Some(format!("partial matches: {}", some(&names, 3))),
+        n => Some(format!("partial matches: {n}, see lsinstalled {}--search {}", out::root(), out::shell(query))),
     }
 }
 
@@ -62,7 +63,7 @@ pub fn leads(path: &str, package: &str) -> Option<String> {
     let real = fs::canonicalize(path).ok()?;
     let real = real.to_str()?;
     let (name, version) = pkg::owners(&[real]).pop().flatten().filter(|o| o.0 != package)?;
-    Some(format!("leads to {real}, of {name} {version}"))
+    Some(format!("leads to {}, of {} {}", out::name(real), out::name(&name), out::name(&version)))
 }
 
 /// Whether this user is not let as far as `p`, there or not.

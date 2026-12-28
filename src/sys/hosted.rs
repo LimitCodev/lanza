@@ -44,6 +44,21 @@ pub mod thread {
     }
 }
 
+/// `sys/root.rs`, which is not there without the calls of its own.
+pub mod root {
+    pub fn enter(_: &str, _: bool) -> Result<(), String> {
+        Err("--root is in the build for x86_64 only, for now".into())
+    }
+
+    pub fn dir() -> Option<&'static str> {
+        None
+    }
+
+    pub fn outside<T>(f: impl FnOnce() -> T) -> T {
+        f()
+    }
+}
+
 pub mod call {
     use rustix::fs::{Access, FlockOperation as Op, OFlags, StatVfsMountFlags, access, flock, getxattr, statvfs};
     use std::{ffi::OsStr, fs::File, io, os::unix::ffi::OsStrExt as _, path::Path};
@@ -77,6 +92,11 @@ pub mod call {
     /// Whether `p` is on a mount with `flag`.
     pub fn mounted(p: &Path, flag: StatVfsMountFlags) -> bool {
         statvfs(p).is_ok_and(|v| v.f_flag.contains(flag))
+    }
+
+    /// Asked with `--root` only.
+    pub fn made_up(_: &Path) -> bool {
+        false
     }
 
     /// Asks for a lock on the open file, without waiting: for this process alone, or shared.

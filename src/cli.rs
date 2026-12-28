@@ -51,6 +51,8 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   lets someone in (units, cron, shells, groups, keys, agents' hooks). Not Flatpak's apps
   The states are kept in this user's cache, the last 64; files changed inside a package are for --audit
 
+  --root DIR  of the system in DIR, an image or a disk that is not running: with names, --search, --all or --audit. Paths are
+              as that system has them, and its PATH the usual one. No link of it leads out of DIR, and nothing is kept
   --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread;
               with --since, unless nothing changed; with --agents, unless nothing starts or is allowed
   --json      one JSON object per line, null for an empty field
@@ -59,12 +61,13 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
 exit: 0 answered, even if something is missing; 1 --need failed or --search found nothing; 2 bad usage";
 
 /// Told with an option that is not one of them, so that whoever asked needs no other call.
-const OPTIONS: &str = "--search --all --need --json --audit --deep --agents --state --since --version --help";
+const OPTIONS: &str = "--search --all --need --json --audit --deep --agents --state --since --root --version --help";
 
 /// Runs the command line `args` and returns the exit status.
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> {
     let (mut all, mut json, mut need, mut search, mut flags) = (false, false, false, false, true);
     let (mut agents, mut audit, mut deep, mut state, mut since) = (false, false, false, false, None);
+    let mut root = None;
     let mut words = Vec::new();
     let mut args = args;
     while let Some(a) = args.next() {
@@ -84,6 +87,11 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
                 let id = args.next().and_then(|a| a.into_string().ok()).filter(|a| state::is_id(a));
                 since = Some(id.ok_or("--since needs the 16 digits that --state gave (see --help)")?);
             }
+            "--root" if flags && root.is_some() => return Err("--root takes one directory (see --help)".into()),
+            "--root" if flags => {
+                let dir = args.next().and_then(|a| a.into_string().ok()).filter(|a| !a.is_empty());
+                root = Some(dir.ok_or("--root needs a directory (see --help)")?);
+            }
             "--" if flags => flags = false,
             "-h" | "--help" if flags => {
                 writeln!(io::stdout(), "{HELP}")?;
@@ -102,6 +110,9 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     let wrong = match (machine, search || !agents && !words.is_empty()) {
         (2.., _) => Some("one of --agents, --audit, --state and --since"),
         (1, true) => Some("--audit, --state and --since are of the whole machine: they take no names"),
+        _ if root.is_some() && machine > usize::from(audit) => {
+            Some("--root goes with names, --search, --all and --audit")
+        }
         _ if deep && !audit => Some("--deep goes with --audit only"),
         _ => None,
     };
@@ -116,6 +127,9 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     });
     if let Some(w) = wrong {
         return Err(format!("{w} (see --help)").into());
+    }
+    if let Some(r) = root {
+        crate::sys::root::enter(&r, audit)?;
     }
     if let Some(d) = words.iter().find(|d| agents && !Path::new(d).is_dir()) {
         return Err(format!("no such directory: {d}").into());
@@ -142,7 +156,14 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         o.flush()?;
         return Ok(i32::from(n == 0));
     }
-    let found = lookup::find(&words);
+    let usable = names(&mut o, &words, json)?;
+    o.flush()?;
+    Ok(i32::from(need && !usable))
+}
+
+/// Prints what each of `words` is; whether all are installed and usable.
+fn names(o: &mut impl Write, words: &[String], json: bool) -> io::Result<bool> {
+    let found = lookup::find(words);
     if !json {
         writeln!(o, "query\tkind\tpath\tpackage\tversion\tnote")?;
     }
@@ -158,6 +179,5 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         ];
         writeln!(o, "{}", if json { out::json(&f) } else { out::tsv(&f) })?;
     }
-    o.flush()?;
-    Ok(i32::from(need && !found.iter().all(lookup::Answer::usable)))
+    Ok(found.iter().all(lookup::Answer::usable))
 }
