@@ -12,7 +12,7 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 to 3 are the extra
 commands they still ran.
 
-1. **File capabilities**, in `noexec` and in [`--audit`](audit.md#what-it-cannot-see). A program whose capabilities a container withholds fails with "Operation not
+1. **File capabilities** in `noexec`. A program whose capabilities a container withholds fails with "Operation not
    permitted" and is still a `cmd`. The other reasons are told ([why](lsinstalled.md#why-it-does-not-run)).
 2. **What a wrapper runs.** `~/.local/bin/docker` is a shell script that `exec`s podman; agents read the file to
    find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.

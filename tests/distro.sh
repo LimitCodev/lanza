@@ -69,4 +69,12 @@ done > "$tmp/want"
 # shellcheck disable=SC2046
 "$bin" $(cut -d' ' -f1 "$tmp/want") | awk -F'\t' 'NR > 1 && $1 != "query" { print $1, $4 }' > "$tmp/got"
 same programs
+# What someone leaves to come back as root, where nobody looks: in no package and not on PATH. Told by --deep.
+hidden="/opt/a b"; mkdir -p "$hidden"
+for f in user group plain; do cp "$bin" "$hidden/$f"; done
+chmod 4755 "$hidden/user"; chmod 2755 "$hidden/group"
+printf '%s\n' "$hidden/group" "$hidden/user" > "$tmp/want"
+"$bin" --audit --deep > "$tmp/said"
+awk -F'\t' '$1 == "unowned" && / whoever starts it/ { print $2 }' "$tmp/said" > "$tmp/got"
+same "programs with more rights in no package"
 exit $fails

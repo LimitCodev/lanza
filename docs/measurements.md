@@ -543,6 +543,11 @@ What `--since` cost the other answers, medians of 1500 alternating rounds agains
 | on GitHub's Ubuntu runner, 85 826 of 193 285 files read, none of them in memory | 207 s | |
 | the same again, with the files in memory | 9 s | |
 
+Since then `--deep` also looks in every directory for programs that give more rights: 53 s in all, by eight processes, in two runs. The search
+alone, of 635 523 directories, took 35 to 38 s in three runs, waiting for the disk; shared out in smaller parts, 37 and 39 s. `lsinstalled git`
+takes 994 us before and 1000 after, the mean of three fresh copies of each binary in two rounds of 200 (copies of the same one differ by up to
+18 us in a round). The binary is 1098 -> 1134 KB.
+
 By how many processes share it, on 16 processors, medians of 9 alternating rounds:
 
 | processes | 1 | 2 | 4 | 8 | 12 | 16 |

@@ -5,7 +5,7 @@ use super::{Kind, Row, caps, check::Audit};
 use crate::sys::prelude::*;
 use crate::sys::{
     call, fs,
-    os::unix::fs::{FileExt as _, MetadataExt as _, PermissionsExt as _},
+    os::unix::fs::{FileExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _},
     path::Path,
 };
 use crate::{cmds, pkg, why};
@@ -34,16 +34,17 @@ pub fn audit(a: &mut Audit) {
 /// Why the kernel starts `file` as whoever asks, though its mode says as its owner.
 fn refused(file: &Path) -> Option<&'static str> {
     let mut head = [0; 2];
-    let read = fs::File::open(file).and_then(|f| f.read_at(&mut head, 0));
+    // It may be another file by now, and a pipe would never answer.
+    let read =
+        fs::File::options().read(true).custom_flags(call::NONBLOCK).open(file).and_then(|f| f.read_at(&mut head, 0));
     if read.is_ok() && head == *b"#!" {
         return Some("the kernel does not do for a script");
     }
     call::mounted(file, call::NOSUID).then_some("its mount does not allow")
 }
 
-/// What to know of a program that is nobody's: whether it runs as another user or with powers of root, who can write to it, and which one it
-/// hides or is hidden by.
-pub fn beside(file: &Path, path: &str) -> String {
+/// What `file` gives to whoever starts it, or lets anyone do to it.
+pub fn rights(file: &Path) -> Vec<String> {
     let mut notes = Vec::new();
     if let Ok(m) = fs::metadata(file) {
         let mode = m.permissions().mode();
@@ -65,6 +66,13 @@ pub fn beside(file: &Path, path: &str) -> String {
             notes.push("anyone can write to it".into());
         }
     }
+    notes
+}
+
+/// What to know of a program that is nobody's: whether it runs as another user or with powers of root, who can write to it, and
+/// which one it hides or is hidden by.
+pub fn beside(file: &Path, path: &str) -> String {
+    let mut notes = rights(file);
     let name = path.rsplit('/').next().unwrap_or_default();
     let copies: Vec<String> = cmds::copies(name, cmds::path_dirs()).into_iter().filter(|c| c.1).map(|c| c.0).collect();
     // The same directory under another name, as Fedora's `/usr/local/sbin`, hides nothing.

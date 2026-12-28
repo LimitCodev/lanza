@@ -33,7 +33,8 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   kind: altered (content, permissions, owner or type) | gone | unread (this user cannot tell) | unowned (a program on PATH
         of no package) | noexec | config (edited configuration: only counted, unless --all)
   dpkg records neither permissions nor owners, rpm only which files are root's: the rest of those is not compared
-  Files that the kernel says nobody changed since their installation are not read; --deep reads every one
+  Files that the kernel says nobody changed since their installation are not read; --deep reads every one, and looks on
+  every disk for programs that run with more rights than whoever starts them
 
 --state and --since print: kind path package version note    and always end with a line of kind state: its version is the id
   kind: added | changed (a package's note has the version it was) | removed
