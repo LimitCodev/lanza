@@ -27,6 +27,8 @@ done
 A
 for image in "${images[@]}"; do
     echo "== $image"
+    # What is only mounted is not fetched.
+    "$engine" image exists "docker.io/library/$image" || "$engine" pull -q "docker.io/library/$image" > /dev/null
     "$engine" run --rm --init --network none -e LC_ALL=C -e WITH="$with" -v "$bin:/b/lsinstalled:ro" -v "$tmp/ask:/ask:ro" \
         --mount "type=image,source=docker.io/library/$image,destination=/img" --entrypoint /bin/sh "$runs" /ask |
         sed -E 's/(last changed) [0-9TZ:-]+/\1/' > "$tmp/said"
