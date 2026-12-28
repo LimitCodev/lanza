@@ -15,11 +15,15 @@ $none	missing	-	-	-	-"
 check need "$(status "$bin" --need sh)" 0
 check need_missing "$(status "$bin" --need sh $none)" 1
 check order "$("$bin" ls $none sh | cut -f1,2 | tail -n +2 | tr '\t\n' ' ')" "ls cmd $none missing sh cmd "
-check no_names "$(status "$bin")" 2
+check no_names "$("$bin" 2>&1; echo $?)" "lsinstalled: no names given: lsinstalled NAME..., or lsinstalled --search WORDS... (see --help)
+2"
 check empty_name "$(status "$bin" "")" 2
 check all_with_names "$(status "$bin" --all sh)" 2
 check need_with_search "$(status "$bin" --need --search sh)" 2
-check unknown_option "$("$bin" --bogus 2>&1; echo $?)" "lsinstalled: unknown option --bogus (see --help)
+# Each one that the help tells of, and no other.
+options=$("$bin" --bogus 2>&1 | sed 's/.*there are //; s/)$//')
+check options "$(tr ' ' '\n' <<< "$options" | sort | tr '\n' ' ')" "$("$bin" --help | grep -oE -- '--[a-z]+' | sort -u | tr '\n' ' ')"
+check unknown_option "$("$bin" --bogus 2>&1; echo $?)" "lsinstalled: unknown option --bogus (there are $options)
 2"
 check dash_dash "$("$bin" -- --bogus | cut -f1,2 | tail -1)" "--bogus	missing"
 check not_utf8 "$(status "$bin" $'\xff')" 2
@@ -75,9 +79,9 @@ sleep 0.1; for from in files cache; do check "app_by_any_text_$from" "$(by ZZKEY
 check app "$(row "zz cafe")" "app	/a/zzp	desktop id ok.desktop"
 check app_gone "$(row "Zz Gone")" "app	-	desktop id gone.desktop; its program is not there: zz-gone"
 check app_gone_fails_need "$(status fake --need "Zz Gone")" 1
-check partial "$(row zzde)" "missing	-	partial matches: 1, see lsinstalled --search zzde"
+check partial "$(row zzde)" "missing	-	partial matches: zzdeniedx"
 check two_not_found "$(fake zzcase zzde | cut -f1,2,6 | tail -n +2)" "zzcase	cmd	runs as ZZCase
-zzde	missing	partial matches: 1, see lsinstalled --search zzde"
+zzde	missing	partial matches: zzdeniedx"
 check partial_search "$(fake --search zzde | cut -f2 | tail -n +2 | tr '\n' ' ')" "zzdeniedx "
 app env "Zz Env" "env A=1 zzp %U"
 check app_env "$(row "Zz Env")" "app	/a/zzp	desktop id env.desktop"
@@ -191,15 +195,17 @@ app zz "Zz Twice" zzp; app aa "Zz Twice" zz-gone; app left findutils zz-gone
 check app_that_works_first "$(row "zz twice")" "app	/a/zzp	desktop id zz.desktop"
 check app_gone_after_the_package "$(fake findutils | tail -1 | cut -f2,4)" "pkg	findutils"
 # What a note offers can be copied into a shell, whatever the name.
-s "zz;id" ''; s -zzdash ''
-check offered_quoted "$(row 'z;id')" "missing	-	partial matches: 1, see lsinstalled --search 'z;id'"
+for i in 1 2 3 4; do s "zz;id$i" ''; s "-zzdash$i" ''; s "zz';touch ran;'x$i" ''; done
+check offered_quoted "$(row 'z;id')" "missing	-	partial matches: 4, see lsinstalled --search 'z;id'"
 # Run as it is offered, with lsinstalled put aside: the name comes back whole and nothing else is run.
-s "zz';touch ran;'x" ''; offer=$(row "z';touch ran;'x" | sed 's/.*see //; s/; asked as.*//')
+offer=$(row "z';touch ran;'x" | sed 's/.*see //; s/; asked as.*//')
 # shellcheck disable=SC2317 # The function is run by the eval.
 check offered_is_one_word "$(cd "$tmp" && lsinstalled() { printf '%s,' "$@"; } && eval "$offer"; ls "$tmp/ran" 2> /dev/null)" "--search,z';touch ran;'x,"
-check offered_dash "$(fake -- -zzdas | tail -1 | cut -f6)" "partial matches: 1, see lsinstalled --search -- -zzdas"
+check offered_dash "$(fake -- -zzdas | tail -1 | cut -f6)" "partial matches: 4, see lsinstalled --search -- -zzdas"
 check asked_as_one "$(row "zzp zzcase")" "missing	-	asked as one name, with its spaces"
 check asked_with_version "$(row "zzp>=3.10")" "missing	-	names are asked without a version: lsinstalled zzp"
+check asked_with_at "$(row "zzp@3.10")" "missing	-	names are asked without a version: lsinstalled zzp"
+check asked_with_scope "$(row "@zz/p")$(row "zzp@zz")" "missing	-	-missing	-	-"
 for i in $(seq 25); do s "zzmany$i" ''; done
 check json_says_it_is_cut "$(fake --search zzmany --json 2>&1 > /dev/null)" "lsinstalled: 5 more: add --all"
 # The whole machine against its packages: a header, a last line that says how much was looked at, and a status when asked.

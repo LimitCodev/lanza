@@ -55,7 +55,11 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
               with --since, unless nothing changed; with --agents, unless nothing starts or is allowed
   --json      one JSON object per line, null for an empty field
   --          what follows is a name, even if it starts with '-'
+  --version   the version of lsinstalled; --help, this text
 exit: 0 answered, even if something is missing; 1 --need failed or --search found nothing; 2 bad usage";
+
+/// Told with an option that is not one of them, so that whoever asked needs no other call.
+const OPTIONS: &str = "--search --all --need --json --audit --deep --agents --state --since --version --help";
 
 /// Runs the command line `args` and returns the exit status.
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> {
@@ -89,7 +93,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
                 writeln!(io::stdout(), "lsinstalled {}", env!("CARGO_PKG_VERSION"))?;
                 return Ok(0);
             }
-            f if flags && f.starts_with('-') => return Err(format!("unknown option {f} (see --help)").into()),
+            f if flags && f.starts_with('-') => return Err(format!("unknown option {f} (there are {OPTIONS})").into()),
             "" => return Err("empty name (see --help)".into()),
             _ => words.push(a),
         }
@@ -107,7 +111,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         _ if state && all => Some("--state prints one line; --all lists everything"),
         _ if machine > 0 => None,
         _ if need && (search || all) => Some("--need goes with names only"),
-        (false, false, true) => Some("no names given"),
+        (false, false, true) => Some("no names given: lsinstalled NAME..., or lsinstalled --search WORDS..."),
         _ => None,
     });
     if let Some(w) = wrong {
