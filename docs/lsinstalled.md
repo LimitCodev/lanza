@@ -31,7 +31,7 @@ nosuch	missing	-	-	-	-
 | `query` | the name as it was asked |
 | `kind` | see below |
 | `path` | the file that runs: for a program, the first runnable one in `PATH` order; for an app, the program its `Exec` line starts; for a package, its program when it brings only one |
-| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's or rpm's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; where a package's link ends at another package's program, as Arch's `java` does, the note names that one: `leads to /usr/lib/jvm/java-17-openjdk/bin/java, of jdk17-openjdk 17.0.21-1`; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew, only where each keeps its packages (Homebrew in `/home/linuxbrew/.linuxbrew`, Flatpak in the system's installation and the user's): a directory of that shape elsewhere is no package. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install), and the note then says `no system package has it`, so that nobody has to ask the package manager as well. The version is the package's: the program may print another |
+| `package`, `version` | the package that owns `path`, or that has the name asked, from pacman's, dpkg's, apk's, rpm's, Portage's or xbps's database. For a link no package owns (Debian's `awk`, Alpine's `ls`), the owner of the file it ends at; where a package's link ends at another package's program, as Arch's `java` does, the note names that one: `leads to /usr/lib/jvm/java-17-openjdk/bin/java, of jdk17-openjdk 17.0.21-1`; for an app, the package of its `.desktop` file, else of its program, and `-` when no package owns the program: it may be another file of that name, earlier in `PATH`. Where each package has a directory of its own, the path tells: Flatpak (its id, and the version `flatpak list` gives), Nix (by the name in the store), snap and Homebrew, only where each keeps its packages (Homebrew in `/home/linuxbrew/.linuxbrew`, Flatpak in the system's installation and the user's): a directory of that shape elsewhere is no package. `-` for a file no package owns (`~/.local/bin`, a pip or cargo install), and the note then says `no system package has it`, so that nobody has to ask the package manager as well. The version is the package's: the program may print another |
 | `note` | text for a reader; its wording can change |
 
 `PATH` is read as `execvp` reads it: an empty entry is the current directory, and when it is not set, `/bin` and `/usr/bin`.
@@ -175,7 +175,7 @@ lsinstalled --audit --need > /dev/null || echo look                   # only whe
 The lists come from the caches described in [caches.md](caches.md); every path printed is checked on the spot. A
 program removed since the cache was written is not printed, and one moved within `PATH` is looked up again. A new
 program shows on the next call: adding a file changes its directory's ctime, which the cache checks. Packages are cached
-until pacman, dpkg, apk or rpm installs, removes or upgrades one. While one of them works, or after it was killed halfway, the
+until pacman, dpkg, apk, rpm, Portage or xbps installs, removes or upgrades one. While one of them works, or after it was killed halfway, the
 answer follows its journal and nothing is cached.
 
 ## Known limits
@@ -183,7 +183,9 @@ answer follows its journal and nothing is cached.
 - rpm's packages are read in the three forms its database has had: SQLite (Fedora, RHEL 9 and later), its own (openSUSE) and
   Berkeley DB (RHEL 7 and 8, Amazon Linux 2). In the last two only rpm's lock tells that it is
   writing, and an answer says then that they could not be read whole: where the lock cannot be seen, as from another container, a package can be missed meanwhile.
-- The packages of Void (xbps), Gentoo (Portage), Clear Linux (swupd) and Nix by their own names are not read, and a missing name says so.
+- A Gentoo package is told and found without its category: `bash`, not `app-shells/bash`. Those of `acct-user`, `acct-group`,
+  `app-alternatives` and `virtual` keep it where they own a file and in `--state`, and are not found by name: `acct-user/man` is not `man`.
+- The packages of Clear Linux (swupd), and those of Nix by their own names, are not read, and a missing name says so.
 - A Nix package is told for a program (`rg` is of `ripgrep`) and is not found by its own name. Flatpaks are looked for in the
   system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
 - An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its

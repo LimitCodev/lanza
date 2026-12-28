@@ -54,8 +54,8 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | what an installer left to start by itself, or let in | no | no | same answer |
 | which files changed since they were installed | no | yes, reading every file | yes, reading those that may have changed: [how, how fast and what it cannot see](docs/audit.md) |
 
-Packages come from pacman's, dpkg's (also in distroless images), apk's and rpm's own databases. Those of Flatpak, Nix, snap
-and Homebrew are told by their paths. On other systems (Void, Gentoo) programs and apps are found, and `package` is `-`.
+Packages come from pacman's, dpkg's (also in distroless images), apk's, rpm's, Portage's and xbps's own databases. Those of Flatpak, Nix, snap
+and Homebrew are told by their paths. On other systems (Clear Linux) programs and apps are found, and `package` is `-`.
 
 ## For AI agents
 

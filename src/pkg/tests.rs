@@ -283,6 +283,7 @@ fn an_unsettled_database_is_not_cached() {
 
 mod distroless;
 mod outside;
+mod plain;
 mod rpm;
 mod rpm_forms;
 mod spelling;

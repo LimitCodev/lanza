@@ -36,7 +36,7 @@ changed. A name that is not kept here is an error, exit status 2, unless it is t
 
 ## What a state is
 
-- Every package of pacman, dpkg, apk and rpm with its version, or versions.
+- Every package of pacman, dpkg, apk, rpm, Portage and xbps with its version, or versions.
 - Every program in the directories of `PATH` that none of those packages has, with the stamp of its file: inode, ctime and size.
   The kernel moves the ctime with every change and no program sets it back ([caches.md](caches.md)). Those of Flatpak, Nix, snap and
   Homebrew are here, with the version these give them.
@@ -101,9 +101,9 @@ start of the kernel; and what runs on request, as D-Bus services and browser ext
   emptied. Every package would be told as gone and every program as new. When only half
   of dpkg's database is seen, `--state` gives no name. The last line says `not compared: only one of the two has
   packages`, never `same`, and `--need` fails.
-- **Packages it cannot read**, on Void or Gentoo: the last line says so.
+- **Packages it cannot read**, on Clear Linux or Nix: the last line says so.
 - **A directory of `PATH` whose name is not UTF-8**: it is left out without a word. A program with such a name is told.
 - **That a package manager is at work, when it cannot be seen**: pacman's and dpkg's own files say so, and the kernel's list of
-  locks (`/proc/locks`) for apk and rpm. One in another container on the same files is not in that list.
+  locks (`/proc/locks`) for apk, rpm and xbps. One in another container on the same files is not in that list.
 - **Anything about another machine.** Stamps have inodes in them, so two equal machines have two names.
 - It is no proof against root, who can rewrite the package database and this cache.

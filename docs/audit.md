@@ -6,7 +6,7 @@ lsinstalled --audit [--all] [--deep] [--need] [--json]
 
 Only what was installed, upgraded or removed since some moment is told by [`--since`](state.md), in a few milliseconds.
 
-Compares every file of every package with what pacman, dpkg, apk or rpm recorded when it was installed, and adds the programs
+Compares every file of every package with what pacman, dpkg, apk, rpm, Portage or xbps recorded when it was installed, and adds the programs
 on `PATH` that no package answers for. On a desktop with 1344 packages, 328 660 files, it takes 0.14 s on eight processors and 0.85 on one; `pacman -Qkk`, which finds the same
 differences, takes 73. It runs no program, writes nothing but its caches and needs no root.
 
@@ -42,7 +42,7 @@ they were installed. The kernel knows which. It moves a file's ctime with every 
 name, and no call sets it back: `touch -d` and `cp -p` forge the mtime alone. So a file is taken as installed, without opening it, when
 
 - its ctime lies between the first and the last moment of its package's installation, which the package manager's own record
-  has: the ctimes of `mtree` and `files` for pacman, the three seconds before that of the `.list` for dpkg, the ten before `INSTALLTIME` for rpm; and
+  has: the ctimes of `mtree` and `files` for pacman, the three seconds before that of the `.list` for dpkg, the ten before `INSTALLTIME` for rpm or before that of `CONTENTS` for Portage; and
 - its ctime is not its mtime: a file that someone writes to gets both at once; and
 - it is not configuration, which a package manager may touch and leave as it was edited.
 
@@ -54,6 +54,7 @@ Everything else is read and compared. That is every file when the times prove no
 - **A record touched later.** The installation would have lasted more than ten minutes, or the package's other files are older
   than it.
 - **A package that took longer** to install than dpkg's three seconds or rpm's ten: right, only slower.
+- **xbps**, whose record does not tell when a file came: every one is read.
 - **apk**, which keeps one file for all packages. Alpine's are few: 0.08 s for 39 packages.
 
 Nothing is assumed of a file the times do not vouch for, and `--deep` leaves the times aside and reads all.
@@ -72,6 +73,7 @@ with less than 64 MB of memory.
   renamed into place later passes too, as renaming it moves its own ctime and not those of its files. `--deep` finds both.
 - **Root who rewrites the package database**, or the kernel's answers, gets past `--deep` as well, as past any check that trusts the
   machine it runs on. Then the disk has to be looked at from another.
+- **Portage and xbps record** neither permissions nor owners; Portage, no sizes, and an MD5. The last line says so.
 - **dpkg records little:** an MD5, no permissions, no owner, not where a link leads. The last line counts the files with nothing recorded.
 - **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`),
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.

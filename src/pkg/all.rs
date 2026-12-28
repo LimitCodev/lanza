@@ -53,11 +53,16 @@ pub fn locked(root: &Path) -> bool {
     held(root, &crate::cache::bytes(Path::new("/proc/locks"), 1 << 20).unwrap_or_default())
 }
 
-/// Whether a process has one of the files that apk and rpm lock while they work, as `locks`, the kernel's list, says.
+/// Whether a process has one of the files that apk, rpm and xbps lock while they work, as `locks`, the kernel's list, says.
 /// Taking the lock to find out could make one that starts just then fail.
 pub(super) fn held(root: &Path, locks: &[u8]) -> bool {
-    const LOCKS: [&str; 4] =
-        ["lib/apk/db/lock", "usr/lib/apk/db/lock", "usr/lib/sysimage/rpm/.rpm.lock", "var/lib/rpm/.rpm.lock"];
+    const LOCKS: [&str; 5] = [
+        "lib/apk/db/lock",
+        "usr/lib/apk/db/lock",
+        "usr/lib/sysimage/rpm/.rpm.lock",
+        "var/lib/rpm/.rpm.lock",
+        "var/db/xbps/lock",
+    ];
     let text = String::from_utf8_lossy(locks);
     LOCKS.iter().filter_map(|p| fs::metadata(root.join(p)).ok()).any(|m| {
         // `1: FLOCK  ADVISORY  WRITE 4242 00:2f:1234 0 EOF`: the inode is what `stat` says also where the device is not.
@@ -89,12 +94,10 @@ pub fn blind(root: &Path) -> Option<String> {
 }
 
 /// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 6] = [
+const UNREAD: [(&str, &str); 4] = [
     ("usr/lib/sysimage/rpm", "rpm"),
     ("var/lib/rpm", "rpm"),
     ("nix/var/nix/db", "Nix"),
-    ("var/db/xbps", "xbps"),
-    ("var/db/pkg", "Portage"),
     ("usr/share/clear/bundles", "swupd"),
 ];
 

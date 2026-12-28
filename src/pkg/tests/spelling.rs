@@ -275,12 +275,9 @@ fn blind_says_whether_there_is_nothing_or_nothing_it_can_read() {
     let d = Root::new("blind");
     let blind = || super::super::blind(&d.0).unwrap_or_default();
     assert_eq!(blind(), "no package database was found");
-    d.write("var/db/xbps/pkgdb.plist", "");
-    assert_eq!(blind(), "xbps packages are not read");
-    fs::remove_dir_all(d.0.join("var/db")).unwrap();
-    d.write("var/db/pkg/app-shells/bash-5.3/PF", "bash-5.3");
-    assert_eq!(blind(), "Portage packages are not read");
-    fs::remove_dir_all(d.0.join("var/db")).unwrap();
+    d.write("usr/share/clear/bundles/os-core", "");
+    assert_eq!(blind(), "swupd packages are not read");
+    fs::remove_dir_all(d.0.join("usr/share")).unwrap();
     d.write("nix/var/nix/db/x", "");
     assert_eq!(blind(), "Nix packages are not read");
     fs::remove_dir_all(d.0.join("nix")).unwrap();

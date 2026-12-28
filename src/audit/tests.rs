@@ -5,14 +5,15 @@ mod caps;
 mod dpkg;
 mod gzip;
 mod pacman;
+mod plain;
 mod rpm;
 mod split;
 
 use super::{
     Kind,
-    check::{Audit, nobody},
+    check::Audit,
     digest::{Algo, of},
-    dirs::other,
+    dirs::{nobody, other},
     sure,
     times::{Installed, date},
 };

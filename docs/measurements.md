@@ -602,6 +602,13 @@ that a reader written apart, in Python, finds in the same file. Oracle Linux 9 h
 before, 188 now. On a machine without rpm nothing is slower: `lsinstalled git` took 962 and 1025 us before, 970 and 999 after, medians of two runs
 of 300 alternating rounds, with `env` before each.
 
+## Gentoo and Void
+
+In their own images `lsinstalled` gives the names, versions and owners that Portage and xbps give: 215 packages and 1936 programs in
+`gentoo/stage3`, 29 and 160 in `void-glibc`. `--audit` compares 49 262 files of Gentoo, and no line of it is a false one; Void's four lines
+are three scripts whose `bash` the image leaves out, and `/etc/mtab`, which the container makes. On a machine with neither, `lsinstalled git`
+took 952 and 999 us before, 965 and 999 after: medians of two runs of 300 alternating rounds, with `env` before each.
+
 ## Inside gVisor
 
 gVisor (release-20261226.0, `runsc --rootless do`) puts a kernel of its own between a program and the machine, as some sandboxes for
