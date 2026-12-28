@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>lsinstalled: what is installed on a Linux machine, for AI agents and scripts</title>
 <meta name="description" content="An open source command that tells AI agents and scripts what is installed on a Linux machine: path, package, version, hidden copies, what changed and which files were altered.">
-<link rel="canonical" href="https://limitcodev.github.io/lanza/">
+<link rel="canonical" href="https://limitcodev.github.io/lsinstalled/">
 <meta name="theme-color" content="#0A0E1A">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="It's installed. But which one runs?">
 <meta property="og:description" content="lsinstalled answers with one line per name: path, package, version and hidden copies.">
-<meta property="og:url" content="https://limitcodev.github.io/lanza/">
+<meta property="og:url" content="https://limitcodev.github.io/lsinstalled/">
 <meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://limitcodev.github.io/lanza/assets/og.png">
+<meta property="og:image" content="https://limitcodev.github.io/lsinstalled/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A beam of light reaches the first docker in PATH; the second one is in its shadow.">
@@ -21,7 +21,7 @@
 <link rel="preload" href="assets/stencil.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"lsinstalled","codeRepository":"https://github.com/LimitCodev/lanza","description":"Tells AI agents and scripts what is installed on a Linux machine: packages, programs, apps and files, what changed since, and which files were altered.","programmingLanguage":"Rust","runtimePlatform":"Linux","license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"LimitCodev","url":"https://github.com/LimitCodev"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"lsinstalled","codeRepository":"https://github.com/LimitCodev/lsinstalled","description":"Tells AI agents and scripts what is installed on a Linux machine: packages, programs, apps and files, what changed since, and which files were altered.","programmingLanguage":"Rust","runtimePlatform":"Linux","license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"LimitCodev","url":"https://github.com/LimitCodev"}}</script>
 <script type="module" src="assets/main.js"></script>
 </head>
 <body>
@@ -35,7 +35,7 @@
     <a href="#proof">Proof</a>
     <a href="#questions">Questions</a>
   </nav>
-  <a class="code-link" href="https://github.com/LimitCodev/lanza">GitHub</a>
+  <a class="code-link" href="https://github.com/LimitCodev/lsinstalled">GitHub</a>
   <a class="button small" href="#install">Install</a>
   <button class="pause" type="button" data-pause="Pause the motion" data-play="Resume the motion" aria-label="Pause the motion"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path class="bars" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/><path class="play" d="M6 3l11 7-11 7z"/></svg></button>
 </header>
@@ -102,7 +102,7 @@
     <svg aria-hidden="true"></svg>
   </div>
   <dl class="result"></dl>
-  <noscript><p>The demo needs JavaScript. The whole rule is in <a href="https://github.com/LimitCodev/lanza/blob/main/docs/lsinstalled.md">the documentation</a>.</p></noscript>
+  <noscript><p>The demo needs JavaScript. The whole rule is in <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/lsinstalled.md">the documentation</a>.</p></noscript>
   <template id="say"
     data-cmd="The one in {dir} runs."
     data-noexec="The one in {dir} comes first and does not start: its interpreter is gone."
@@ -138,7 +138,7 @@
   <div>
     <h2 id="agents-title">A cloned repo can start programs</h2>
     <p>Coding agents and editors read settings from the project itself. A line there can run a program when a session starts or a folder opens. Some ask you first, some do not. <code>lsinstalled <span>--agents</span> DIR</code> reads those files before you open the project, and starts nothing.</p>
-    <p>It tells what is there, not whether it is dangerous. <a href="https://github.com/LimitCodev/lanza/blob/main/docs/agents.md">What it reads, and what it cannot see</a>.</p>
+    <p>It tells what is there, not whether it is dangerous. <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/agents.md">What it reads, and what it cannot see</a>.</p>
   </div>
   <figure>
     <figcaption>The four lines it gives for an invented project with three such files. The notes are the command's own.</figcaption>
@@ -164,8 +164,8 @@
     <div style="--part:.0232"><dt>lsinstalled brave</dt><dd>0.35 ms</dd></div>
   </dl>
   <p class="source">Bars to scale, measured in December 2026 on the author's laptop: Ryzen 7 5825U, Arch Linux, 328,660 files of 1344 packages, eight processes.</p>
-  <p class="source">Where it is slower: with <code>--deep</code> it reads everything and looks in every directory, 53 s. On a small image with its files already in memory the gap is smaller, 0.16 s against 2.1, and the first run on a cloud image took 3 min 27 s. One auditor, paketkoll, is faster by a quarter. Going by times, as here, it found 7 of 9 changes made on purpose, and lsinstalled all 9: <a href="https://github.com/LimitCodev/lanza/blob/main/docs/audit.md#against-the-other-tools">the whole comparison</a>.</p>
-  <p class="same"><b>512 = 512</b> <span>Every possible order of the demo's PATH, with every name, was compared with version 0.1.0 of the real program. <a href="https://github.com/LimitCodev/lanza/blob/main/site/test/lookup.test.mjs">See the test</a></span></p>
+  <p class="source">Where it is slower: with <code>--deep</code> it reads everything and looks in every directory, 53 s. On a small image with its files already in memory the gap is smaller, 0.16 s against 2.1, and the first run on a cloud image took 3 min 27 s. One auditor, paketkoll, is faster by a quarter. Going by times, as here, it found 7 of 9 changes made on purpose, and lsinstalled all 9: <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/audit.md#against-the-other-tools">the whole comparison</a>.</p>
+  <p class="same"><b>512 = 512</b> <span>Every possible order of the demo's PATH, with every name, was compared with version 0.1.0 of the real program. <a href="https://github.com/LimitCodev/lsinstalled/blob/main/site/test/lookup.test.mjs">See the test</a></span></p>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-title">
@@ -175,7 +175,7 @@
       <h3>In your terminal</h3>
       <p>For Linux on <code>x86_64</code> and <code>aarch64</code>. The last line checks what was downloaded before it installs it. <code>~/.local/bin</code> has to be on your PATH, and on your agent's.</p>
       <div class="code"><pre tabindex="0"><code>file=lsinstalled-$(uname -m)-linux
-curl -fL --remote-name-all "https://github.com/LimitCodev/lanza/releases/latest/download/{$file,SHA256SUMS}"
+curl -fL --remote-name-all "https://github.com/LimitCodev/lsinstalled/releases/latest/download/{$file,SHA256SUMS}"
 grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/lsinstalled</code></pre><button type="button" class="copy" data-done="Copied">Copy commands</button></div>
     </div>
     <div>
@@ -184,14 +184,14 @@ grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/ls
       <div class="code"><pre tabindex="0" lang="en" class="wrap"><code>To learn what this machine has, run `lsinstalled NAME...`: it tells whether programs, apps or packages are installed, with path, package and version.</code></pre><button type="button" class="copy" data-done="Copied">Copy instruction</button></div>
     </div>
   </div>
-  <p>To build it with Rust instead, and for every option, column and exit code: <a href="https://github.com/LimitCodev/lanza#install">the README</a>.</p>
+  <p>To build it with Rust instead, and for every option, column and exit code: <a href="https://github.com/LimitCodev/lsinstalled#install">the README</a>.</p>
 </section>
 
 <section class="questions" id="questions" aria-labelledby="questions-title">
   <h2 id="questions-title">Before you let it in</h2>
   <div>
     <details open><summary>Does it run anything or send data out?</summary><p>It starts no program and never opens the network: it only reads files and writes its own cache. A test watches it with <code>strace</code>. Do note that when an agent calls it, that agent reads the answer.</p></details>
-    <details><summary>Does it make my agent faster?</summary><p>Not proven for this version. With an earlier form, the agent was slower in the first round (25.1 s against 20.5 without it) and faster in the second, after what was missing was fixed (19.4 s against 26.5). Each was a single run, and both agents got every answer right. <a href="https://github.com/LimitCodev/lanza/blob/main/docs/lsinstalled.md#tested-with-agents">The rounds</a>.</p></details>
+    <details><summary>Does it make my agent faster?</summary><p>Not proven for this version. With an earlier form, the agent was slower in the first round (25.1 s against 20.5 without it) and faster in the second, after what was missing was fixed (19.4 s against 26.5). Each was a single run, and both agents got every answer right. <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/lsinstalled.md#tested-with-agents">The rounds</a>.</p></details>
     <details><summary>Does it work on my Linux?</summary><p>It reads the packages of Arch, Debian, Ubuntu, Alpine, Fedora, RHEL, Amazon Linux, openSUSE, Gentoo and Void, and of distroless images. It tells those of Flatpak, Nix, snap and Homebrew by their paths. Elsewhere it finds programs and apps, but not their package. There is no version for macOS or Windows.</p></details>
     <details><summary>Why not osquery, syft or Falco?</summary><p>They answer other questions, and may be the ones you have. <a href="https://github.com/osquery/osquery">osquery</a> answers in SQL, over many machines and all the time. <a href="https://github.com/anchore/syft">syft</a> lists what an image brings, to look for known vulnerabilities. <a href="https://github.com/falcosecurity/falco">Falco</a> watches what programs do while they run; lsinstalled watches nothing. It answers for the names you give, on one machine, in about a millisecond.</p></details>
     <details><summary>Is it for my project's dependencies?</summary><p>No. It is about the machine. For a project use <code>npm ls</code> or <code>pip list</code>.</p></details>
@@ -201,8 +201,8 @@ grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/ls
 
 <section class="end">
   <h2>Before you install it again, turn on the light</h2>
-  <p class="actions"><a class="button dark" href="https://github.com/LimitCodev/lanza">See the code on GitHub</a></p>
-  <p>Version 0.1.0, the first one, under the MIT license. Made by <a href="https://github.com/LimitCodev">LimitCodev</a>. The same repository holds <a href="https://github.com/LimitCodev/lanza/tree/main/lanza">lanza</a>, an app launcher for X11 and Wayland.</p>
+  <p class="actions"><a class="button dark" href="https://github.com/LimitCodev/lsinstalled">See the code on GitHub</a></p>
+  <p>Version 0.1.0, the first one, under the MIT license. Made by <a href="https://github.com/LimitCodev">LimitCodev</a>. The same repository holds <a href="https://github.com/LimitCodev/lsinstalled/tree/main/lanza">lanza</a>, an app launcher for X11 and Wayland.</p>
 </section>
 </main>
 </body>

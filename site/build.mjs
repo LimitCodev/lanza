@@ -7,7 +7,7 @@ import { tall, wide } from './public/assets/hero.js';
 const at = (p) => new URL(p, import.meta.url);
 const id = 'a8844cbca0b3f609'; // printed by `lsinstalled --state` on the invented machine
 const values = {
-  base: 'https://limitcodev.github.io/lanza/', repo: 'https://github.com/LimitCodev/lanza',
+  base: 'https://limitcodev.github.io/lsinstalled/', repo: 'https://github.com/LimitCodev/lsinstalled',
   wide: wide(1440, 380, {}), tall: tall(328, 270, {}), id, id1: id.slice(0, 8), id2: id.slice(8),
 };
 export const FILE = at('public/index.html');

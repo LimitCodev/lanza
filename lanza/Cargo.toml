@@ -6,7 +6,7 @@ rust-version = "1.88"
 description = "Application launcher and dmenu for X11 and Wayland, on screen in about 3 ms"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/LimitCodev/lanza"
+repository = "https://github.com/LimitCodev/lsinstalled"
 keywords = ["launcher", "x11", "wayland", "dmenu", "rofi"]
 categories = ["command-line-utilities", "gui"]
 

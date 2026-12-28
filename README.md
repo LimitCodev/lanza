@@ -1,4 +1,4 @@
-<a href="https://limitcodev.github.io/lanza/">
+<a href="https://limitcodev.github.io/lsinstalled/">
 <picture>
   <source media="(max-width: 700px)" srcset="site/readme/cover-narrow.svg">
   <img src="site/readme/cover.svg" width="100%" alt="lsinstalled. It's installed. But which one runs? A beam of light goes along PATH: the docker in ~/.local/bin takes it, and the one in /usr/bin stays in its shadow.">
@@ -6,9 +6,9 @@
 
 # lsinstalled
 
-[![ci](https://github.com/LimitCodev/lanza/actions/workflows/ci.yml/badge.svg)](https://github.com/LimitCodev/lanza/actions/workflows/ci.yml)
+[![ci](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml/badge.svg)](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml)
 
-**[Try a simulation in the browser](https://limitcodev.github.io/lanza/#demo)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [The page](https://limitcodev.github.io/lanza/)
+**[Try a simulation in the browser](https://limitcodev.github.io/lsinstalled/#demo)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [The page](https://limitcodev.github.io/lsinstalled/)
 
 Tells AI agents and scripts what is installed on a Linux machine: packages, programs, desktop apps and files, with path,
 package and version, what changed since, and which files are not as their package installed them.
@@ -102,16 +102,16 @@ Since it changes nothing but its cache, the whole command can be allowed without
 ## Install
 
 Linux only. One file for `x86_64` and one for `aarch64`, which need no library, from the
-[releases](https://github.com/LimitCodev/lanza/releases):
+[releases](https://github.com/LimitCodev/lsinstalled/releases):
 
 ```sh
 file=lsinstalled-$(uname -m)-linux
-curl -fL --remote-name-all "https://github.com/LimitCodev/lanza/releases/latest/download/{$file,SHA256SUMS}"
+curl -fL --remote-name-all "https://github.com/LimitCodev/lsinstalled/releases/latest/download/{$file,SHA256SUMS}"
 grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/lsinstalled
 ```
 
-`gh attestation verify "$file" --repo LimitCodev/lanza` tells that this repository's workflow built it. To build it, Rust 1.88 or
-newer:
+`gh attestation verify "$file" --owner LimitCodev` tells that this project's workflow built it (0.1.0 did so when the repository
+was still called `lanza`). To build it, Rust 1.88 or newer:
 
 ```sh
 cargo build --release -p lsinstalled

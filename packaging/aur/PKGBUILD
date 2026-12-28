@@ -4,7 +4,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc='What is installed on this machine, what changed since and which files were altered, for AI agents and scripts'
 arch=(x86_64 aarch64)
-url=https://github.com/LimitCodev/lanza
+url=https://github.com/LimitCodev/lsinstalled
 license=(MIT)
 makedepends=(cargo)
 options=(!debug) # The binary is built stripped.
@@ -12,23 +12,23 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=(SKIP) # Written by updpkgsums: there is no release to take it from yet.
 
 prepare() {
-    cd "lanza-$pkgver"
+    cd "$pkgname-$pkgver"
     cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
-    cd "lanza-$pkgver"
+    cd "$pkgname-$pkgver"
     cargo build --frozen --release -p lsinstalled --target-dir target
 }
 
 check() {
-    cd "lanza-$pkgver"
+    cd "$pkgname-$pkgver"
     tests/cli.sh target/release/lsinstalled
     tests/state.sh target/release/lsinstalled
 }
 
 package() {
-    cd "lanza-$pkgver"
+    cd "$pkgname-$pkgver"
     install -Dm755 target/release/lsinstalled -t "$pkgdir/usr/bin"
     install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
     install -Dm644 docs/lsinstalled.md docs/audit.md docs/state.md -t "$pkgdir/usr/share/doc/$pkgname"
