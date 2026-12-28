@@ -1,5 +1,7 @@
 # `--root DIR`: a system that is not running
 
+Not in version 0.1.0: until the next one, [build it](../README.md#install).
+
 ```sh
 lsinstalled --root DIR NAME...
 lsinstalled --root DIR --search [--all] WORDS...

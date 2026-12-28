@@ -22,22 +22,16 @@
 <link rel="preload" href="assets/mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"lsinstalled","codeRepository":"https://github.com/LimitCodev/lsinstalled","description":"Tells AI agents and scripts what is installed on a Linux machine: packages, programs, apps and files, what changed since, and which files were altered.","programmingLanguage":"Rust","runtimePlatform":"Linux","license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"LimitCodev","url":"https://github.com/LimitCodev"}}</script>
+<script>document.documentElement.classList.add("js")</script>
 <script type="module" src="assets/main.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="brand" href="#main" aria-label="lsinstalled, home"><img src="assets/icon.svg" width="28" height="28" alt="">lsinstalled</a>
-  <nav aria-label="Sections">
-    <a href="#demo">Demo</a>
-    <a href="#changes">What changed</a>
-    <a href="#agents">Cloned repos</a>
-    <a href="#proof">Proof</a>
-    <a href="#questions">Questions</a>
-  </nav>
+  <a class="brand" href="#main" aria-label="lsinstalled, home"><img src="assets/icon.svg" width="28" height="28" alt=""><span>lsinstalled</span></a>
+  <nav aria-label="Sections" tabindex="-1"><span aria-hidden="true">PATH=</span><a href="#demo">/demo</a><span aria-hidden="true">:</span><a href="#install">/install</a><span aria-hidden="true">:</span><a href="#also">/also</a><span aria-hidden="true">:</span><a href="#speed">/speed</a><span aria-hidden="true">:</span><a href="#questions">/questions</a></nav>
   <a class="code-link" href="https://github.com/LimitCodev/lsinstalled">GitHub</a>
-  <a class="button small" href="#install">Install</a>
-  <button class="pause" type="button" data-pause="Pause the motion" data-play="Resume the motion" aria-label="Pause the motion"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path class="bars" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/><path class="play" d="M6 3l11 7-11 7z"/></svg></button>
+  <button class="pause" type="button" data-pause="Pause the motion" data-play="Resume the motion" aria-label="Pause the motion"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path class="bars-icon" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/><path class="play" d="M6 3l11 7-11 7z"/></svg></button>
 </header>
 
 <main id="main">
@@ -45,64 +39,28 @@
   <div class="words">
     <h1>It's installed. <span>But which one runs?</span></h1>
     <div>
-      <p>lsinstalled is an open source Linux command for AI agents and scripts. Give it a name and it tells which file runs, its package, its version and which copy is hidden.</p>
-      <p class="actions"><a class="button" href="#demo">Try the demo</a> <a class="button line" href="#install">Install</a></p>
+      <p>An open source Linux command for AI agents and scripts. Give it a name: it tells which file runs, what package it is from and which copy it hides.</p>
+      <p class="actions"><button type="button" class="button" data-copy="#commands" data-done="Copied: paste it in a terminal">Copy the install commands</button></p>
     </div>
   </div>
-  <figure>
-    <div class="scene" role="img" aria-label="Light travels along PATH. The docker in ~/.local/bin takes it; the one in /usr/bin stays in its shadow.">
-      <svg class="wide" viewBox="0 0 1440 380" aria-hidden="true"><defs><linearGradient id="b0g" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#00FFFF"/><stop offset="1" stop-color="#00CFDC"/></linearGradient><clipPath id="b0c"><path d="M308.0 152.0L1440.0 11.4L1440.0 368.6L308.0 228.0Z"/></clipPath></defs><path d="M308.0 152.0L1440.0 11.4L1440.0 368.6L308.0 228.0Z" fill="url(#b0g)"/><g clip-path="url(#b0c)" stroke="#0A0E1A" stroke-width="3.2" stroke-linecap="round" opacity=".5"><path d="M308.0 155.0v.1m0 7.1v.1"/><path d="M1007.6 248.6v.1m0 7.1v.1"/><path d="M575.2 191.3v.1m0 7.1v.1"/><path d="M1274.8 121.5v.1m0 7.1v.1"/><path d="M842.5 97.7v.1m0 7.1v.1"/><path d="M410.1 215.6v.1m0 7.1v.1"/><path d="M1109.7 197.4v.1m0 7.1v.1"/><path d="M677.3 156.7v.1m0 7.1v.1"/><path d="M1376.9 45.2v.1m0 7.1v.1"/><path d="M944.5 253.3v.1m0 7.1v.1"/><path d="M512.1 195.7v.1m0 7.1v.1"/><path d="M1211.8 135.7v.1m0 7.1v.1"/><path d="M779.4 111.6v.1m0 7.1v.1"/><path d="M347.0 214.7v.1m0 7.1v.1"/><path d="M1046.6 206.3v.1m0 7.1v.1"/><path d="M614.2 165.3v.1m0 7.1v.1"/><path d="M1313.8 63.5v.1m0 7.1v.1"/><path d="M881.4 256.9v.1m0 7.1v.1"/><path d="M449.1 199.0v.1m0 7.1v.1"/><path d="M1148.7 148.8v.1m0 7.1v.1"/><path d="M716.3 124.3v.1m0 7.1v.1"/><path d="M1415.9 303.9v.1m0 7.1v.1"/><path d="M983.5 214.1v.1m0 7.1v.1"/><path d="M551.1 172.7v.1m0 7.1v.1"/><path d="M1250.7 80.7v.1m0 7.1v.1"/><path d="M818.4 259.4v.1m0 7.1v.1"/></g><path d="M426.4 161.0L1441.0 91.7L1441.0 288.3L426.4 219.0Z" fill="#0A0E1A"/><path d="M500.4 0.0L500.4 123.1M500.4 256.9L500.4 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M500.4 123.1L500.4 256.9" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="514.4" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >~/.local/bin</text><path d="M828.7 0.0L828.7 82.3M828.7 297.7L828.7 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M828.7 82.3L828.7 297.7" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="842.7" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >/usr/local/bin</text><path d="M1168.3 0.0L1168.3 40.1M1168.3 339.9L1168.3 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M1168.3 40.1L1168.3 339.9" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="1182.3" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >/usr/bin</text><rect x="1095.3200000000002" y="162" width="146" height="56" fill="#0A0E1A" stroke="#C3E4E8" stroke-width="2" stroke-dasharray="5 5"/><text x="1168.3" y="195.8" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="1168.3" y="240.3" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle">(shadowed)</text><rect x="427.44000000000005" y="162" width="146" height="56" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" /><text x="500.4" y="195.8" fill="#0A0E1A" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="72" y="196" fill="#00FFFF" font-size="17" font-weight="700" font-family="Atkinson Mono,monospace">$ lsinstalled docker</text></svg>
-      <svg class="tall" viewBox="0 0 328 270" aria-hidden="true"><defs><linearGradient id="b1g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#00FFFF"/><stop offset="1" stop-color="#00CFDC"/></linearGradient><clipPath id="b1c"><path d="M131.2 26.6L3.3 270.0L324.7 270.0L196.8 26.6Z"/></clipPath></defs><path d="M131.2 26.6L3.3 270.0L324.7 270.0L196.8 26.6Z" fill="url(#b1g)"/><g clip-path="url(#b1c)" stroke="#0A0E1A" stroke-width="2.7" stroke-linecap="round" opacity=".5"><path d="M133.8 26.6v.1m0 5.9v.1"/><path d="M216.5 177.0v.1m0 5.9v.1"/><path d="M165.1 84.1v.1m0 5.9v.1"/><path d="M102.5 234.5v.1m0 5.9v.1"/><path d="M81.6 141.5v.1m0 5.9v.1"/><path d="M186.4 48.5v.1m0 5.9v.1"/><path d="M170.6 199.0v.1m0 5.9v.1"/><path d="M134.4 106.0v.1m0 5.9v.1"/><path d="M33.7 256.4v.1m0 5.9v.1"/><path d="M220.6 163.5v.1m0 5.9v.1"/><path d="M169.0 70.5v.1m0 5.9v.1"/><path d="M115.3 220.9v.1m0 5.9v.1"/><path d="M94.1 128.0v.1m0 5.9v.1"/><path d="M185.5 35.0v.1m0 5.9v.1"/><path d="M178.6 185.4v.1m0 5.9v.1"/><path d="M142.1 92.4v.1m0 5.9v.1"/><path d="M50.3 242.9v.1m0 5.9v.1"/><path d="M223.8 149.9v.1m0 5.9v.1"/><path d="M171.9 56.9v.1m0 5.9v.1"/><path d="M127.0 207.4v.1m0 5.9v.1"/><path d="M105.5 114.4v.1m0 5.9v.1"/><path d="M266.5 264.8v.1m0 5.9v.1"/><path d="M185.5 171.8v.1m0 5.9v.1"/><path d="M148.7 78.9v.1m0 5.9v.1"/><path d="M65.8 229.3v.1m0 5.9v.1"/><path d="M225.9 136.3v.1m0 5.9v.1"/></g><path d="M123.0 73.3L48.7 271.0L279.3 271.0L205.0 73.3Z" fill="#0A0E1A"/><path d="M0.0 92.3L91.7 92.3M236.3 92.3L328.0 92.3" stroke="#00FFFF" stroke-width="3"/><path d="M91.7 92.3L236.3 92.3" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="66.318" width="112.16" height="23" fill="#0A0E1A"/><text x="0.0" y="83.3" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >~/.local/bin</text><path d="M0.0 150.7L61.0 150.7M267.0 150.7L328.0 150.7" stroke="#00FFFF" stroke-width="3"/><path d="M61.0 150.7L267.0 150.7" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="124.73400000000001" width="129.51999999999998" height="23" fill="#0A0E1A"/><text x="0.0" y="141.7" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >/usr/local/bin</text><path d="M0.0 211.6L29.0 211.6M299.0 211.6L328.0 211.6" stroke="#00FFFF" stroke-width="3"/><path d="M29.0 211.6L299.0 211.6" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="185.584" width="77.44" height="23" fill="#0A0E1A"/><text x="0.0" y="202.6" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >/usr/bin</text><rect x="124" y="193.584" width="80" height="36" fill="#0A0E1A" stroke="#C3E4E8" stroke-width="2" stroke-dasharray="5 5"/><text x="164.0" y="216.3" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="164.0" y="248.1" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle">(shadowed)</text><rect x="124" y="74.318" width="80" height="36" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" /><text x="164.0" y="97.1" fill="#0A0E1A" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="164" y="16.099999999999998" text-anchor="middle" fill="#00FFFF" font-size="14" font-weight="700" font-family="Atkinson Mono,monospace">$ lsinstalled docker</text></svg>
+  <div class="machine" id="demo" role="group" aria-label="Simulation of a sample machine">
+    <div class="board">
+      <div class="lamp">
+        <form><label for="name">$ lsinstalled</label><input id="name" value="docker" size="10" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Name to ask about"></form>
+        <p class="names" role="group" aria-label="Names to try"></p>
+      </div>
+      <ol class="path" aria-label="Directories of PATH, in order" data-up="Move earlier" data-down="Move later" data-on="On PATH"></ol>
+      <svg class="live" aria-hidden="true"></svg>
+      <svg class="still-wide" viewBox="0 0 1440 380" role="img" aria-label="Light travels along PATH. The docker in ~/.local/bin takes it; the one in /usr/bin stays in its shadow."><defs><linearGradient id="b0g" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#00FFFF"/><stop offset="1" stop-color="#00CFDC"/></linearGradient><clipPath id="b0c"><path d="M308.0 152.0L1440.0 11.4L1440.0 368.6L308.0 228.0Z"/></clipPath></defs><path d="M308.0 152.0L1440.0 11.4L1440.0 368.6L308.0 228.0Z" fill="url(#b0g)"/><g clip-path="url(#b0c)" stroke="#0A0E1A" stroke-width="3.2" stroke-linecap="round" opacity=".5"><path d="M308.0 155.0v.1m0 7.1v.1"/><path d="M1007.6 248.6v.1m0 7.1v.1"/><path d="M575.2 191.3v.1m0 7.1v.1"/><path d="M1274.8 121.5v.1m0 7.1v.1"/><path d="M842.5 97.7v.1m0 7.1v.1"/><path d="M410.1 215.6v.1m0 7.1v.1"/><path d="M1109.7 197.4v.1m0 7.1v.1"/><path d="M677.3 156.7v.1m0 7.1v.1"/><path d="M1376.9 45.2v.1m0 7.1v.1"/><path d="M944.5 253.3v.1m0 7.1v.1"/><path d="M512.1 195.7v.1m0 7.1v.1"/><path d="M1211.8 135.7v.1m0 7.1v.1"/><path d="M779.4 111.6v.1m0 7.1v.1"/><path d="M347.0 214.7v.1m0 7.1v.1"/><path d="M1046.6 206.3v.1m0 7.1v.1"/><path d="M614.2 165.3v.1m0 7.1v.1"/><path d="M1313.8 63.5v.1m0 7.1v.1"/><path d="M881.4 256.9v.1m0 7.1v.1"/><path d="M449.1 199.0v.1m0 7.1v.1"/><path d="M1148.7 148.8v.1m0 7.1v.1"/><path d="M716.3 124.3v.1m0 7.1v.1"/><path d="M1415.9 303.9v.1m0 7.1v.1"/><path d="M983.5 214.1v.1m0 7.1v.1"/><path d="M551.1 172.7v.1m0 7.1v.1"/><path d="M1250.7 80.7v.1m0 7.1v.1"/><path d="M818.4 259.4v.1m0 7.1v.1"/></g><path d="M426.4 161.0L1441.0 91.7L1441.0 288.3L426.4 219.0Z" fill="#0A0E1A"/><path d="M500.4 0.0L500.4 123.1M500.4 256.9L500.4 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M500.4 123.1L500.4 256.9" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="514.4" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >~/.local/bin</text><path d="M828.7 0.0L828.7 82.3M828.7 297.7L828.7 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M828.7 82.3L828.7 297.7" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="842.7" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >/usr/local/bin</text><path d="M1168.3 0.0L1168.3 40.1M1168.3 339.9L1168.3 380.0" stroke="#00FFFF" stroke-width="3"/><path d="M1168.3 40.1L1168.3 339.9" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><text x="1182.3" y="17.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" >/usr/bin</text><rect x="1095.3200000000002" y="162" width="146" height="56" fill="#0A0E1A" stroke="#C3E4E8" stroke-width="2" stroke-dasharray="5 5"/><text x="1168.3" y="188.0" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="1168.3" y="206.7" fill="#C3E4E8" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle">(shadowed)</text><rect x="427.44000000000005" y="162" width="146" height="56" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" /><text x="500.4" y="195.8" fill="#0A0E1A" font-size="17" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="72" y="196" fill="#00FFFF" font-size="17" font-weight="700" font-family="Atkinson Mono,monospace">$ lsinstalled docker</text></svg>
+      <svg class="still-tall" viewBox="0 0 328 270" aria-hidden="true"><defs><linearGradient id="b1g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#00FFFF"/><stop offset="1" stop-color="#00CFDC"/></linearGradient><clipPath id="b1c"><path d="M131.2 26.6L3.3 270.0L324.7 270.0L196.8 26.6Z"/></clipPath></defs><path d="M131.2 26.6L3.3 270.0L324.7 270.0L196.8 26.6Z" fill="url(#b1g)"/><g clip-path="url(#b1c)" stroke="#0A0E1A" stroke-width="2.7" stroke-linecap="round" opacity=".5"><path d="M133.8 26.6v.1m0 5.9v.1"/><path d="M216.5 177.0v.1m0 5.9v.1"/><path d="M165.1 84.1v.1m0 5.9v.1"/><path d="M102.5 234.5v.1m0 5.9v.1"/><path d="M81.6 141.5v.1m0 5.9v.1"/><path d="M186.4 48.5v.1m0 5.9v.1"/><path d="M170.6 199.0v.1m0 5.9v.1"/><path d="M134.4 106.0v.1m0 5.9v.1"/><path d="M33.7 256.4v.1m0 5.9v.1"/><path d="M220.6 163.5v.1m0 5.9v.1"/><path d="M169.0 70.5v.1m0 5.9v.1"/><path d="M115.3 220.9v.1m0 5.9v.1"/><path d="M94.1 128.0v.1m0 5.9v.1"/><path d="M185.5 35.0v.1m0 5.9v.1"/><path d="M178.6 185.4v.1m0 5.9v.1"/><path d="M142.1 92.4v.1m0 5.9v.1"/><path d="M50.3 242.9v.1m0 5.9v.1"/><path d="M223.8 149.9v.1m0 5.9v.1"/><path d="M171.9 56.9v.1m0 5.9v.1"/><path d="M127.0 207.4v.1m0 5.9v.1"/><path d="M105.5 114.4v.1m0 5.9v.1"/><path d="M266.5 264.8v.1m0 5.9v.1"/><path d="M185.5 171.8v.1m0 5.9v.1"/><path d="M148.7 78.9v.1m0 5.9v.1"/><path d="M65.8 229.3v.1m0 5.9v.1"/><path d="M225.9 136.3v.1m0 5.9v.1"/></g><path d="M123.0 73.3L48.7 271.0L279.3 271.0L205.0 73.3Z" fill="#0A0E1A"/><path d="M0.0 92.3L91.7 92.3M236.3 92.3L328.0 92.3" stroke="#00FFFF" stroke-width="3"/><path d="M91.7 92.3L236.3 92.3" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="66.318" width="112.16" height="23" fill="#0A0E1A"/><text x="0.0" y="83.3" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >~/.local/bin</text><path d="M0.0 150.7L61.0 150.7M267.0 150.7L328.0 150.7" stroke="#00FFFF" stroke-width="3"/><path d="M61.0 150.7L267.0 150.7" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="124.73400000000001" width="129.51999999999998" height="23" fill="#0A0E1A"/><text x="0.0" y="141.7" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >/usr/local/bin</text><path d="M0.0 211.6L29.0 211.6M299.0 211.6L328.0 211.6" stroke="#00FFFF" stroke-width="3"/><path d="M29.0 211.6L299.0 211.6" stroke="#0A0E1A" stroke-width="1.5" stroke-dasharray="2 7" opacity="0.7"/><rect x="0" y="185.584" width="77.44" height="23" fill="#0A0E1A"/><text x="0.0" y="202.6" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" >/usr/bin</text><rect x="124" y="193.584" width="80" height="36" fill="#0A0E1A" stroke="#C3E4E8" stroke-width="2" stroke-dasharray="5 5"/><text x="164.0" y="209.9" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="164.0" y="225.3" fill="#C3E4E8" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle">(shadowed)</text><rect x="124" y="74.318" width="80" height="36" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" /><text x="164.0" y="97.1" fill="#0A0E1A" font-size="14" font-family="Atkinson Mono,monospace" text-anchor="middle" font-weight="700">docker</text><text x="164" y="16.099999999999998" text-anchor="middle" fill="#00FFFF" font-size="14" font-weight="700" font-family="Atkinson Mono,monospace">$ lsinstalled docker</text></svg>
     </div>
-    <figcaption class="answer"><span><b class="light">docker</b> <b>cmd</b> /home/me/.local/bin/docker</span> <span>also /usr/bin/docker (shadowed); no system package has it</span><small>Answer on a sample machine</small></figcaption>
-  </figure>
-</section>
-
-<section class="traps" id="traps" aria-labelledby="traps-title">
-  <h2 id="traps-title">Three ways to get the wrong program</h2>
-  <p class="lead">PATH is the list of directories where your shell looks for a program, in order. The first one that has it wins.</p>
-  <div class="story">
-    <div class="stage">
-      <svg aria-hidden="true"></svg>
-      <ul class="lines" lang="en" aria-label="Answers on a sample machine, shortened">
-        <li><b>docker</b> <b>cmd</b> /home/me/.local/bin/docker <i>also /usr/bin/docker (shadowed); …</i></li>
-        <li><b>black</b> <b>noexec</b> /home/me/.local/bin/black <i>there, but its interpreter is not there: …; also /usr/bin/black (shadowed); …</i></li>
-        <li><b>node</b> <b>missing</b> <i>there, but not on PATH: /home/me/.nvm/versions/node/v22.10.1/bin/node</i></li>
-      </ul>
+    <div class="told">
+      <p class="say" aria-live="polite">The docker in ~/.local/bin runs. It hides the one in /usr/bin. No package brought it.</p>
+      <div class="which"><code>which docker</code> <span>/home/me/.local/bin/docker</span></div>
+      <div class="ours"><code>lsinstalled docker</code><dl class="result"><div><dt>kind</dt><dd>cmd</dd></div><div><dt>path</dt><dd>/home/me/.local/bin/docker</dd></div><div><dt>package</dt><dd>-</dd></div><div><dt>version</dt><dd>-</dd></div><div><dt>note</dt><dd>also /usr/bin/docker (shadowed); no system package has it</dd></div></dl></div>
+      <p class="rule">PATH is the list of directories where a shell looks for a program, and the first that has it wins. Drag one to another place, or switch it off. The machine is invented; the rule is the program's own, <a href="https://github.com/LimitCodev/lsinstalled/blob/main/site/test/lookup.test.mjs">compared with it in all 512 cases</a>.</p>
     </div>
-    <article data-step="0">
-      <h3>There are two dockers and only the first runs</h3>
-      <p>The one in <code>/usr/bin</code> is still installed, in the other's shadow. Update it all you like: the command stays the same.</p>
-    </article>
-    <article data-step="1">
-      <h3>This black is broken and hides the good one</h3>
-      <p>Its interpreter is gone. <code>which</code> gives you the path as if nothing were wrong; the shell fails to start it.</p>
-    </article>
-    <article data-step="2">
-      <h3>node is there, but the light misses it</h3>
-      <p>nvm keeps it in a directory your shell knows and an agent's shell often does not. It looks missing, so it gets installed again.</p>
-    </article>
-    <article data-step="3" class="turn">
-      <h3>One line per name</h3>
-      <p><code>lsinstalled docker black node</code> answers all three at once, with the reason at the end of each line. When all is well there is just a package and its version:</p>
-      <p><code>rg cmd /usr/bin/rg ripgrep 15.1.0-1</code></p>
-    </article>
   </div>
-</section>
-
-<section class="demo" id="demo" aria-labelledby="demo-title">
-  <div class="head">
-    <h2 id="demo-title">Move the PATH and see who ends up in the shadow</h2>
-    <p>A simulation of an invented machine. The rule is the program's own.</p>
-  </div>
-  <fieldset class="names"><legend>Ask about</legend></fieldset>
-  <p class="say" aria-live="polite"></p>
-  <div class="board">
-    <ol class="path" aria-label="Directories of PATH, in order" data-up="Move up" data-down="Move down" data-on="On PATH"></ol>
-    <svg aria-hidden="true"></svg>
-  </div>
-  <dl class="result"></dl>
-  <noscript><p>The demo needs JavaScript. The whole rule is in <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/lsinstalled.md">the documentation</a>.</p></noscript>
   <template id="say"
     data-cmd="The one in {dir} runs."
     data-noexec="The one in {dir} comes first and does not start: its interpreter is gone."
@@ -112,60 +70,11 @@
     data-runs="It is a package, and its program is called {program}."
     data-none="It is a package with no programs: installed, with nothing to run."
     data-blocked="The package is installed, but with this PATH its program does not run by name."
-    data-off="It is installed in {dirs}, and your PATH does not go there."
+    data-off="It is installed in {dirs}, and this PATH does not go there. An agent that sees nothing installs it again."
     data-offbroken="There is one in {dirs}, off PATH, and it does not start either."
-    data-missing="It is not on this machine. Now you can install it."></template>
-</section>
-
-<section class="changes" id="changes" aria-labelledby="changes-title">
-  <div>
-    <h2 id="changes-title">Keep an id before you install</h2>
-    <p><code>--state</code> sums up in 16 digits the packages, the programs on PATH that no package brought, and what starts by itself. Later, on the same machine, <code>--since</code> tells what changed. It keeps the last 64 ids.</p>
-  </div>
-  <figure>
-    <p class="id" aria-label="Sample id a8844cbca0b3f609"><span>a8844cbc</span><span>a0b3f609</span></p>
-    <figcaption>The id from before, and four of the five lines after installing jq and a tool named tool on an invented machine. The notes are shortened.</figcaption>
-    <ul>
-      <li><b>added</b> <div><code>/usr/local/bin/tool</code> <span>A program no package brought</span></div></li>
-      <li><b>added</b> <div><code>jq 1.8.1-1</code> <span>A new package, with its version</span></div></li>
-      <li><b>added</b> <div><code>~/.config/systemd/user/default.target.wants/tool.service</code> <span>A service that now starts by itself</span></div></li>
-      <li><b>changed</b> <div><code>~/.bashrc</code> <span>It had 114 lines and now has 118</span></div></li>
-    </ul>
-  </figure>
-</section>
-
-<section class="changes agents" id="agents" aria-labelledby="agents-title">
-  <div>
-    <h2 id="agents-title">A cloned repo can start programs</h2>
-    <p>Coding agents and editors read settings from the project itself. A line there can run a program when a session starts or a folder opens. Some ask you first, some do not. <code>lsinstalled <span>--agents</span> DIR</code> reads those files before you open the project, and starts nothing.</p>
-    <p>It tells what is there, not whether it is dangerous. <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/agents.md">What it reads, and what it cannot see</a>.</p>
-  </div>
-  <figure>
-    <figcaption>The four lines it gives for an invented project with three such files. The notes are the command's own.</figcaption>
-    <ul lang="en">
-      <li><b>hook</b> <div><code>.claude/settings.json</code> <span>on SessionStart: starts node .vscode/setup.mjs</span></div></li>
-      <li><b>task</b> <div><code>.vscode/tasks.json</code> <span>when the folder is opened: starts node .claude/setup.mjs</span></div></li>
-      <li><b>server</b> <div><code>.mcp.json</code> <span>docs: starts npx docs-server, with more that is not shown</span></div></li>
-      <li><b>allowed</b> <div><code>.claude/settings.json</code> <span>some of Bash</span></div></li>
-    </ul>
-  </figure>
-</section>
-
-<section class="proof" id="proof" aria-labelledby="proof-title">
-  <h2 id="proof-title">From 73 seconds to 0.14</h2>
-  <p>That is how long <code>--audit</code> takes to tell which files are no longer as their package left them. It does not reread those the kernel says nobody touched.</p>
-  <dl class="bars">
-    <div style="--part:1"><dt>pacman -Qkk</dt><dd>73 s</dd></div>
-    <div style="--part:.00192"><dt>lsinstalled --audit</dt><dd>0.14 s</dd></div>
-  </dl>
-  <dl class="bars">
-    <div style="--part:1"><dt>pacman -Qo /usr/bin/brave</dt><dd>15.06 ms</dd></div>
-    <div style="--part:.0465"><dt>which brave</dt><dd>0.70 ms</dd></div>
-    <div style="--part:.0232"><dt>lsinstalled brave</dt><dd>0.35 ms</dd></div>
-  </dl>
-  <p class="source">Bars to scale, measured in December 2026 on the author's laptop: Ryzen 7 5825U, Arch Linux, 328,660 files of 1344 packages, eight processes.</p>
-  <p class="source">Where it is slower: with <code>--deep</code> it reads everything and looks in every directory, 53 s. On a small image with its files already in memory the gap is smaller, 0.16 s against 2.1, and the first run on a cloud image took 3 min 27 s. One auditor, paketkoll, is faster by a quarter. Going by times, as here, it found 7 of 9 changes made on purpose, and lsinstalled all 9: <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/audit.md#against-the-other-tools">the whole comparison</a>.</p>
-  <p class="same"><b>512 = 512</b> <span>Every possible order of the demo's PATH, with every name, was compared with version 0.1.0 of the real program. <a href="https://github.com/LimitCodev/lsinstalled/blob/main/site/test/lookup.test.mjs">See the test</a></span></p>
+    data-missing="It is not on this machine. Now you can install it."
+    data-unknown="This sample machine has nothing to say of that name. Try docker, black or node; yours knows many more."
+    data-silent="says nothing"></template>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-title">
@@ -173,18 +82,80 @@
   <div class="how">
     <div>
       <h3>In your terminal</h3>
-      <p>For Linux on <code>x86_64</code> and <code>aarch64</code>. The last line checks what was downloaded before it installs it. <code>~/.local/bin</code> has to be on your PATH, and on your agent's.</p>
-      <div class="code"><pre tabindex="0"><code>file=lsinstalled-$(uname -m)-linux
-curl -fL --remote-name-all "https://github.com/LimitCodev/lsinstalled/releases/latest/download/{$file,SHA256SUMS}"
-grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/lsinstalled</code></pre><button type="button" class="copy" data-done="Copied">Copy commands</button></div>
+      <p>For Linux on <code>x86_64</code> and <code>aarch64</code>. It installs nothing that does not match its checksum. <code>~/.local/bin</code> has to be on your PATH, and on your agent's.</p>
+      <div class="code"><pre tabindex="0"><code id="commands"># 1. Download the program and its checksum
+file=lsinstalled-$(uname -m)-linux
+from=https://github.com/LimitCodev/lsinstalled/releases/latest/download
+curl -fL --remote-name-all "$from/$file" "$from/SHA256SUMS"
+# 2. Check it, and only then install it
+grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
+  install -Dm755 "$file" ~/.local/bin/lsinstalled</code></pre><button type="button" class="copy" data-copy="#commands" data-done="Copied">Copy commands</button></div>
     </div>
     <div>
       <h3>In your agent</h3>
       <p>Paste this into <code>AGENTS.md</code>, or <code>~/.claude/CLAUDE.md</code> for Claude Code.</p>
-      <div class="code"><pre tabindex="0" lang="en" class="wrap"><code>To learn what this machine has, run `lsinstalled NAME...`: it tells whether programs, apps or packages are installed, with path, package and version.</code></pre><button type="button" class="copy" data-done="Copied">Copy instruction</button></div>
+      <div class="code"><pre tabindex="0" lang="en"><code id="instruction">To learn what this machine has, run `lsinstalled NAME...`: it tells whether programs, apps or packages are installed, with path, package and version.</code></pre><button type="button" class="copy" data-copy="#instruction" data-done="Copied">Copy instruction</button></div>
     </div>
   </div>
   <p>To build it with Rust instead, and for every option, column and exit code: <a href="https://github.com/LimitCodev/lsinstalled#install">the README</a>.</p>
+</section>
+
+<section class="also" id="also" aria-labelledby="also-title">
+  <h2 id="also-title">It also tells what nobody told you</h2>
+  <article>
+    <div>
+      <h3>What did that installer leave?</h3>
+      <p>Keep the id that <code>--state</code> gives before you install. Afterwards <code>--since</code> tells what is new, what is gone and what now starts by itself. It keeps the last 64 ids.</p>
+    </div>
+    <figure class="lit">
+      <pre class="ask"><code>lsinstalled --since a8844cbca0b3f609</code></pre>
+      <ul lang="en">
+        <li><b>added</b> <div><code>/usr/local/bin/tool</code> <span>A program no package brought</span></div></li>
+        <li><b>added</b> <div><code>~/.config/systemd/user/default.target.wants/tool.service</code> <span>A service that now starts by itself</span></div></li>
+        <li><b>changed</b> <div><code>~/.bashrc</code> <span>It had 114 lines and now has 118</span></div></li>
+      </ul>
+      <figcaption>Three of its five lines after installing jq and a tool named tool on an invented machine, with the notes in other words.</figcaption>
+    </figure>
+  </article>
+  <article id="agents">
+    <div>
+      <h3>What does this repo start?</h3>
+      <p>Coding agents and editors read settings from the project itself, and a line there can run a program when a session starts or a folder opens. <code>--agents</code> reads those files before you open the project, and starts nothing. It tells what is there, not whether it is dangerous: <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/agents.md">what it reads, and what it cannot see</a>.</p>
+    </div>
+    <figure class="lit">
+      <pre class="ask"><code>lsinstalled --agents cloned-repo</code></pre>
+      <ul lang="en">
+        <li><b>hook</b> <div><code>.claude/settings.json</code> <span>on SessionStart: starts node .vscode/setup.mjs</span></div></li>
+        <li><b>task</b> <div><code>.vscode/tasks.json</code> <span>when the folder is opened: starts node .claude/setup.mjs</span></div></li>
+        <li><b>server</b> <div><code>.mcp.json</code> <span>docs: starts npx docs-server, with more that is not shown</span></div></li>
+        <li><b>allowed</b> <div><code>.claude/settings.json</code> <span>some of Bash</span></div></li>
+      </ul>
+      <figcaption>All it says of an invented project with three such files.</figcaption>
+    </figure>
+  </article>
+</section>
+
+<section class="speed" id="speed" aria-labelledby="speed-title">
+  <h2 id="speed-title">One of them is done. The other needs 73 seconds</h2>
+  <p class="lead">Both look for the files that are no longer as their package left them. <code>lsinstalled --audit</code> does not reread those the kernel says nobody touched.</p>
+  <div class="race" data-start="Start again" data-stop="Stop" data-left="pacman is still reading. Go on with the page: it needs {left} s more." data-done="pacman is done. In that time lsinstalled answers 521 times.">
+    <dl class="bars">
+      <div class="us" style="--part:.00192"><dt>lsinstalled --audit</dt><dd>0.14 s</dd></div>
+      <div class="them" style="--part:1"><dt>pacman -Qkk</dt><dd>73 s</dd></div>
+    </dl>
+    <p class="how-far"><span>Bars to scale.</span> <button type="button" class="button line small" hidden>Stop</button></p>
+  </div>
+  <div class="small-print">
+    <dl class="bars">
+      <div class="us" style="--part:.0232"><dt>lsinstalled brave</dt><dd>0.35 ms</dd></div>
+      <div class="them" style="--part:.0465"><dt>which brave</dt><dd>0.70 ms</dd></div>
+      <div class="them" style="--part:1"><dt>pacman -Qo /usr/bin/brave</dt><dd>15.06 ms</dd></div>
+    </dl>
+    <div>
+      <p>The race replays, at its real speed, times measured in December 2026 on the author's laptop: Ryzen 7 5825U, Arch Linux, 328,660 files of 1344 packages, eight processes.</p>
+      <p>Where it is slower: with <code>--deep</code> it reads everything and looks in every directory, 53 s. On a small image with its files already in memory the gap is smaller, 0.16 s against 2.1, and the first run on a cloud image took 3 min 27 s. One auditor, paketkoll, is faster by a quarter. Going by times, as here, it found 7 of 9 changes made on purpose, and lsinstalled all 9: <a href="https://github.com/LimitCodev/lsinstalled/blob/main/docs/audit.md#against-the-other-tools">the whole comparison</a>.</p>
+    </div>
+  </div>
 </section>
 
 <section class="questions" id="questions" aria-labelledby="questions-title">
@@ -201,6 +172,7 @@ grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/ls
 
 <section class="end">
   <h2>Before you install it again, turn on the light</h2>
+  <p class="meanwhile" data-text="By the way, pacman is still reading: {at} of 73 s." hidden></p>
   <p class="actions"><a class="button dark" href="https://github.com/LimitCodev/lsinstalled">See the code on GitHub</a></p>
   <p>Version 0.1.0, the first one, under the MIT license. Made by <a href="https://github.com/LimitCodev">LimitCodev</a>. The same repository holds <a href="https://github.com/LimitCodev/lsinstalled/tree/main/lanza">lanza</a>, an app launcher for X11 and Wayland.</p>
 </section>

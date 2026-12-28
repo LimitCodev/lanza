@@ -1,0 +1,17 @@
+name: Something it cannot answer yet
+description: A question about a machine that takes you, or your agent, several commands
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: The question
+      description: What you wanted to know about the machine, and what for
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you answer it today
+      description: The commands, and what is slow or wrong about them
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/LimitCodev/lsinstalled/security/advisories/new
+    about: In private, please. SECURITY.md says what is in scope.
+  - name: What is planned, and what was decided against
+    url: https://github.com/LimitCodev/lsinstalled/blob/main/docs/roadmap.md
+    about: With the reasons
