@@ -21,7 +21,7 @@ It writes nothing but its own cache, in `~/.cache/lsinstalled`, runs none of the
 and leaves nothing running: `tests/contract.sh` checks it with `strace` on every commit. It is about the machine, not about a
 project's dependencies (`npm ls`, `pip list`).
 
-**Status:** open source under the MIT license. Version 0.1.0, not released yet: build it from source. What is
+**Status:** open source under the MIT license. Version 0.1.0, the first one: [how to install it](#install). What is
 next: [docs/roadmap.md](docs/roadmap.md). Issues and pull requests are welcome.
 
 ## Use
@@ -86,7 +86,17 @@ Since it changes nothing but its cache, the whole command can be allowed without
 
 ## Install
 
-Linux only. On `x86_64` it needs no C library; on other processors it is built on Rust's std. To build it, Rust 1.88 or newer:
+Linux only. One file for `x86_64` and one for `aarch64`, which need no library, from the
+[releases](https://github.com/LimitCodev/lanza/releases):
+
+```sh
+file=lsinstalled-$(uname -m)-linux
+curl -fL --remote-name-all "https://github.com/LimitCodev/lanza/releases/latest/download/{$file,SHA256SUMS}"
+grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/lsinstalled
+```
+
+`gh attestation verify "$file" --repo LimitCodev/lanza` tells that this repository's workflow built it. To build it, Rust 1.88 or
+newer:
 
 ```sh
 cargo build --release -p lsinstalled
