@@ -1,7 +1,7 @@
 //! The programs in the directories of `PATH`: those no package owns, and those that do not run. Every file that can be run
 //! is looked at.
 
-use super::{Kind, Row, check::Audit};
+use super::{Kind, Row, caps, check::Audit};
 use crate::sys::prelude::*;
 use crate::sys::{
     call, fs,
@@ -41,7 +41,7 @@ fn refused(file: &Path) -> Option<&'static str> {
     call::mounted(file, call::NOSUID).then_some("its mount does not allow")
 }
 
-/// What to know of a program that is nobody's: whether it runs as another user, who can write to it, and which one it
+/// What to know of a program that is nobody's: whether it runs as another user or with powers of root, who can write to it, and which one it
 /// hides or is hidden by.
 pub fn beside(file: &Path, path: &str) -> String {
     let mut notes = Vec::new();
@@ -54,6 +54,12 @@ pub fn beside(file: &Path, path: &str) -> String {
                     Some(why) => format!("marked to run as {who} {id}, which {why}"),
                 });
             }
+        }
+        if let Some((powers, whose)) = caps::of(file) {
+            notes.push(match refused(file) {
+                None => format!("runs with {powers} whoever starts it{whose}"),
+                Some(why) => format!("marked to run with {powers}{whose}, which {why}"),
+            });
         }
         if mode & 0o002 != 0 {
             notes.push("anyone can write to it".into());

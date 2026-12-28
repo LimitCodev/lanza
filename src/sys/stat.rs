@@ -1,4 +1,10 @@
-//! What is known of a file, out of the two forms in which the kernel writes it.
+//! What is known of a file, out of the two forms in which the kernel writes it, and what is attached to it.
+#![allow(unsafe_code)]
+
+use super::{
+    call::{Res, nr, path, syscall},
+    path::Path,
+};
 
 /// What the kernel says of a file.
 #[derive(Clone, Copy)]
@@ -28,4 +34,11 @@ pub fn from_statx(s: &[u64; 32]) -> Stat {
     let dev = (major & 0xffff_f000) << 32 | (major & 0xfff) << 8 | (minor & 0xffff_ff00) << 12 | minor & 0xff;
     let (uid, gid, mode) = ((s[2] >> 32) as u32, s[3] as u32, (s[3] >> 32) as u32 & 0xffff);
     Stat { dev, ino: s[4], mode, uid, gid, size: s[5], mtime: time(14), ctime: time(12) }
+}
+
+/// The powers attached to the program `p`, as its file system keeps them, read into `b`: how many bytes.
+pub fn capabilities(p: &Path, b: &mut [u8]) -> Res<usize> {
+    let (name, at, len) = (c"security.capability".as_ptr() as usize, b.as_mut_ptr() as usize, b.len());
+    // SAFETY: two texts ended by a NUL; the kernel writes at most `len` bytes at `b`.
+    path(p, |p| unsafe { syscall(nr::GETXATTR, [p, name, at, len, 0, 0]) })
 }

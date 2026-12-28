@@ -24,7 +24,7 @@ total	-	-	-	13368 files of 172 packages: 4780 compared, 7923 not changed since t
 | `altered` | the content, size, permissions, owner or type is not the recorded one, or a link leads elsewhere |
 | `gone` | recorded and not there, and not left out on purpose |
 | `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list or go into |
-| `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user (`marked to run as` one, where the kernel does not do it: a script, or a mount with `nosuid`), if anyone can write to it, and what it hides |
+| `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user, or with powers of root (file capabilities: `runs with cap_setuid whoever starts it`); `marked to`, where the kernel does not do it: a script, or a mount with `nosuid`; if anyone can write to it, and what it hides |
 | `noexec` | a program that does not run, and [why](lsinstalled.md#why-it-does-not-run) |
 | `config` | configuration whose content was edited, as it is meant to be, or cannot be read: counted, and listed with `--all`. One with looser permissions, another owner, a link in its place or a link that leads elsewhere is `altered` |
 | `total` | always the last line: how many files, how many were compared, and what this answer does not cover. Without it the output was cut |
@@ -73,7 +73,7 @@ with less than 64 MB of memory.
 - **Root who rewrites the package database**, or the kernel's answers, gets past `--deep` as well, as past any check that trusts the
   machine it runs on. Then the disk has to be looked at from another.
 - **dpkg records little:** an MD5, no permissions, no owner, not where a link leads. The last line counts the files with nothing recorded.
-- **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities (`getcap -r /usr`),
+- **Not covered:** files that no package brought, outside `PATH`; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`),
   extended attributes and ACLs; rpm's owners other than `root`, as it records names.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
   directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.

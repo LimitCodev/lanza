@@ -204,6 +204,9 @@ for i in $(seq 25); do s "zzmany$i" ''; done
 check json_says_it_is_cut "$(fake --search zzmany --json 2>&1 > /dev/null)" "lsinstalled: 5 more: add --all"
 # The whole machine against its packages: a header, a last line that says how much was looked at, and a status when asked.
 s zzsetuid '#!/bin/sh\n'; cp "$bin" "$tmp/a/zzsetelf"; chmod 4757 "$tmp"/a/zzset{uid,elf}
+# A power of root, as setcap gives it. Whoever makes a container is root there, and only there.
+cp "$bin" "$tmp/a/zzcaps"; caps=$(unshare -r python3 -c 'import os, struct, sys
+os.setxattr(sys.argv[1], "security.capability", struct.pack("<5I", 0x2000001, 1 << 7 | 1 << 13, 0, 0, 0))' "$tmp/a/zzcaps" 2>&1)
 time "$bin" --audit --need > "$tmp/audit"; code=$?; tail -1 "$tmp/audit"
 check audit_status "$(head -1 "$tmp/audit") $(tail -1 "$tmp/audit" | cut -f1-4)" \
     "kind	path	package	version	note total	-	-	-"
@@ -218,6 +221,12 @@ findmnt -no OPTIONS -T "$tmp" | grep -qw nosuid && grants="marked to run as user
 check audit_unowned "$(grep zzsetelf "$tmp/audit" | cut -f1,5)" "unowned	$grants; anyone can write to it"
 check audit_setuid_script "$(grep zzsetuid "$tmp/audit" | cut -f1,5)" \
     "unowned	marked to run as user $(id -u), which the kernel does not do for a script; anyone can write to it"
+if [ -z "$caps" ]; then
+    powers="cap_setuid,cap_net_raw" where=" in containers of user $(id -u)"
+    grants="runs with $powers whoever starts it$where"
+    findmnt -no OPTIONS -T "$tmp" | grep -qw nosuid && grants="marked to run with $powers$where, which its mount does not allow"
+    check audit_capabilities "$(grep zzcaps "$tmp/audit" | cut -f5)" "$grants"
+fi
 check audit_hidden "$(grep -c "^unowned.$tmp/b/zz\(p\|odd\)" "$tmp/audit")" 2
 check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.

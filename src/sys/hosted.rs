@@ -45,7 +45,7 @@ pub mod thread {
 }
 
 pub mod call {
-    use rustix::fs::{Access, FlockOperation as Op, OFlags, StatVfsMountFlags, access, flock, statvfs};
+    use rustix::fs::{Access, FlockOperation as Op, OFlags, StatVfsMountFlags, access, flock, getxattr, statvfs};
     use std::{ffi::OsStr, fs::File, io, os::unix::ffi::OsStrExt as _, path::Path};
 
     pub const NONBLOCK: i32 = OFlags::NONBLOCK.bits() as i32;
@@ -68,6 +68,11 @@ pub mod call {
     /// What a mount can refuse: to run a file as its owner, and to run it at all.
     pub const NOSUID: StatVfsMountFlags = StatVfsMountFlags::NOSUID;
     pub const NOEXEC: StatVfsMountFlags = StatVfsMountFlags::NOEXEC;
+
+    /// The powers attached to the program `p`, read into `b`: how many bytes.
+    pub fn capabilities(p: &Path, b: &mut [u8]) -> io::Result<usize> {
+        Ok(getxattr(p, "security.capability", b)?)
+    }
 
     /// Whether `p` is on a mount with `flag`.
     pub fn mounted(p: &Path, flag: StatVfsMountFlags) -> bool {

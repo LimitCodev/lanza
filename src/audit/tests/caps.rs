@@ -1,0 +1,22 @@
+//! File capabilities, as the kernel keeps them.
+
+use crate::audit::caps::read;
+
+#[test]
+fn each_form_of_the_attribute_is_told() {
+    let of = |w: &[u32]| {
+        let b: Vec<u8> = w.iter().flat_map(|w| w.to_le_bytes()).collect();
+        read(&b).map(|(powers, whose)| powers + &whose)
+    };
+    let two = |low, inherited, high| of(&[0x0200_0001, low, inherited, high, 0]);
+    assert_eq!(two(1 << 7 | 1 << 13, 0, 0).unwrap(), "cap_setuid,cap_net_raw");
+    assert_eq!(two(1, 0, 1 << 8 | 1 << 30).unwrap(), "cap_chown,cap_checkpoint_restore,cap_62");
+    assert_eq!(two(u32::MAX, 0, 0x1ff).unwrap(), "every capability");
+    assert_eq!(two(0, 1 << 7, 0), None, "only for who has it already");
+    assert_eq!(of(&[0x0100_0000, 1 << 21, 0]).unwrap(), "cap_sys_admin");
+    assert_eq!(of(&[0x0300_0001, 1 << 10, 0, 0, 0, 1000]).unwrap(), "cap_net_bind_service in containers of user 1000");
+    for odd in [&[0x0400_0000, 1, 0, 0, 0][..], &[0x0200_0000, 1], &[0x0300_0000, 1, 0, 0, 0]] {
+        assert_eq!(of(odd).unwrap(), "capabilities of a form not known here");
+    }
+    assert_eq!(of(&[]), None);
+}
