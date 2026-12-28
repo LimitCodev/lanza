@@ -278,6 +278,9 @@ fn blind_says_whether_there_is_nothing_or_nothing_it_can_read() {
     d.write("var/db/xbps/pkgdb.plist", "");
     assert_eq!(blind(), "xbps packages are not read");
     fs::remove_dir_all(d.0.join("var/db")).unwrap();
+    d.write("var/db/pkg/app-shells/bash-5.3/PF", "bash-5.3");
+    assert_eq!(blind(), "Portage packages are not read");
+    fs::remove_dir_all(d.0.join("var/db")).unwrap();
     d.write("nix/var/nix/db/x", "");
     assert_eq!(blind(), "Nix packages are not read");
     fs::remove_dir_all(d.0.join("nix")).unwrap();

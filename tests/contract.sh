@@ -94,7 +94,7 @@ check state_after_an_error "$wrong"
 
 # A sandbox may show /usr and not /var, where the packages are written down: said, and never taken for a machine without them.
 places=(); for p in var/lib/pacman/local var/lib/dpkg/{info,status,updates,diversions} {usr/,}lib/apk/db/installed nix/var/nix/db \
-    var/db/xbps {usr/lib/sysimage,var/lib}/rpm{,/rpmdb.sqlite,/rpmdb.sqlite-wal}; do places+=(-P "/$p"); done
+    var/db/{xbps,pkg} usr/share/clear/bundles {usr/lib/sysimage,var/lib}/rpm{,/rpmdb.sqlite,/rpmdb.sqlite-wal,/Packages{,.db}}; do places+=(-P "/$p"); done
 hidden() {
     strace -qq -o /dev/null "${places[@]}" -e trace=openat,statx,newfstatat,readlinkat -e inject=openat,statx,newfstatat:error="${error:-ENOENT}" "$bin" "$@"
 }

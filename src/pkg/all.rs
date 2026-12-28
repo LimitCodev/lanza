@@ -23,9 +23,7 @@ pub(super) type All = (Result<Vec<Installed>, &'static str>, Option<String>);
 pub(super) fn all_at(root: &Path, dirs: &[String], mut index: Option<Index>, now: &Now) -> All {
     const AT_WORK: &str = "a package manager is at work";
     // Before anything else: what is on the disk is ahead of its database from the first file on.
-    if root.join(db::PACMAN_LOCK).exists()
-        || held(root, &crate::cache::bytes(Path::new("/proc/locks"), 1 << 20).unwrap_or_default())
-    {
+    if root.join(db::PACMAN_LOCK).exists() || locked(root) {
         return (Err(AT_WORK), None);
     }
     let extra = others(dirs.iter().cloned());
@@ -49,6 +47,10 @@ pub(super) fn all_at(root: &Path, dirs: &[String], mut index: Option<Index>, now
         None => Err("a package database could not be read whole"),
     };
     (found, keep.then_some(new))
+}
+
+pub fn locked(root: &Path) -> bool {
+    held(root, &crate::cache::bytes(Path::new("/proc/locks"), 1 << 20).unwrap_or_default())
 }
 
 /// Whether a process has one of the files that apk and rpm lock while they work, as `locks`, the kernel's list, says.
@@ -87,8 +89,14 @@ pub fn blind(root: &Path) -> Option<String> {
 }
 
 /// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 4] =
-    [("usr/lib/sysimage/rpm", "rpm"), ("var/lib/rpm", "rpm"), ("nix/var/nix/db", "Nix"), ("var/db/xbps", "xbps")];
+const UNREAD: [(&str, &str); 6] = [
+    ("usr/lib/sysimage/rpm", "rpm"),
+    ("var/lib/rpm", "rpm"),
+    ("nix/var/nix/db", "Nix"),
+    ("var/db/xbps", "xbps"),
+    ("var/db/pkg", "Portage"),
+    ("usr/share/clear/bundles", "swupd"),
+];
 
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.
 pub fn unread(root: &Path) -> Option<&'static str> {

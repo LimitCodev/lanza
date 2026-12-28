@@ -75,7 +75,7 @@ pub fn fresh(stamp: &str, began: Duration) -> bool {
 
 /// Opens `p` when it is a regular file of at most `max` bytes. Without blocking: opening a FIFO nobody writes to would
 /// wait for ever, and `/dev/zero` never ends.
-fn open(p: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
+pub fn open(p: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
     let f = fs::File::options().read(true).custom_flags(call::NONBLOCK).open(p)?;
     let m = f.metadata()?;
     if m.is_file() && m.len() <= max { Ok((f, m)) } else { Err(io::ErrorKind::InvalidData.into()) }

@@ -31,7 +31,9 @@ same() {
 }
 packages | sort -u > "$tmp/want"
 # A program of the same name answers before the package does: the version is asked of those that are packages.
-cut -d' ' -f1 "$tmp/want" | xargs env PATH=/nosuch "$bin" > "$tmp/said"
+# Without xargs, which some of these images do not have. No name here has a space.
+# shellcheck disable=SC2046
+env PATH=/nosuch "$bin" $(cut -d' ' -f1 "$tmp/want") > "$tmp/said"
 awk -F'\t' 'NR > 1 && $2 == "pkg" { print $4, $5 }' "$tmp/said" | sort -u > "$tmp/got"
 same packages
 for f in /usr/bin/* /usr/sbin/*; do
@@ -39,6 +41,7 @@ for f in /usr/bin/* /usr/sbin/*; do
     own=$(owner "$f" || true)
     [ -z "$own" ] || printf '%s %s\n' "$f" "$own"
 done > "$tmp/want"
-cut -d' ' -f1 "$tmp/want" | xargs "$bin" | awk -F'\t' 'NR > 1 && $1 != "query" { print $1, $4 }' > "$tmp/got"
+# shellcheck disable=SC2046
+"$bin" $(cut -d' ' -f1 "$tmp/want") | awk -F'\t' 'NR > 1 && $1 != "query" { print $1, $4 }' > "$tmp/got"
 same programs
 exit $fails

@@ -281,19 +281,10 @@ fn an_unsettled_database_is_not_cached() {
     fs::set_permissions(&info, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-#[test]
-fn says_which_package_manager_is_not_read() {
-    let d = Root::new("unread");
-    assert_eq!(unread(&d.0), None);
-    fs::create_dir_all(d.0.join("var/lib/rpm")).unwrap();
-    assert_eq!(unread(&d.0), None, "an empty directory is no database");
-    d.write("var/lib/rpm/rpmdb.sqlite", "");
-    assert_eq!(unread(&d.0), Some("rpm"));
-}
-
 mod distroless;
 mod outside;
 mod rpm;
+mod rpm_forms;
 mod spelling;
 mod text;
 mod versions;

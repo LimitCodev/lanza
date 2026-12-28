@@ -101,7 +101,7 @@ start of the kernel; and what runs on request, as D-Bus services and browser ext
   emptied. Every package would be told as gone and every program as new. When only half
   of dpkg's database is seen, `--state` gives no name. The last line says `not compared: only one of the two has
   packages`, never `same`, and `--need` fails.
-- **Packages it cannot read**, on Void or openSUSE: the last line says so.
+- **Packages it cannot read**, on Void or Gentoo: the last line says so.
 - **A directory of `PATH` whose name is not UTF-8**: it is left out without a word. A program with such a name is told.
 - **That a package manager is at work, when it cannot be seen**: pacman's and dpkg's own files say so, and the kernel's list of
   locks (`/proc/locks`) for apk and rpm. One in another container on the same files is not in that list.
