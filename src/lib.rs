@@ -5,6 +5,7 @@
 #[cfg(test)]
 extern crate alloc;
 
+pub mod agents;
 pub mod appcache;
 pub mod audit;
 pub mod cache;

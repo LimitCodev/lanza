@@ -8,7 +8,7 @@
 mod changes;
 mod kept;
 mod record;
-mod starts;
+pub mod starts;
 mod take;
 
 use crate::sys::prelude::*;

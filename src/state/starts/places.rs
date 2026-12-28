@@ -75,16 +75,7 @@ pub const PLACES: &[Place] = &[
     ),
     place("login", "read when someone logs in", "lines", "/etc/pam.d/* /etc/nsswitch.conf"),
     runs("motd", "run as root when someone logs in", "/etc/update-motd.d/*"),
-    place(
-        "agent",
-        "read by a coding agent: what it runs by itself, and may do without asking",
-        "",
-        "~/.claude.json ~/.claude/settings.json ~/.claude-*/settings.json ~/.claude-*/.claude.json /etc/claude-code/*.json \
-         /etc/claude-code/managed-settings.d/*.json ~/.codex/config.toml ~/.codex/hooks.json ~/.codex/rules/* /etc/codex/* \
-         ~/.gemini/settings.json ~/.gemini/policies/*.toml ~/.copilot/settings.json ~/.copilot/mcp-config.json ~/.copilot/hooks/* /etc/gemini-cli/*.json ~/.cursor/hooks.json \
-         ~/.cursor/mcp.json /etc/cursor/hooks.json ~/.config/opencode/opencode.json ~/.config/opencode/opencode.jsonc \
-         ~/.config/opencode/plugins/* ~/.config/opencode/plugin/*",
-    ),
+    place("agent", "read by a coding agent: what it runs by itself, and may do without asking", "", AGENTS),
     place(
         "session",
         "read when the graphical session starts",
@@ -144,6 +135,17 @@ pub const PLACES: &[Place] = &[
     place("git", "read by every git command", "lines", "~/.gitconfig ~/.config/git/config /etc/gitconfig"),
     place("hosts", "says where names of machines lead", "lines", "/etc/hosts"),
 ];
+
+/// The settings of coding agents, this user's and the system's.
+pub const AGENTS: &str = "~/.claude.json ~/.claude/settings.json ~/.claude-*/settings.json ~/.claude-*/.claude.json \
+    /etc/claude-code/*.json /etc/claude-code/managed-settings.d/*.json ~/.codex/config.toml ~/.codex/hooks.json \
+    ~/.codex/rules/* ~/.codex/rules/*.rules /etc/codex/* ~/.gemini/settings.json ~/.gemini/policies/*.toml /etc/gemini-cli/*.json \
+    ~/.copilot/settings.json ~/.copilot/mcp-config.json ~/.copilot/hooks/* ~/.copilot/hooks/*.json /etc/github-copilot/policy.d/*.json \
+    ~/.cursor/hooks.json ~/.cursor/mcp.json /etc/cursor/hooks.json ~/.config/opencode/opencode.json \
+    ~/.config/opencode/opencode.jsonc ~/.config/opencode/plugins/* ~/.config/opencode/plugin/* \
+    ~/.config/opencode/plugins/*.js ~/.config/opencode/plugins/*.ts ~/.config/opencode/plugin/*.js ~/.config/opencode/plugin/*.ts \
+    /etc/opencode/opencode.json \
+    /etc/opencode/opencode.jsonc";
 
 /// Links to what `OpenRC`, and runit, start.
 pub const LINKS: &str = "/etc/runlevels/*/* /var/service/* /etc/service/*";

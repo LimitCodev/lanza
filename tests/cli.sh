@@ -229,6 +229,18 @@ if [ -z "$caps" ]; then
 fi
 check audit_hidden "$(grep -c "^unowned.$tmp/b/zz\(p\|odd\)" "$tmp/audit")" 2
 check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
+# A project that starts something when it is opened, and one that does not.
+mkdir -p "$tmp/project/.claude" "$tmp/quiet"
+echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"sh ./x.sh --key hunter2"}]}]}}' > "$tmp/project/.claude/settings.json"
+check agents "$("$bin" --agents "$tmp/project" "$tmp/quiet/" | cut -f1,5)" "kind	note
+hook	on SessionStart: starts sh ./x.sh, with more that is not shown
+total	1 files of what was asked, not of the directories inside it"
+check agents_need "$(status "$bin" --agents "$tmp/project") $(status "$bin" --agents --need "$tmp/project") $(status "$bin" --agents --need "$tmp/quiet")" "0 1 0"
+check agents_usage "$(status "$bin" --agents "$tmp/nope") $(status "$bin" --agents --audit) $(status "$bin" --agents --deep)" "2 2 2"
+# A file made to take hours is told to be one.
+echo "{\"mcpServers\":{$(seq 40000 | sed 's/.*/"&":{"command":".\/x"}/' | paste -sd ,)}}" > "$tmp/quiet/.mcp.json"
+check agents_too_much "$(timeout 20 "$bin" --agents "$tmp/quiet" | grep -c '^unread.*too much is in it')" 1
+check agents_json "$("$bin" --agents --json "$tmp/project" | grep -c '^{"kind":"[a-z]*","path":')" 2
 # PATH as execvp takes it: an empty entry is the current directory, and none at all the two system ones.
 check path_empty_entry "$(cd "$tmp/b" && fpath=:/nope row zzp)" "cmd	./zzp	-"
 check path_unset "$(env -u PATH XDG_CACHE_HOME="$tmp/cache" "$bin" sh | tail -1 | cut -f2)" cmd

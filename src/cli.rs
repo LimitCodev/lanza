@@ -7,14 +7,16 @@ use crate::sys::{
     error::Error,
     ffi::OsString,
     io::{self, BufWriter, Write},
+    path::Path,
 };
-use crate::{audit, lookup, out, search, state};
+use crate::{agents, audit, lookup, out, search, state};
 
 const HELP: &str = "\
 usage: lsinstalled NAME...                       is each one installed: path, package, version
        lsinstalled --search [--all] WORDS...     apps and programs matching every word
        lsinstalled --all                         every app and program
        lsinstalled --audit [--all] [--deep]      files that are not as their package installed them
+       lsinstalled --agents [--all] [DIR...]     what coding agents start and may do unasked, by their settings
        lsinstalled --state                       a short id of what is installed now
        lsinstalled --since ID [--all]            what was installed, upgraded or removed after that id
 Lists what is installed on this machine. Not for a project's dependencies. Reads files only: it never runs the programs
@@ -26,7 +28,7 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   kind: cmd (a program: path is what the name runs) | app (a desktop app) | pkg (an installed package of that name;
         note lists its programs) | noexec (there, but it does not run: note says why)
         | missing (note says where it is when it is there but not on PATH)
-  version is the package's, as the package manager (pacman, dpkg, apk or rpm) gives it
+  version is the package's, as the package manager gives it
 --search and --all print: kind name path package version id    20 lines at most, unless --all
 
 --audit prints: kind path package version note    and always ends with a line of kind total
@@ -36,14 +38,21 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   Files that the kernel says nobody changed since their installation are not read; --deep reads every one, and looks on
   every disk for programs that run with more rights than whoever starts them
 
+--agents prints: kind path package version note    and always ends with a line of kind total
+  Of this user and the system, or of the projects in DIR...: look at one before opening it. Nothing is started or judged
+  kind: hook (run at some moment) | task (run when an editor opens the folder) | server (of MCP) | plugin | allowed (needs no
+        question) | text (read as instructions) | unread (it could not be read)
+  path is the settings file; package and version are of the program started. A command can have a password in it: its
+  program and the files it names are shown, and that there is more. An agent may ask before it trusts a project
+
 --state and --since print: kind path package version note    and always end with a line of kind state: its version is the id
   kind: added | changed (a package's note has the version it was) | removed
-  Of: the packages of pacman, dpkg, apk and rpm, the programs on PATH that none of them has, and what starts by itself or
+  Of: the packages of the system, the programs on PATH that none of them has, and what starts by itself or
   lets someone in (units, cron, shells, groups, keys, agents' hooks). Not Flatpak's apps
   The states are kept in this user's cache, the last 64; files changed inside a package are for --audit
 
   --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread;
-              with --since, unless nothing changed
+              with --since, unless nothing changed; with --agents, unless nothing starts or is allowed
   --json      one JSON object per line, null for an empty field
   --          what follows is a name, even if it starts with '-'
 exit: 0 answered, even if something is missing; 1 --need failed or --search found nothing; 2 bad usage";
@@ -51,7 +60,7 @@ exit: 0 answered, even if something is missing; 1 --need failed or --search foun
 /// Runs the command line `args` and returns the exit status.
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> {
     let (mut all, mut json, mut need, mut search, mut flags) = (false, false, false, false, true);
-    let (mut audit, mut deep, mut state, mut since) = (false, false, false, None);
+    let (mut agents, mut audit, mut deep, mut state, mut since) = (false, false, false, false, None);
     let mut words = Vec::new();
     let mut args = args;
     while let Some(a) = args.next() {
@@ -59,6 +68,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         let a = a.into_string().map_err(|a| format!("not valid UTF-8: {}", a.display()))?;
         match a.as_str() {
             "-a" | "--all" if flags => all = true,
+            "--agents" if flags => agents = true,
             "--audit" if flags => audit = true,
             "--deep" if flags => deep = true,
             "--json" if flags => json = true,
@@ -84,16 +94,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
             _ => words.push(a),
         }
     }
-    let machine = usize::from(audit) + usize::from(state) + usize::from(since.is_some());
-    let wrong = match (machine, search || !words.is_empty()) {
-        (2.., _) => Some("one of --audit, --state and --since"),
+    let machine = usize::from(agents) + usize::from(audit) + usize::from(state) + usize::from(since.is_some());
+    let wrong = match (machine, search || !agents && !words.is_empty()) {
+        (2.., _) => Some("one of --agents, --audit, --state and --since"),
         (1, true) => Some("--audit, --state and --since are of the whole machine: they take no names"),
         _ if deep && !audit => Some("--deep goes with --audit only"),
         _ => None,
     };
     let wrong = wrong.or(match (search, all, words.is_empty()) {
         (true, _, true) => Some("--search needs words"),
-        (false, true, false) => Some("--all takes no names; use --search --all WORDS"),
+        (false, true, false) if !agents => Some("--all takes no names; use --search --all WORDS"),
         _ if state && all => Some("--state prints one line; --all lists everything"),
         _ if machine > 0 => None,
         _ if need && (search || all) => Some("--need goes with names only"),
@@ -103,7 +113,15 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     if let Some(w) = wrong {
         return Err(format!("{w} (see --help)").into());
     }
+    if let Some(d) = words.iter().find(|d| agents && !Path::new(d).is_dir()) {
+        return Err(format!("no such directory: {d}").into());
+    }
     let mut o = BufWriter::new(io::stdout().lock());
+    if agents {
+        let clean = agents::run(&mut o, &words, all, json)?;
+        o.flush()?;
+        return Ok(i32::from(need && !clean));
+    }
     if audit {
         let clean = audit::run(&mut o, all, deep, json)?;
         o.flush()?;

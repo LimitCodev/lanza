@@ -11,6 +11,7 @@
 #[cfg(bare)]
 extern crate alloc;
 
+mod agents;
 mod appcache;
 mod audit;
 mod cache;

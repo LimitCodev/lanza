@@ -34,6 +34,7 @@ lsinstalled --all                 # everything, for an inventory
 lsinstalled --state               # a short id of all that is installed
 lsinstalled --since ID            # what was installed, removed or set to start after that id
 lsinstalled --audit               # files that are not as installed, and programs of no package
+lsinstalled --agents DIR          # hooks, MCP servers and permissions that a project brings
 lsinstalled --json NAME...        # one JSON object per line
 ```
 
@@ -52,6 +53,7 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | what an installer left to start by itself, or let in | no | no | same answer |
+| what a cloned project makes an agent start, before it is opened | no | no | yes, starting nothing: [how](docs/agents.md) |
 | which files changed since they were installed | no | yes, reading every file | yes, reading those that may have changed: [how, how fast and what it cannot see](docs/audit.md) |
 
 Packages come from pacman's, dpkg's (also in distroless images), apk's, rpm's, Portage's and xbps's own databases. Those of Flatpak, Nix, snap

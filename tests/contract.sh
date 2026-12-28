@@ -26,6 +26,7 @@ for round in cold cached; do
     check "search_$round" "$(broken "$bin" --search a)"
     check "all_$round" "$(broken "$bin" --all --json)"
     check "audit_$round" "$(forks='' broken "$bin" --audit)"
+    check "agents_$round" "$(broken "$bin" --agents)$(broken "$bin" --agents "$PWD")"
     check "state_$round" "$(broken "$bin" --state)"
     check "since_$round" "$(broken "$bin" --since "$("$bin" --state | tail -1 | cut -f4)")"
 done
@@ -78,9 +79,10 @@ check state_waits "$([ -s "$tmp/waits" ] || echo "it did not wait")"
 # others some, evenly spread from another start each time.
 id=$("$bin" --state | tail -1 | cut -f4)
 one() {
-    said=$(XDG_CACHE_HOME=/proc timeout 20 strace -o /dev/null -e trace="$1" -e inject="$1:error=EIO:when=$2" \
-        "$bin" --state 2> /dev/null | tail -1 | cut -f4)
-    [ "$said" = "$id" ] || [ "$said" = - ] || echo "$1 $2: named $said, and it is $id"
+    all=$(XDG_CACHE_HOME=/proc timeout 20 strace -o /dev/null -e trace="$1" -e inject="$1:error=EIO:when=$2" "$bin" --state 2>&1)
+    status=$? said=$(tail -1 <<< "$all" | cut -f4)
+    # The status is 124 when it took too long, and over 128 when it was killed.
+    [ "$said" = "$id" ] || [ "$said" = - ] || echo "$1 $2: named $said, and it is $id; status $status: $(tail -1 <<< "$all" | cut -c1-200)"
 }
 export -f one; export bin id
 wrong=$(for call in getdents64 faccessat statx readlinkat openat read; do
