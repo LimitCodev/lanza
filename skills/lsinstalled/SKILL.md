@@ -29,6 +29,7 @@ node	missing	-	-	-	there, but not on PATH: /home/me/.nvm/versions/node/v22.10.1/
   why), `missing` starts nothing by that name.
 - Read the note. A `missing` one may be there, but not on `PATH`: run it by the path given, do not install it again. `also ... (shadowed)`
   is another copy, hidden behind the first. `no package database was found` means that packages cannot be seen from here.
+- `a script that ends in exec PROGRAM` (not in 0.1.0): the name is a wrapper, and PROGRAM is what it starts. Ask for that one too.
 - `package` is `-` for what no system package has. The note says so, or what brought it: `npm package typescript 7.1.2`, `pipx package ...`,
   `uv tool ...`, `conda package ...`, `mise tool ...`. Update or remove it with that manager.
 - `version` is the package's. When the exact version of the program matters, run it with `--version`.

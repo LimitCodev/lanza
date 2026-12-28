@@ -65,6 +65,10 @@ also /b/zzp (shadowed); $nobody
 -
 -"
 check shadowed "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+printf '#!/bin/sh\n# why\nexec "%sHOME/b/zzp" -x\n' '$' > "$tmp/b/zzwrap"; printf '#!/bin/sh\nexec %s/gone -x\n' "$tmp" > "$tmp/b/zzlost"
+chmod 755 "$tmp"/b/{zzwrap,zzlost}
+check wrapper "$(HOME=$tmp row zzwrap)" "cmd	/b/zzwrap	a script that ends in exec /b/zzp"
+check wrapper_of_nothing "$(row zzlost)" "cmd	/b/zzlost	a script that ends in exec /gone, which is not there"
 check noexec "$(row zzdenied)" "noexec	/b/zzdenied	there, but not executable: mode 0600"
 check noexec_fails_need "$(status fake --need zzdenied)" 1
 check other_case "$(row zzcase)" "cmd	/b/ZZCase	runs as ZZCase"

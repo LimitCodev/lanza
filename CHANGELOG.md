@@ -8,6 +8,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
   ([docs/root.md](docs/root.md)).
 - The note of a program that no system package has says what brought it, with its version: npm (also through pnpm, yarn and bun), pipx, uv,
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
+- The note of a shell script that ends in `exec PROGRAM` says which program: a `docker` that runs podman, for one
+  ([docs/lsinstalled.md](docs/lsinstalled.md#scripts-that-start-another-program)).
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
 - A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
   permitted" to whoever starts it. It was `cmd`.

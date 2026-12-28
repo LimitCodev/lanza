@@ -28,6 +28,7 @@ pub mod report;
 pub mod search;
 pub mod state;
 pub mod why;
+pub mod wrapper;
 
 /// What the command has in its place: here to be compared with std.
 #[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]

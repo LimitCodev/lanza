@@ -7,7 +7,7 @@ use crate::{
     cmds, desktop,
     fold::fold,
     item::{Action, Item},
-    offpath, out, pkg, rank, search, why,
+    offpath, out, pkg, rank, search, why, wrapper,
 };
 
 mod notes;
@@ -120,9 +120,17 @@ pub fn find(names: &[String]) -> Vec<Answer> {
     out
 }
 
-/// Looks inside the program of an answer: one that cannot start is `noexec`, and an app or package says so.
+/// Looks inside the program of an answer: one that cannot start is `noexec`, and an app or package says so. Of a script that
+/// does, what it hands over to.
 fn does_it_start(a: &mut Answer) {
-    let Some(why) = a.path.as_deref().and_then(why::broken) else { return };
+    let Some(path) = a.path.as_deref() else { return };
+    let mut script = false;
+    let Some(why) = why::inside(path, &mut script) else {
+        if let Some(to) = (script && a.kind == "cmd").then(|| wrapper::note(path)).flatten() {
+            a.note = Some(a.note.take().map_or_else(|| to.clone(), |n| format!("{to}; {n}")));
+        }
+        return;
+    };
     let why = if a.kind == "cmd" { format!("there, but {why}") } else { format!("its program does not run: {why}") };
     let old = a.note.take();
     // The reason first for a program, whose note may go on with a list of copies.

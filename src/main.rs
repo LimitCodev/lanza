@@ -39,6 +39,7 @@ mod sys;
 #[path = "sys/hosted.rs"]
 mod sys;
 mod why;
+mod wrapper;
 
 /// Everything after the start: called by `sys::start`.
 #[cfg(bare)]

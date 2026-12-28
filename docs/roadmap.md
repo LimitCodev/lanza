@@ -5,38 +5,36 @@ Measured state and the reasons behind each number are in [measurements.md](measu
 
 ## `lsinstalled`
 
-The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 and 2 are the extra
-commands they still ran.
+The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 is an extra
+command they still ran.
 
-1. **What a wrapper runs.** `~/.local/bin/docker` is a shell script that `exec`s podman; agents read the file to
-   find out. A cheap answer: the `#!` interpreter, and the target of a one-line `exec`.
-2. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the
+1. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the
    output, or as a filter, would separate them.
-3. **A Nix package by its own name**: it is found only through its programs.
-4. **The program's own version**, read from files, never by running it: a package's version can differ from what the
+2. **A Nix package by its own name**: it is found only through its programs.
+3. **The program's own version**, read from files, never by running it: a package's version can differ from what the
    program prints.
-5. **Another round with agents** on the present command line.
-6. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
+4. **Another round with agents** on the present command line.
+5. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
-7. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
+6. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
    times as fast.
-8. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
+7. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
-9. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
+8. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
    disk are not, and `--state` would name a list with fewer packages.
 
 ## Launcher
 
-10. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+9. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-11. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
+10. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
    click outside closes lanza on X11 only.
-12. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+11. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-13. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+12. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
 
 ## Decided against
 
