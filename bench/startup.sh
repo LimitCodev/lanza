@@ -3,6 +3,7 @@
 #   cmd map_ms ready_ms rss_kb hwm_kb cpu_ms_startup cpu_ms_per_s_idle threads children
 # Usage: bench/startup.sh <lanza binary> [runs=10]. LANZA_BACKEND and LANZA_SCALE pass through to lanza.
 set -eu
+unset WAYLAND_DISPLAY # Else lanza opens there, not on X11.
 bin=$1 n=${2:-10}
 here=$(dirname "$0") med=$(dirname "$0")/../target/measure
 [ -x "$med" ] || cc -O2 -Wall -Wextra -o "$med" "$here/measure.c" -lX11 -lXdamage

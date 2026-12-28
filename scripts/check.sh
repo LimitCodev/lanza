@@ -44,6 +44,12 @@ base() {
     if cargo deny --version > /dev/null 2>&1; then cargo deny --workspace check; else skip "cargo-deny"; fi
     step "e2e"
     if command -v Xvfb > /dev/null || ! command -v podman > /dev/null; then lanza/tests/e2e.sh; else lab/run.sh; fi
+    step "e2e on Wayland"
+    if command -v sway > /dev/null; then lanza/tests/wayland.sh
+    elif command -v podman > /dev/null; then lab/run.sh lanza/tests/wayland.sh; else skip "sway"; fi
+    step "keymaps vs libxkbcommon"
+    build -p lanza --example keytext
+    if command -v xkbcli > /dev/null; then lanza/tests/keymaps.sh target/release/examples/keytext 5; else skip "xkbcli"; fi
 }
 command_() {
     build -p lsinstalled

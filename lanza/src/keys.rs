@@ -78,7 +78,8 @@ pub fn char_of(sym: u32) -> Option<char> {
     match sym {
         // The signs of money too.
         0x20..=0x7e | 0xa0..=0xff | 0x20a0..=0x20ac => char::from_u32(sym),
-        0x0100_0100..=0x0110_ffff => char::from_u32(sym - 0x0100_0000),
+        // Some layouts say those of Latin-1 this way too: × in the French one.
+        0x0100_0020..=0x0110_ffff => char::from_u32(sym - 0x0100_0000).filter(|c| !c.is_control()),
         0x13bc => Some('Œ'),
         0x13bd => Some('œ'),
         0x13be => Some('Ÿ'),
@@ -202,6 +203,7 @@ mod tests {
                 .filter_map(|s| char_of(*s))
                 .collect();
         assert_eq!(typed, "łŁıŋаЪαωאاก€œ");
+        assert_eq!([0x0100_00d7, 0x0100_0007, 0x0100_0085].map(char_of), [Some('×'), None, None]);
         // Dead keys, a hole in a page, one before it, and pages that are not here.
         for none in [0xfe50, 0x1a4 - 0x20, 0x1a4 + 1 + 0xffff_0000, 0x7a0, 0x690, 0x4b1, 0xffff_ffff, 0] {
             assert_eq!(char_of(none), None, "{none:#x}");

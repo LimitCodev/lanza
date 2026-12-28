@@ -1,7 +1,7 @@
 # Working on lsinstalled and lanza
 
 Rules for any change, by a person or an AI agent. Two packages: `lsinstalled` (the root), the command and library that
-say what is installed on a machine, and `lanza/`, an X11 launcher built on it. `lsinstalled` exists to be right first and
+say what is installed on a machine, and `lanza/`, a launcher for X11 and Wayland built on it. `lsinstalled` exists to be right first and
 fast second, and never pulls in X11 or fonts; `lanza`, to be the fastest, leanest launcher there is. A change that makes
 either slower, bigger or less correct without a measured reason does not go in.
 
@@ -9,7 +9,7 @@ either slower, bigger or less correct without a measured reason does not go in.
 
 `scripts/check.sh` must end with `all checks passed`: rustfmt, clippy with `-D warnings` (pedantic, see the allows
 and their reasons in `Cargo.toml`), every test, the release build, shellcheck, the app list against GLib, cargo-deny
-and the e2e tests on Xvfb. Where the host lacks Xvfb or shellcheck it uses the container in `lab/`. A step reported
+and the e2e tests on Xvfb and Sway. Where the host lacks Xvfb, Sway or shellcheck it uses the container in `lab/`. A step reported
 as skipped has not passed.
 
 ## Code

@@ -23,13 +23,15 @@ pub struct Msg {
     pub no_password: &'static str,
     pub no_terminal: &'static str,
     pub no_directory: &'static str,
+    pub no_windows: &'static str,
+    pub no_compositor: &'static str,
 }
 
 pub static EN: Msg = Msg {
     search: "search…",
     no_results: "no results",
     tabs: ["apps", "commands", "windows"],
-    help: "lanza: an application launcher for X11
+    help: "lanza: an application launcher for X11 and Wayland
 
 usage: lanza [apps|commands|windows] [--font PATH]
        lanza dmenu [-p prompt] < lines    prints the line picked
@@ -37,8 +39,8 @@ usage: lanza [apps|commands|windows] [--font PATH]
 keys: type to filter · ↑↓ Ctrl+j/k move · Enter open · Ctrl+Enter in a terminal
       Shift+Enter runs what was typed (commands, dmenu) · Tab next mode · Esc close
 
-environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
-             LANZA_BACKEND=xrender|cpu · LANG=es_* for Spanish · TERMINAL=foot",
+environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default: the monitor's or Xft.dpi/96)
+             LANZA_BACKEND=wayland|xrender|cpu · LANG=es_* for Spanish · TERMINAL=foot",
     unknown_arg: "unknown argument",
     see_help: "see lanza --help",
     font_needs_path: "--font needs a path",
@@ -54,13 +56,15 @@ environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
     no_password: "lanza cannot hide what is typed, so it does not ask for passwords",
     no_terminal: "no terminal found: set TERMINAL",
     no_directory: "no such directory",
+    no_windows: "this compositor does not tell which windows are open",
+    no_compositor: "no Wayland compositor at WAYLAND_DISPLAY",
 };
 
 pub static ES: Msg = Msg {
     search: "buscar…",
     no_results: "sin resultados",
     tabs: ["apps", "comandos", "ventanas"],
-    help: "lanza: lanzador de apps para X11
+    help: "lanza: lanzador de apps para X11 y Wayland
 
 uso: lanza [apps|comandos|ventanas] [--font RUTA]
      lanza dmenu [-p texto] < lineas    imprime la linea elegida
@@ -68,8 +72,8 @@ uso: lanza [apps|comandos|ventanas] [--font RUTA]
 teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en terminal
         Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
 
-entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
-         LANZA_BACKEND=xrender|cpu · LANG=en_* para inglés · TERMINAL=foot",
+entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, la del monitor o Xft.dpi/96)
+         LANZA_BACKEND=wayland|xrender|cpu · LANG=en_* para inglés · TERMINAL=foot",
     unknown_arg: "argumento desconocido",
     see_help: "ver lanza --help",
     font_needs_path: "--font necesita una ruta",
@@ -85,6 +89,8 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     no_password: "lanza no puede ocultar lo que se escribe, así que no pide contraseñas",
     no_terminal: "no se encontró ninguna terminal: define TERMINAL",
     no_directory: "no existe la carpeta",
+    no_windows: "este compositor no dice qué ventanas hay abiertas",
+    no_compositor: "no hay un compositor de Wayland en WAYLAND_DISPLAY",
 };
 
 pub fn for_locale(loc: &str) -> &'static Msg {

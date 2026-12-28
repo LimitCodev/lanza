@@ -3,6 +3,7 @@
 # more than 2/255. (A mean over the window is too weak: text in the wrong color moves it by under 1/255.)
 # Needs a running X server ($DISPLAY), xdotool and ImageMagick. Types "bra" and moves down one row in both.
 set -eu
+unset WAYLAND_DISPLAY # Else lanza opens there, not on X11.
 export LC_ALL=C
 bin=$1 backend=$2 scale=${3:-1}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

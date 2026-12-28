@@ -108,7 +108,7 @@ install -Dm755 target/release/lsinstalled ~/.local/bin/lsinstalled
 | | |
 |---|---|
 | `src/` | `lsinstalled`: the command and its library, one dependency |
-| [`lanza/`](lanza/README.md) | an X11 application launcher built on the library, on screen in under 3 ms |
+| [`lanza/`](lanza/README.md) | an application launcher for X11 and Wayland built on the library, on screen in about 3 ms |
 
 ```sh
 scripts/check.sh      # format, clippy (pedantic), tests, cargo-deny, the app list against GLib, e2e on Xvfb

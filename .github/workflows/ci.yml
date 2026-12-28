@@ -31,11 +31,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: System packages (X for e2e and bench tools, GLib for the app list check)
+      - name: System packages (X and Wayland for e2e and bench tools, GLib for the app list check)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libx11-dev libxdamage-dev \
-            libxtst-dev shellcheck strace python3-gi gir1.2-glib-2.0
+            libxtst-dev shellcheck strace python3-gi gir1.2-glib-2.0 \
+            sway cage wtype grim foot libxkbcommon-dev libxkbcommon-tools
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
