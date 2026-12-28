@@ -9,6 +9,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 - The note of a program that no system package has says what brought it, with its version: npm (also through pnpm, yarn and bun), pipx, uv,
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
+- A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
+  permitted" to whoever starts it. It was `cmd`.
 
 ## 0.1.0, 2026-12-28
 

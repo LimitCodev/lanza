@@ -121,6 +121,7 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 | `not executable: mode 0644` | nobody may run it |
 | `this user cannot run it: mode 0750, owner root:wireshark` | the group or user to be |
 | `on a file system mounted noexec` | the mount |
+| `it is marked to start with cap_net_admin, which is not allowed here` | a container or a sandbox that keeps that [capability](https://man7.org/linux/man-pages/man7/capabilities.7.html) for itself: "Operation not permitted", also for root. Give it to the container (`--cap-add NET_ADMIN`), or start a copy of the program, which is not marked, for what needs no such power |
 | `its interpreter is not there: /opt/venv/bin/python3` | the `#!` line; a virtual environment that was moved |
 | `its interpreter is not there: /bin/sh\r` | the file has Windows line ends |
 | `its interpreter is not on PATH: node` | what `#!/usr/bin/env` looks for |

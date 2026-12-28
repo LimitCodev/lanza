@@ -11,7 +11,7 @@ use crate::sys::{
     path::Path,
     root,
 };
-use crate::{cmds, out};
+use crate::{audit::caps, cmds, out};
 
 /// How much of a script the kernel reads for its `#!` line (`BINPRM_BUF_SIZE`), and how many scripts deep it goes.
 const HEAD: usize = 256;
@@ -59,7 +59,7 @@ pub fn broken(p: &str) -> Option<String> {
             if at == p { why } else { format!("its interpreter does not start: {}: {why}", out::name(&at)) }
         };
         if head.starts_with(ELF) {
-            return elf(&f, &at, head).map(of);
+            return elf(&f, &at, head).or_else(|| withheld(&at)).map(of);
         }
         let Some((interp, arg)) = shebang(head) else {
             // A shell runs it as its own script, unless it looks like no text; bash and zsh tell by the first line.
@@ -168,6 +168,12 @@ fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
     }
     let loader = str::from_utf8(loader.split(|&c| c == 0).next()?).ok()?;
     (loader.starts_with('/') && gone(loader)).then(|| format!("its loader is not there: {}", out::name(loader)))
+}
+
+/// What the kernel wants to give the program at `p` and may not. What a system in `--root` would allow is not known.
+fn withheld(p: &str) -> Option<String> {
+    let powers = caps::withheld(Path::new(p)).filter(|_| root::dir().is_none())?;
+    Some(format!("it is marked to start with {powers}, which is not allowed here"))
 }
 
 /// This machine's name when it does not run code for `machine`; `None` when it does, or may (32-bit code on 64 bits).

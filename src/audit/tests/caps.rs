@@ -1,6 +1,6 @@
 //! File capabilities, as the kernel keeps them.
 
-use crate::audit::caps::read;
+use crate::audit::caps::{lacking, read};
 
 #[test]
 fn each_form_of_the_attribute_is_told() {
@@ -19,4 +19,21 @@ fn each_form_of_the_attribute_is_told() {
         assert_eq!(of(odd).unwrap(), "capabilities of a form not known here");
     }
     assert_eq!(of(&[]), None);
+}
+
+#[test]
+fn powers_that_the_kernel_would_refuse() {
+    const NET: u32 = 1 << 12 | 1 << 13;
+    let of =
+        |w: &[u32], most, handed| lacking(&w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>(), most, handed);
+    let two = [0x0200_0001, NET, 0, 0, 0];
+    assert_eq!(of(&two, u64::MAX, 0), None);
+    assert_eq!(of(&two, 1 << 13, 0), Some(1 << 12));
+    assert_eq!(of(&[0x0200_0000, NET, 0, 0, 0], 0, 0), None, "not from the start: it runs with less");
+    assert_eq!(of(&[0x0200_0001, NET, NET, 0, 0], 0, 1 << 12), Some(1 << 13), "handed on by who starts it");
+    assert_eq!(of(&two, 0, u64::MAX), Some(u64::from(NET)), "it does not take what it is handed");
+    assert_eq!(of(&[0x0200_0001, 0, 0, 1 << 7, 0], u64::from(u32::MAX), 0), Some(1 << 39));
+    assert_eq!(of(&[0x0100_0001, NET, 0], 0, 0), Some(u64::from(NET)));
+    assert_eq!(of(&[0x0300_0001, NET, 0, 0, 0, 1000], 0, 0), None, "of another container");
+    assert_eq!((of(&[0x0400_0001, NET], 0, 0), of(&[], 0, 0)), (None, None));
 }
