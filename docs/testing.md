@@ -28,6 +28,7 @@ last two download images. `command`, `audit` and `arches` run on an x86_64 and o
 | `lanza/tests/e2e.sh`, `lanza/tests/wayland.sh` | the launcher driven with keys and a pointer, on Xvfb and in a Sway without a screen; the same pixels on both |
 | `lanza/tests/keymaps.sh` | what each key types on Wayland, for one of each five layouts of xkeyboard-config, against libxkbcommon; without the 5, for all |
 | `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine, Fedora, openSUSE, Oracle Linux 9, Rocky Linux 8, Amazon Linux 2, Void and Gentoo: name and version of every package, and the owner of every program, as its own package manager gives them. In a distroless image, that packages are found |
+| `tests/powers.sh` | in five containers that allow different capabilities, 40 ways each to mark a program: `noexec` when the kernel refuses to start it, and only then |
 
 ## A change that must not change an answer
 

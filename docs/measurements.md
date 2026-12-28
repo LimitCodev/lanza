@@ -647,6 +647,12 @@ The binary is 19 KB bigger, and the calls to the kernel are the same 55. With th
 has no cache, 2.6 ms; of an image mounted in the container, 2.9. Each path costs the kernel several calls and not one. `--root / --audit`
 reads every file and took 76 ms, where `--audit` takes 65 and `--audit --deep` 107.
 
+## Capabilities that are withheld
+
+One attribute more is read of each program that runs. `bench/cost.c`, medians of 400 alternating rounds, three times; the middle one, in
+microseconds, on an idle Ryzen 7 5825U, December 2026: `sh` 365 before and 371 after, eight programs 557 and 566. Without it the answer was
+wrong: in a container as podman makes it, the kernel refused 16 of the 40 programs marked in different ways, and all were `cmd`.
+
 ## Without std on `aarch64` too
 
 On GitHub's ARM runner (Ubuntu 24.04), the command against the same source on std and a static C library. Medians of 500 alternating

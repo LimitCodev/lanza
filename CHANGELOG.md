@@ -7,6 +7,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 - `--root DIR`: names, `--search`, `--all` and `--audit` of a system that is not running, such as a container image or a mounted disk
   ([docs/root.md](docs/root.md)).
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
+- A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
+  permitted" to whoever starts it. It was `cmd`.
 
 ## 0.1.0, 2026-12-28
 

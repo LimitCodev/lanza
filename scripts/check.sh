@@ -118,6 +118,7 @@ distros() {
         gcr.io/distroless/base-debian13:latest --need libc6 tzdata zlib1g) || bad=1
     echo "$said"
     grep -qP '^libc6\tpkg\t-\tlibc6\t2\.' <<< "$said" || bad=1
+    step "powers"; tests/powers.sh "$engine" || bad=1
     [ $bad = 0 ] || exit 1
 }
 case "${1:-all}" in

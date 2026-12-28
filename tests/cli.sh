@@ -233,6 +233,18 @@ if [ -z "$caps" ]; then
     findmnt -no OPTIONS -T "$tmp" | grep -qw nosuid && grants="marked to run with $powers$where, which its mount does not allow"
     check audit_capabilities "$(grep zzcaps "$tmp/audit" | cut -f5)" "$grants"
 fi
+# Where one of them is withheld the kernel does not start it. What it does is seen by starting it.
+if [ -z "$caps" ] && command -v setpriv > /dev/null; then
+    # shellcheck disable=SC2016
+    within() { unshare -r setpriv "$@" sh -c '"$1" --version > /dev/null 2>&1; echo "$?"; "$2" "$1" | tail -n 1 | cut -f 2,6' - "$tmp/a/zzcaps" "$bin"; }
+    check powers_all "$(within --nnp)" "0
+cmd	$nobody"
+    without="126
+noexec	there, but it is marked to start with cap_net_raw, which is not allowed here; $nobody"
+    findmnt -no OPTIONS -T "$tmp" | grep -qw nosuid && without="0
+cmd	$nobody"
+    check powers_withheld "$(within --bounding-set -net_raw)" "$without"
+fi
 check audit_hidden "$(grep -c "^unowned.$tmp/b/zz\(p\|odd\)" "$tmp/audit")" 2
 check audit_usage "$(status "$bin" --audit sh) $(status "$bin" --deep) $(status "$bin" --audit --search a)" "2 2 2"
 # A project that starts something when it is opened, and one that does not.
