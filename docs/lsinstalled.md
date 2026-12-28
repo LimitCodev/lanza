@@ -56,8 +56,8 @@ A name is tried in this order, and the first that fits answers:
    that path. It is still `missing`, and `--need` fails: its name starts nothing. One that does not start is told only when no other does,
    with the reason: `there, but not on PATH, and does not run: PATH: its loader is not there: ...`. The same is said of a
    Homebrew formula or a snap, which are `pkg` all the same, and beside a program on `PATH` that is `noexec`. The list of places is in
-   `src/offpath.rs`. If a search would show something, the note says how many: `partial matches: 3, see lsinstalled
-   --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`) is told to be one, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
+   `src/offpath.rs`. If a search would show something, the note names up to three, `partial matches: codium, vscodium`, or says how many:
+   `partial matches: 9, see lsinstalled --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`, `git@2`) is told to be one, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
    in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
    A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
 

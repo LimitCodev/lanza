@@ -29,17 +29,26 @@ pub fn some(v: &[String], n: usize) -> String {
     v[..v.len().min(n)].join(", ") + &more
 }
 
-/// For a missing name, whether a search would show anything: without it, a reader has to run one to be sure.
+/// For a missing name, what a search would show, or how much: without it, a reader has to run one to be sure.
 pub fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<String> {
     let toks = rank::tokens(query);
     let hit = |it: &Item| rank::tier(it, &toks).is_some();
-    let n = apps.iter().filter(|it| hit(it)).count() + search::programs(progs, &toks).filter(hit).count();
-    (n > 0).then(|| format!("partial matches: {n}, see lsinstalled --search {}", out::shell(query)))
+    let apps = apps.iter().filter(|it| hit(it)).map(|it| it.name.clone());
+    let mut names: Vec<String> = apps.chain(search::programs(progs, &toks).filter(hit).map(|it| it.name)).collect();
+    names.sort_unstable();
+    names.dedup();
+    match names.len() {
+        0 => None,
+        1..=3 => Some(format!("partial matches: {}", names.join(", "))),
+        n => Some(format!("partial matches: {n}, see lsinstalled --search {}", out::shell(query))),
+    }
 }
 
 /// For a missing name that no program or package can have: what was asked, and how to ask it.
 pub fn odd(query: &str) -> Option<String> {
-    if let Some(i) = query.find(['<', '>', '=']).filter(|i| *i > 0) {
+    // As npm and Homebrew write it.
+    let at = query.rfind('@').filter(|i| query[i + 1..].starts_with(|c: char| c.is_ascii_digit()));
+    if let Some(i) = query.find(['<', '>', '=']).or(at).filter(|i| *i > 0) {
         let name = query[..i].trim_end_matches(['~', '!', ' ']);
         return Some(format!("names are asked without a version: lsinstalled {}", out::shell(name)));
     }
