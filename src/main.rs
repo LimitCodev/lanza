@@ -26,6 +26,7 @@ mod locale;
 mod lookup;
 mod needle;
 mod offpath;
+mod origin;
 mod out;
 mod pkg;
 mod rank;

@@ -12,7 +12,7 @@ use crate::{
 
 mod notes;
 pub use notes::some;
-use notes::{brings, closed, leads, odd, partial, shut};
+use notes::{brings, closed, leads, odd, partial, shut, unowned};
 
 pub struct Answer {
     pub query: String,
@@ -116,18 +116,7 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             a.note = Some(a.note.take().map_or_else(|| there.clone(), |n| format!("{n}; {there}")));
         }
     }
-    let mut unowned = out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()).peekable();
-    // Whoever reads `-` cannot tell "of no package" from "not known", and asks the package manager.
-    let blind = unowned.peek().and_then(|_| pkg::blind(Path::new("/")));
-    for a in unowned {
-        let why = match &blind {
-            Some(_) if !a.files.iter().any(|f| pkg::could_have(f)) => continue,
-            Some(b) => b,
-            None if pkg::partial() => pkg::PART,
-            None => "no system package has it",
-        };
-        a.note = Some(a.note.take().map_or_else(|| why.into(), |n| format!("{n}; {why}")));
-    }
+    unowned(&mut out);
     out
 }
 
