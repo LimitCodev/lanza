@@ -18,12 +18,12 @@ fn of_claudes_own_file_only_what_it_runs() {
         ));
     };
     with(8, "", "x");
-    assert_eq!(m.since(&before), [format!("/home/me/.claude.json: {AGENT}")]);
+    assert_eq!(m.since(&before), [format!("/home/me/.claude.json: {AGENT}; with p.mcpServers.a}}")]);
     let one = m.state();
     with(9, r#""/new": {"mcpServers": { }, "allowedTools": []},"#, "x");
     assert_eq!(m.since(&one), [""; 0], "a counter, and a project that runs nothing");
     with(9, "", "y");
-    assert_eq!(m.since(&one), [format!("/home/me/.claude.json: {AGENT}; which part of it changed is not known")]);
+    assert_eq!(m.since(&one), [format!("/home/me/.claude.json: {AGENT}; changed in it: p.mcpServers.a}}")]);
     with(9, r#""\u0068ooks": {"Stop": ["z"]},"#, "x");
     assert_eq!(m.since(&one).len(), 1, "a key written in another way");
     let of = |p: &str, q: &str| {
@@ -53,7 +53,7 @@ fn other_settings_of_agents_count_whole_and_for_every_account() {
     m.put("/home/me/.claude-work/settings.json", r#"{"permissions": {"defaultMode": "bypassPermissions"}}"#);
     assert_eq!(
         m.since(&before),
-        [format!("/home/me/.claude-work/settings.json: {AGENT}; which part of it changed is not known")]
+        [format!("/home/me/.claude-work/settings.json: {AGENT}; new in it: permissions.defaultMode")]
     );
 }
 

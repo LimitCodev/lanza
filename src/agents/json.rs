@@ -211,6 +211,13 @@ impl<'t> Parser<'t> {
             i += ["\r\n", "\n"].iter().find(|n| rest[i..].starts_with(**n)).map_or(0, |n| n.len());
         }
         while !rest[i..].starts_with(&end) {
+            let odd = |c: u8| matches!(c, b'"' | b'\'' | b'\\' | b'\n' | b'\r');
+            let plain = rest[i..].bytes().position(odd).unwrap_or(rest.len() - i);
+            if plain > 0 {
+                out += &rest[i..i + plain];
+                i += plain;
+                continue;
+            }
             let c = rest[i..].chars().next()?;
             i += c.len_utf8();
             // A string that is on one line ends with it for some readers.

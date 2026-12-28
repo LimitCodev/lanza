@@ -63,6 +63,10 @@ echo ". nvm.sh" >> "$tmp/home/.bashrc"
 check starts "$(rows --since "$id")" "added	/home/.config/systemd/user/default.target.wants/zz.service	starts by itself, with default.target
 changed	/home/.bashrc	read when a shell starts: 2 lines, was 1"
 check starts_need "$(need --since "$id")" 1
+mkdir -p "$tmp/home/.claude"; f=$tmp/home/.claude/settings.json; echo '{"model":"a","env":{"KEY":"hunter2"}}' > "$f"; id=$(state)
+echo '{"model":"b","env":{"KEY":"hunter2"},"hooks":{"SessionStart":[{"command":"hunter2"}]}}' > "$f"
+check agent_part "$(rows --since "$id" | cut -f3 | cut -d\; -f2-)" " new in it: hooks.SessionStart; changed in it: model"
+check agent_text "$(grep -rc hunter2 "$tmp/cache" | grep -vc ':0$')" 0
 mkdir "$tmp/other"; id=$(state)
 check another_home "$(home=$tmp/other need --since "$id") $(home=$tmp/other last --since "$id" | grep -c 'HOME is another one now')" "1 1"
 check no_home "$(home='' need --since "$(home='' state)")" 0

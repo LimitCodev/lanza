@@ -252,3 +252,4 @@ fn a_file_that_became_a_link_says_where_it_leads() {
 }
 
 mod doors;
+mod parts;
