@@ -1,7 +1,7 @@
 # lsinstalled
 
-A system inventory and audit tool for AI agents and scripts: what is installed on a Linux machine, with path, package and
-version, what changed since, and which files are not as they were installed.
+Tells AI agents and scripts what is installed on a Linux machine: packages, programs, desktop apps and files, with path,
+package and version, what changed since, and which files are not as their package installed them.
 
 ```sh
 $ lsinstalled git rg zlib docker nosuch
@@ -58,6 +58,17 @@ Every mode is an option, never a bare word, so no program name can be taken for 
 
 Packages come from pacman's, dpkg's (also in distroless images), apk's, rpm's, Portage's and xbps's own databases. Those of Flatpak, Nix, snap
 and Homebrew are told by their paths. On other systems (Clear Linux) programs and apps are found, and `package` is `-`.
+
+### When to use something else
+
+| for | use |
+|---|---|
+| a list of all that an image or a directory brings, to look for known vulnerabilities | [syft](https://github.com/anchore/syft) and a scanner that reads it |
+| questions in SQL, also over many machines and all the time | [osquery](https://github.com/osquery/osquery) |
+| whether an MCP server or a skill is dangerous | [agent-scan](https://github.com/snyk/agent-scan), which starts the servers to ask them, once you agree, and needs a token of Snyk |
+| packages of npm, PyPI and others known to be compromised, on a developer's machine | [bumblebee](https://github.com/perplexityai/bumblebee) |
+
+`lsinstalled` is about one machine, needs no account and answers for a name in about a millisecond. It says what there is, and judges nothing.
 
 ## For AI agents
 
