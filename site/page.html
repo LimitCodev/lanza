@@ -6,19 +6,19 @@
 <title>lsinstalled: what is installed on a Linux machine, for AI agents and scripts</title>
 <meta name="description" content="An open source command that tells AI agents and scripts what is installed on a Linux machine: path, package, version, hidden copies, what changed and which files were altered.">
 <link rel="canonical" href="{base}">
-<meta name="theme-color" content="#0A0E1A">
+<meta name="theme-color" content="#EEF2F1">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="It's installed. But which one runs?">
-<meta property="og:description" content="lsinstalled answers with one line per name: path, package, version and hidden copies.">
+<meta property="og:title" content="Your AI agent asks. Your machine answers.">
+<meta property="og:description" content="lsinstalled is a small Linux command that tells AI agents and scripts which programs a machine has, where they are, and which ones cannot start.">
 <meta property="og:url" content="{base}">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="{base}assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A beam of light reaches the first docker in PATH; the second one is in its shadow.">
+<meta property="og:image:alt" content="An agent, drawn as a green terminal, asks a laptop, a desktop and a server. Each has lsinstalled inside, drawn as a small cyan cube.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preload" href="assets/stencil.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"lsinstalled","codeRepository":"{repo}","description":"Tells AI agents and scripts what is installed on a Linux machine: packages, programs, apps and files, what changed since, and which files were altered.","programmingLanguage":"Rust","runtimePlatform":"Linux","license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"LimitCodev","url":"https://github.com/LimitCodev"}}</script>
@@ -26,88 +26,142 @@
 <script type="module" src="assets/main.js"></script>
 </head>
 <body>
+<canvas class="behind" aria-hidden="true"></canvas>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="#main" aria-label="lsinstalled, home"><img src="assets/icon.svg" width="28" height="28" alt=""><span>lsinstalled</span></a>
-  <nav aria-label="Sections" tabindex="-1"><span aria-hidden="true">PATH=</span><a href="#demo">/demo</a><span aria-hidden="true">:</span><a href="#install">/install</a><span aria-hidden="true">:</span><a href="#also">/also</a><span aria-hidden="true">:</span><a href="#speed">/speed</a><span aria-hidden="true">:</span><a href="#questions">/questions</a></nav>
+  <nav aria-label="Sections"><a href="#inside">Look inside</a><a href="#packages">Packages</a><a href="#answers">What agents do</a><a href="#also">What changed</a><a href="#speed">Speed</a><a href="#made">Made of</a><a href="#questions">Questions</a></nav>
   <a class="code-link" href="{repo}">GitHub</a>
+  <a class="button small go-install" href="#install">Install</a>
   <button class="pause" type="button" data-pause="Pause the motion" data-play="Resume the motion" aria-label="Pause the motion"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path class="bars-icon" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/><path class="play" d="M6 3l11 7-11 7z"/></svg></button>
 </header>
 
 <main id="main">
 <section class="hero">
   <div class="words">
-    <h1>It's installed. <span>But which one runs?</span></h1>
+    <h1>Your AI agent asks. <span>Your machine answers.</span></h1>
     <div>
-      <p>An open source Linux command for AI agents and scripts. Give it a name: it tells which file runs, what package it is from and which copy it hides.</p>
-      <p class="actions"><button type="button" class="button" data-copy="#commands" data-done="Copied: paste it in a terminal">Copy the install commands</button></p>
+      <p><b>lsinstalled</b> is a small Linux command. It runs on a machine and tells AI agents and scripts which programs are there, where, and which ones cannot start.</p>
+      <p class="actions"><a class="button" href="#install">Install it</a></p>
     </div>
   </div>
-  <div class="machine" id="demo" role="group" aria-label="Simulation of a sample machine">
-    <div class="board">
-      <div class="lamp">
-        <form><label for="name">$ lsinstalled</label><input id="name" value="docker" size="10" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Name to ask about"></form>
-        <p class="names" role="group" aria-label="Names to try"></p>
+  <div class="room" role="group" aria-label="Simulation: an agent asks three machines">
+    <svg class="wire" aria-hidden="true"><path class="tail"/><path class="sheath"/><path class="core"/></svg>
+    <div class="agent">{robot}
+      <div class="talk">
+        <p class="who">AI agent</p>
+        <p class="wants">Is docker on this server?</p>
+        <p class="runs">server$ lsinstalled docker</p>
+        <p class="gets"><b>cmd</b> <span>/usr/bin/docker · docker 29.1.3-1</span></p>
+        <p class="does">Yes, version 29.1.3. There is no need to install it.</p>
       </div>
-      <ol class="path" aria-label="Directories of PATH, in order" data-up="Move earlier" data-down="Move later" data-on="On PATH"></ol>
-      <svg class="live" aria-hidden="true"></svg>
-      <svg class="still-wide" viewBox="0 0 1440 380" role="img" aria-label="Light travels along PATH. The docker in ~/.local/bin takes it; the one in /usr/bin stays in its shadow.">{wide}</svg>
-      <svg class="still-tall" viewBox="0 0 328 270" aria-hidden="true">{tall}</svg>
     </div>
-    <div class="told">
-      <p class="say" aria-live="polite">The docker in ~/.local/bin runs. It hides the one in /usr/bin. No package brought it.</p>
-      <div class="which"><code>which docker</code> <span>/home/me/.local/bin/docker</span></div>
-      <div class="ours"><code>lsinstalled docker</code><dl class="result"><div><dt>kind</dt><dd>cmd</dd></div><div><dt>path</dt><dd>/home/me/.local/bin/docker</dd></div><div><dt>package</dt><dd>-</dd></div><div><dt>version</dt><dd>-</dd></div><div><dt>note</dt><dd>also /usr/bin/docker (shadowed); no system package has it</dd></div></dl></div>
-      <p class="rule">PATH is the list of directories where a shell looks for a program, and the first that has it wins. Drag one to another place, or switch it off. The machine is invented; the rule is the program's own, <a href="{repo}/blob/main/site/test/lookup.test.mjs">compared with it in all 512 cases</a>.</p>
+    <div class="floor">
+      <button type="button" class="m" style="--i:0" data-name="node" data-dirs="~/.local/bin:/usr/local/bin:/usr/bin" data-wants="Can I run node on this laptop?" data-does="It is here after all. I will use that one, and not install it twice." aria-pressed="false">{laptop}<span class="label">Laptop</span></button>
+      <button type="button" class="m" style="--i:1" data-name="black" data-dirs="~/.local/bin:/usr/local/bin:/usr/bin" data-wants="Does black work on this desktop?" data-does="It is broken, and hides a good one. I will run /usr/bin/black." aria-pressed="false">{desktop}<span class="label">Desktop</span></button>
+      <button type="button" class="m" style="--i:2" data-name="docker" data-dirs="/usr/bin:/usr/local/bin" data-wants="Is docker on this server?" data-does="Yes, version 29.1.3. There is no need to install it." aria-pressed="true">{server}<span class="label">Server</span></button>
+    </div>
+    <p class="packet" aria-hidden="true"></p>
+  </div>
+  <p class="note">A simulation: the agent and the machines are invented, and the answers are <a href="{repo}/blob/main/site/test/lookup.test.mjs">what the command says</a> of machines like these, shortened. The cube is lsinstalled, one file that stays in each machine. The agent runs it there; it never opens the network.</p>
+</section>
+
+<div class="body"><div class="trunk" aria-hidden="true"></div><div class="rides" aria-hidden="true">{cube}</div>
+<section class="inside-one" id="inside" aria-labelledby="inside-title">
+  <p class="stop" aria-hidden="true">/usr/bin</p>
+  <h2 id="inside-title">Look inside a machine</h2>
+  <p class="lead">Linux looks for a program in a few folders, one after the other, and starts the first copy it finds. That list of folders is called PATH. Pick a name and follow the cube.</p>
+  <div class="names" role="group" aria-label="Names to ask about"></div>
+  <div class="demo" id="demo">
+    <div class="cabinet">
+      <ol class="path" aria-label="Folders of PATH, in order" data-up="Search it earlier" data-runs="is used" data-hidden="hidden" data-broken="broken" data-off="not on PATH"></ol>
+      <div class="drawer off" data-dir="nvm"><p class="plate">~/.nvm/…/bin <span>not on PATH</span></p><p class="files"></p></div>
+      <div class="drawer packs" data-dir="packages"><p class="plate">What the system's packages brought</p><p class="files"></p></div>
+      <div class="walker" aria-hidden="true">{cube}</div>
+    </div>
+    <div class="answer">
+      <p class="say" aria-live="polite">The one in ~/.local/bin is used. It hides the one in /usr/bin. No package brought it.</p>
+      <div class="ours"><code>$ lsinstalled docker</code><dl class="result"><div><dt>kind</dt><dd>cmd</dd></div><div><dt>path</dt><dd>/home/me/.local/bin/docker</dd></div><div><dt>package</dt><dd>-</dd></div><div><dt>version</dt><dd>-</dd></div><div><dt>note</dt><dd>also /usr/bin/docker (shadowed); no system package has it</dd></div></dl></div>
+      <div class="which"><code>$ which docker</code> <span>/home/me/.local/bin/docker</span></div>
     </div>
   </div>
+  <p class="note">The machine is invented; the rule is the program's own, <a href="{repo}/blob/main/site/test/lookup.test.mjs">compared with it in all 512 cases</a>.</p>
   <template id="say"
-    data-cmd="The one in {dir} runs."
+    data-cmd="The one in {dir} is used."
     data-noexec="The one in {dir} comes first and does not start: its interpreter is gone."
     data-hides="It hides the one in {dirs}."
     data-owned="It belongs to the package {package}."
     data-unowned="No package brought it."
     data-runs="It is a package, and its program is called {program}."
     data-none="It is a package with no programs: installed, with nothing to run."
-    data-blocked="The package is installed, but with this PATH its program does not run by name."
-    data-off="It is installed in {dirs}, and this PATH does not go there. An agent that sees nothing installs it again."
-    data-offbroken="There is one in {dirs}, off PATH, and it does not start either."
+    data-blocked="The package is installed, but its program does not start by name."
+    data-off="It is installed in {dirs}, where this PATH does not go. An agent that sees nothing may install it again."
     data-missing="It is not on this machine. Now you can install it."
-    data-unknown="This sample machine has nothing to say of that name. Try docker, black or node; yours knows many more."
-    data-silent="says nothing"></template>
+    data-silent="(says nothing)"
+    data-looking="Looking…"></template>
+</section>
+
+<section class="packages" id="packages" aria-labelledby="packages-title">
+  <div class="stock">
+    <p class="stop" aria-hidden="true">/var/lib</p>
+    <h2 id="packages-title">A Linux system is built from packages</h2>
+    <p class="lead">Each distribution delivers them in its own way and keeps a record of what it installed, in its own place. lsinstalled reads those records, so it can tell which package brought a file, and which files no package brought.</p>
+    <div class="names distros" role="group" aria-label="Distributions"><button type="button" data-by="pacman" data-at="/var/lib/pacman/local" data-own="pacman" aria-pressed="true">Arch Linux</button><button type="button" data-by="dpkg" data-at="/var/lib/dpkg" data-own="dpkg-query" aria-pressed="false">Debian 13</button><button type="button" data-by="dpkg" data-at="/var/lib/dpkg" data-own="dpkg-query" aria-pressed="false">Debian 12</button><button type="button" data-by="dpkg" data-at="/var/lib/dpkg" data-own="dpkg-query" aria-pressed="false">Ubuntu 24.04</button><button type="button" data-by="apk" data-at="/lib/apk/db/installed" data-own="apk" aria-pressed="false">Alpine</button><button type="button" data-by="rpm" data-at="/usr/lib/sysimage/rpm" data-own="rpm" aria-pressed="false">Fedora</button><button type="button" data-by="rpm" data-at="/usr/lib/sysimage/rpm" data-own="rpm" aria-pressed="false">openSUSE Leap</button><button type="button" data-by="rpm" data-at="/var/lib/rpm" data-own="rpm" aria-pressed="false">Oracle Linux 9</button><button type="button" data-by="rpm" data-at="/var/lib/rpm" data-own="rpm" aria-pressed="false">Rocky Linux 8</button><button type="button" data-by="rpm" data-at="/var/lib/rpm" data-own="rpm" aria-pressed="false">Amazon Linux 2</button><button type="button" data-by="xbps" data-at="/var/db/xbps" data-own="xbps-query" aria-pressed="false">Void</button><button type="button" data-by="Portage" data-at="/var/db/pkg" data-own="Portage" aria-pressed="false">Gentoo</button></div>
+    <dl class="crate"><div><dt>Delivered by</dt><dd class="brings">pacman</dd></div><div><dt>Recorded in</dt><dd class="keeps">/var/lib/pacman/local</dd></div><div><dt>Our answers are compared with</dt><dd class="asks-it">pacman</dd></div></dl>
+    <p class="note">On every pull request these twelve images are started as containers, and what lsinstalled says of their packages and programs has to be the same as what their own tool says: <a href="{repo}/blob/main/tests/distro.sh">the test</a>.</p>
+  </div>
+  <canvas class="wall" role="img" aria-label="Tux, the penguin of Linux, built of parcels. A light goes over them one after another."></canvas>
+</section>
+
+<section class="answers" id="answers" aria-labelledby="answers-title">
+  <p class="stop" aria-hidden="true">stdout</p>
+  <h2 id="answers-title">One line in, one decision out</h2>
+  <p class="lead">Every answer has a kind. It is one word, so that an agent does not have to guess what a wall of text means.</p>
+  <ol class="belts">
+    <li><div class="belt"><p class="card" lang="en">docker <b>cmd</b> <span>/usr/bin/docker</span></p></div>{reader}<p class="next"><b>Use it</b> It is there, and this user may run it.</p></li>
+    <li class="bad"><div class="belt"><p class="card" lang="en">black <b>noexec</b> <span>its interpreter is not there</span></p></div>{reader}<p class="next"><b>Fix it</b> A file is there, and it does not start.</p></li>
+    <li><div class="belt"><p class="card" lang="en">ripgrep <b>pkg</b> <span>runs as rg</span></p></div>{reader}<p class="next"><b>Call it rg</b> The package has another name than its program.</p></li>
+    <li class="bad"><div class="belt"><p class="card" lang="en">node <b>missing</b> <span>there, but not on PATH</span></p></div>{reader}<p class="next"><b>Use its path</b> It is here, where PATH does not go.</p></li>
+    <li class="none"><div class="belt"><p class="card" lang="en">terraform <b>missing</b> <span>with nothing to add</span></p></div>{reader}<p class="next"><b>Install it</b> It was not found in any place it knows.</p></li>
+  </ol>
+  <p class="note">The answers are shortened. This is what an agent can do with each one; what yours does is its own decision. A script reads nothing: with <code>--need</code>, the command fails when something is not there.</p>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-title">
-  <h2 id="install-title">One file, and no library to install</h2>
+  <p class="stop" aria-hidden="true">~/.local/bin</p>
+  <div class="head"><h2 id="install-title">Put the cube in your machine</h2><div class="show" aria-hidden="true">{laptop}</div></div>
+  <p class="lead">It is one file and needs no library.</p>
   <div class="how">
     <div>
-      <h3>In your terminal</h3>
+      <h3>1. In your terminal</h3>
       <p>For Linux on <code>x86_64</code> and <code>aarch64</code>. It installs nothing that does not match its checksum. <code>~/.local/bin</code> has to be on your PATH, and on your agent's.</p>
-      <div class="code"><pre tabindex="0"><code id="commands"># 1. Download the program and its checksum
+      <div class="code"><pre><code id="commands"># 1. Download the program and its checksum
 file=lsinstalled-$(uname -m)-linux
 from={repo}/releases/latest/download
 curl -fL --remote-name-all "$from/$file" "$from/SHA256SUMS"
 # 2. Check it, and only then install it
 grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
-  install -Dm755 "$file" ~/.local/bin/lsinstalled</code></pre><button type="button" class="copy" data-copy="#commands" data-done="Copied">Copy commands</button></div>
+  install -Dm755 "$file" ~/.local/bin/lsinstalled</code></pre><button type="button" class="copy" data-copy="#commands" data-refused="Selected: press Ctrl+C" data-done="Copied">Copy commands</button></div>
     </div>
     <div>
-      <h3>In your agent</h3>
+      <h3>2. In your agent</h3>
       <p>Paste this into <code>AGENTS.md</code>, or <code>~/.claude/CLAUDE.md</code> for Claude Code.</p>
-      <div class="code"><pre tabindex="0" lang="en"><code id="instruction">To learn what this machine has, run `lsinstalled NAME...`: it tells whether programs, apps or packages are installed, with path, package and version.</code></pre><button type="button" class="copy" data-copy="#instruction" data-done="Copied">Copy instruction</button></div>
+      <div class="code"><pre lang="en"><code id="instruction">To learn what this machine has, run `lsinstalled NAME...`: it says whether programs, apps or packages are installed, with path, package and version.</code></pre><button type="button" class="copy" data-copy="#instruction" data-refused="Selected: press Ctrl+C" data-done="Copied">Copy instruction</button></div>
     </div>
   </div>
   <p>To build it with Rust instead, and for every option, column and exit code: <a href="{repo}#install">the README</a>.</p>
 </section>
 
 <section class="also" id="also" aria-labelledby="also-title">
-  <h2 id="also-title">It also tells what nobody told you</h2>
-  <article>
-    <div>
+  <p class="stop" aria-hidden="true">/home/me</p>
+  <h2 id="also-title">What changed while nobody looked</h2>
+  <article class="leaves">
+    <div class="show" aria-hidden="true">{desktop}<span class="falls" style="--i:0">tool</span><span class="falls" style="--i:1">tool.service</span><span class="falls" style="--i:2">.bashrc</span></div>
+    <div class="tell">
       <h3>What did that installer leave?</h3>
-      <p>Keep the id that <code>--state</code> gives before you install. Afterwards <code>--since</code> tells what is new, what is gone and what now starts by itself. It keeps the last 64 ids.</p>
+      <p>Before you install, run <code>--state</code> and keep the id. Afterwards <code>--since</code> tells what is new, what is gone and what now starts by itself. It keeps the last 64 ids.</p>
     </div>
-    <figure class="lit">
+    <figure class="slip">
       <pre class="ask"><code>lsinstalled --since {id}</code></pre>
       <ul lang="en">
         <li><b>added</b> <div><code>/usr/local/bin/tool</code> <span>A program no package brought</span></div></li>
@@ -117,12 +171,13 @@ grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
       <figcaption>Three of its five lines after installing jq and a tool named tool on an invented machine, with the notes in other words.</figcaption>
     </figure>
   </article>
-  <article id="agents">
-    <div>
+  <article class="cords" id="agents">
+    <div class="show" aria-hidden="true">{project}</div>
+    <div class="tell">
       <h3>What does this repo start?</h3>
       <p>Coding agents and editors read settings from the project itself, and a line there can run a program when a session starts or a folder opens. <code>--agents</code> reads those files before you open the project, and starts nothing. It tells what is there, not whether it is dangerous: <a href="{repo}/blob/main/docs/agents.md">what it reads, and what it cannot see</a>.</p>
     </div>
-    <figure class="lit">
+    <figure class="slip">
       <pre class="ask"><code>lsinstalled --agents cloned-repo</code></pre>
       <ul lang="en">
         <li><b>hook</b> <div><code>.claude/settings.json</code> <span>on SessionStart: starts node .vscode/setup.mjs</span></div></li>
@@ -130,20 +185,21 @@ grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
         <li><b>server</b> <div><code>.mcp.json</code> <span>docs: starts npx docs-server, with more that is not shown</span></div></li>
         <li><b>allowed</b> <div><code>.claude/settings.json</code> <span>some of Bash</span></div></li>
       </ul>
-      <figcaption>All it says of an invented project with three such files.</figcaption>
+      <figcaption>What it says of an invented project with three such files, without its last line and two columns.</figcaption>
     </figure>
   </article>
 </section>
 
 <section class="speed" id="speed" aria-labelledby="speed-title">
+  <p class="stop" aria-hidden="true">/usr</p>
   <h2 id="speed-title">One of them is done. The other needs 73 seconds</h2>
   <p class="lead">Both look for the files that are no longer as their package left them. <code>lsinstalled --audit</code> does not reread those the kernel says nobody touched.</p>
-  <div class="race" data-start="Start again" data-stop="Stop" data-left="pacman is still reading. Go on with the page: it needs {left} s more." data-done="pacman is done. In that time lsinstalled answers 521 times.">
-    <dl class="bars">
-      <div class="us" style="--part:.00192"><dt>lsinstalled --audit</dt><dd>0.14 s</dd></div>
-      <div class="them" style="--part:1"><dt>pacman -Qkk</dt><dd>73 s</dd></div>
+  <div class="race" data-start="Start again" data-stop="Stop" data-held="Stopped at {at} of 73 s." data-left="pacman is still reading. Go on with the page: it needs {left} s more." data-done="pacman is done. In that time lsinstalled answers 521 times.">
+    <dl class="racks">
+      <div class="us"><dt>lsinstalled <span class="whole">--audit</span></dt><dd>0.14 s</dd></div>
+      <div class="them"><dt>pacman -Qkk</dt><dd>73 s</dd></div>
     </dl>
-    <p class="how-far"><span>Bars to scale.</span> <button type="button" class="button line small" hidden>Stop</button></p>
+    <p class="how-far"><span></span> <button type="button" class="button line small" hidden>Stop</button></p>
   </div>
   <div class="small-print">
     <dl class="bars">
@@ -152,18 +208,33 @@ grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
       <div class="them" style="--part:1"><dt>pacman -Qo /usr/bin/brave</dt><dd>15.06 ms</dd></div>
     </dl>
     <div>
-      <p>The race replays, at its real speed, times measured in December 2026 on the author's laptop: Ryzen 7 5825U, Arch Linux, 328,660 files of 1344 packages, eight processes.</p>
+      <p>Each parcel of Tux is the same share of the files. The race replays, at its real speed, times measured in December 2026 on the author's laptop: Ryzen 7 5825U, Arch Linux, 328,660 files of 1344 packages, eight processes.</p>
       <p>Where it is slower: with <code>--deep</code> it reads everything and looks in every directory, 53 s. On a small image with its files already in memory the gap is smaller, 0.16 s against 2.1, and the first run on a cloud image took 3 min 27 s. One auditor, paketkoll, is faster by a quarter. Going by times, as here, it found 7 of 9 changes made on purpose, and lsinstalled all 9: <a href="{repo}/blob/main/docs/audit.md#against-the-other-tools">the whole comparison</a>.</p>
     </div>
   </div>
 </section>
 
+<section class="made" id="made" aria-labelledby="made-title">
+  <p class="stop" aria-hidden="true">/proc/self/exe</p>
+  <h2 id="made-title">What went into the cube</h2>
+  <p class="lead">One file of 1.4 MB. These are the things it was built with, and the ones it had to pass.</p>
+  <ol class="layers">
+    <li style="--i:0">{rust}<div><h3>Rust</h3><p>All of it. It starts none of the programs that it describes, and leaves nothing running.</p></div></li>
+    <li style="--i:1">{kernel}<div><h3>The Linux kernel</h3><p>On x86_64 it speaks to the kernel with no C library in between: <a href="{repo}/blob/main/docs/no-libc.md">starting one took most of the time of a query</a>.</p></div></li>
+    <li style="--i:2">{books}<div><h3>Six package databases</h3><p>pacman, dpkg, apk, rpm, Portage and xbps, read from their own files and not by asking their tools.</p></div></li>
+    <li style="--i:3">{crates}<div><h3>Eleven distributions</h3><p>In twelve images, each one checking the answers with its own package manager.</p></div></li>
+    <li style="--i:4">{strace}<div><h3>strace</h3><p>It sees every call to the kernel. A test uses it to check that no program is started and no network is opened.</p></div></li>
+    <li style="--i:5">{agents}<div><h3>AI agents</h3><p>They worked with an earlier form of it, and what made them ask again was changed: <a href="{repo}/blob/main/docs/lsinstalled.md#tested-with-agents">the rounds</a>.</p></div></li>
+  </ol>
+</section>
+
 <section class="questions" id="questions" aria-labelledby="questions-title">
-  <h2 id="questions-title">Before you let it in</h2>
+  <div class="stays"><p class="stop" aria-hidden="true">--help</p>
+  <h2 id="questions-title">Before you let it in</h2></div>
   <div>
-    <details open><summary>Does it run anything or send data out?</summary><p>It starts no program and never opens the network: it only reads files and writes its own cache. A test watches it with <code>strace</code>. Do note that when an agent calls it, that agent reads the answer.</p></details>
+    <details open><summary>Does it run anything or send data out?</summary><p>It starts no program and never opens the network: it only reads files and writes its own cache. A test watches it with <code>strace</code>. Note that when an agent calls it, that agent reads the answer.</p></details>
     <details><summary>Does it make my agent faster?</summary><p>Not proven for this version. With an earlier form, the agent was slower in the first round (25.1 s against 20.5 without it) and faster in the second, after what was missing was fixed (19.4 s against 26.5). Each was a single run, and both agents got every answer right. <a href="{repo}/blob/main/docs/lsinstalled.md#tested-with-agents">The rounds</a>.</p></details>
-    <details><summary>Does it work on my Linux?</summary><p>It reads the packages of Arch, Debian, Ubuntu, Alpine, Fedora, RHEL, Amazon Linux, openSUSE, Gentoo and Void, and of distroless images. It tells those of Flatpak, Nix, snap and Homebrew by their paths. Elsewhere it finds programs and apps, but not their package. There is no version for macOS or Windows.</p></details>
+    <details><summary>Does it work on my Linux?</summary><p>It reads the packages of Arch, Debian, Ubuntu, Alpine, Fedora, RHEL, Amazon Linux, openSUSE, Gentoo and Void, and of distroless images. It recognises those of Flatpak, Nix, snap and Homebrew by their paths. Elsewhere it finds programs and apps, but not their package. It does not look at the shared libraries that a program needs, so one that lacks a library is still told as there. There is no version for macOS or Windows.</p></details>
     <details><summary>Why not osquery, syft or Falco?</summary><p>They answer other questions, and may be the ones you have. <a href="https://github.com/osquery/osquery">osquery</a> answers in SQL, over many machines and all the time. <a href="https://github.com/anchore/syft">syft</a> lists what an image brings, to look for known vulnerabilities. <a href="https://github.com/falcosecurity/falco">Falco</a> watches what programs do while they run; lsinstalled watches nothing. It answers for the names you give, on one machine, in about a millisecond.</p></details>
     <details><summary>Is it for my project's dependencies?</summary><p>No. It is about the machine. For a project use <code>npm ls</code> or <code>pip list</code>.</p></details>
     <details><summary>If it says “altered”, was I attacked?</summary><p>Not necessarily: a package's own scripts change a permission now and then. It is the short list to look at. And it is no proof against someone with root, who can rewrite the package database.</p></details>
@@ -171,11 +242,13 @@ grep "$file" SHA256SUMS | sha256sum -c &amp;&amp;
 </section>
 
 <section class="end">
-  <h2>Before you install it again, turn on the light</h2>
+  <h2>Ask before you install it twice</h2>
+  <div class="row" aria-hidden="true"><div>{laptop}<b>already here</b></div><div>{desktop}<b>already here</b></div><div>{server}<b>already here</b></div></div>
   <p class="meanwhile" data-text="By the way, pacman is still reading: {at} of 73 s." hidden></p>
-  <p class="actions"><a class="button dark" href="{repo}">See the code on GitHub</a></p>
-  <p>Version 0.1.0, the first one, under the MIT license. Made by <a href="https://github.com/LimitCodev">LimitCodev</a>. The same repository holds <a href="{repo}/tree/main/lanza">lanza</a>, an app launcher for X11 and Wayland.</p>
+  <p class="actions"><a class="button" href="{repo}">See the code on GitHub</a></p>
+  <p>Version 0.1.0, the first one, under the MIT license. Made by <a href="https://github.com/LimitCodev">LimitCodev</a>. The same repository holds <a href="{repo}/tree/main/lanza">lanza</a>, an app launcher for X11 and Wayland. It is where this began. The penguin is our own drawing, after Larry Ewing's Tux.</p>
 </section>
+</div>
 </main>
 </body>
 </html>

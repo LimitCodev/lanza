@@ -1,7 +1,7 @@
 <a href="https://limitcodev.github.io/lsinstalled/">
 <picture>
   <source media="(max-width: 700px)" srcset="site/readme/cover-narrow.svg">
-  <img src="site/readme/cover.svg" width="100%" alt="lsinstalled. It's installed. But which one runs? A beam of light goes along PATH: the docker in ~/.local/bin takes it, and the one in /usr/bin stays in its shadow.">
+  <img src="site/readme/cover.svg" width="100%" alt="lsinstalled. Your AI agent asks. Your machine answers. An agent, drawn as a green terminal, asks a laptop, a desktop and a server. Each has lsinstalled inside, drawn as a small cyan cube, and behind them is Tux, built from packages.">
 </picture></a>
 
 # lsinstalled
@@ -31,7 +31,7 @@ and leaves nothing running: `tests/contract.sh` checks it with `strace` on every
 
 <picture>
   <source media="(max-width: 700px)" srcset="site/readme/steps-narrow.svg">
-  <img src="site/readme/steps.svg" width="100%" alt="Three beams of light along PATH. Two copies of docker: the first one runs. A broken black that hides the good one. A node that is installed, outside of the light.">
+  <img src="site/readme/steps.svg" width="100%" alt="Three questions of an agent. node on a laptop: missing, there but not on PATH. black on a desktop: noexec, its interpreter is gone, and it hides a good copy. docker on a server: cmd, with its package and version.">
 </picture>
 
 ## Install
