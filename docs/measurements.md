@@ -710,3 +710,18 @@ fuzzel 16.6. At rest lanza takes 3.0 MB and no processor time. The binary is 79 
 
 What each key types is read from the keymap text without libxkbcommon. Over 603 layouts and variants of xkeyboard-config, 212 answers of
 1,504,230 differ, 198 of them in two Tamil layouts and two for Braille.
+
+## Where programs of no package come from
+
+`bench/cost.c`, medians of 300 alternating rounds, repeated three times; the middle one, in microseconds. Ryzen 7 5825U, December 2026.
+
+| `lsinstalled` | before | after |
+|---|---|---|
+| `sh` | 373 | 371 |
+| eight programs of packages | 587 | 587 |
+| a binary that no manager here brought | 415 | 449 |
+| a program of npm | 442 | 487 |
+| a program of conda, 119 packages in its environment | 406 | 2695 |
+
+conda does not say which package a program is of without reading the 5 MB of its lists: once, however many names are asked. The command
+grows by 28 KB, to 1432.

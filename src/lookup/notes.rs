@@ -1,8 +1,9 @@
 //! What the note of an answer says beside it: the programs a package brings, where a link leads, what else to ask.
 
+use super::Answer;
 use crate::sys::prelude::*;
-use crate::sys::{fs, io::ErrorKind};
-use crate::{cmds, item::Item, out, pkg, rank, search};
+use crate::sys::{fs, io::ErrorKind, path::Path};
+use crate::{cmds, item::Item, origin, out, pkg, rank, search};
 
 /// What a package's `programs` amount to: the one program its name stands for, or a list to choose from.
 pub fn brings(programs: &[String]) -> (Option<String>, String) {
@@ -75,4 +76,25 @@ pub fn shut(p: &str) -> bool {
 pub fn closed(dirs: &[String]) -> Option<String> {
     let d = dirs.iter().find(|d| shut(&format!("{d}/.")))?;
     Some(format!("this user cannot look into {d}, on PATH: it may be there"))
+}
+
+/// Says of each answer with a file and no package what brought it, or why there is none: whoever reads `-` cannot tell "of
+/// no package" from "not known", and asks the package manager.
+pub fn unowned(out: &mut [Answer]) {
+    let mut unowned: Vec<&mut Answer> = out.iter_mut().filter(|a| a.package.is_none() && a.path.is_some()).collect();
+    if unowned.is_empty() {
+        return;
+    }
+    let blind = pkg::blind(Path::new("/"));
+    let paths: Vec<&str> = unowned.iter().filter_map(|a| a.path.as_deref()).collect();
+    let origins = origin::of(&paths);
+    for (a, origin) in unowned.iter_mut().zip(origins) {
+        let why = match &blind {
+            Some(b) => a.files.iter().any(|f| pkg::could_have(f)).then_some(&b[..]),
+            None if pkg::partial() => Some(pkg::PART),
+            None => origin.is_none().then_some("no system package has it"),
+        };
+        let notes: Vec<String> = a.note.take().into_iter().chain(origin).chain(why.map(str::to_owned)).collect();
+        a.note = (!notes.is_empty()).then(|| notes.join("; "));
+    }
 }

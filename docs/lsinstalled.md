@@ -67,6 +67,24 @@ a failure; `2` on bad usage or an error, with the message on stderr. With `--nee
 and usable: not `missing`, not `noexec`, no app whose program is gone or does not run, and no package with a program of the name asked
 that this name does not start, `PATH` leaving it out. A package without such a program (`zlib`, `ripgrep`) only has to be installed.
 
+### Programs of no system package
+
+`package` and `version` are only of the managers named above. For a program that none of them has, the note says what brought it, where its
+manager left it written:
+
+| note | read from |
+|---|---|
+| `npm package typescript 7.1.2` | the `package.json` of the innermost `node_modules/NAME` that the program is in; also what pnpm, yarn and bun installed |
+| `pipx package black 26.12.0` | `pipx_metadata.json`, in the tool's environment |
+| `uv tool ruff 0.17.8` | `uv-receipt.toml` and the `.dist-info` of its environment |
+| `conda package python 3.14.10` | the `conda-meta` of its environment, which lists the files of each package |
+| `mise tool node 22.24.0` | its path under `mise/installs` |
+| `shim of mise: the version depends on the directory it is run in` | a link in `shims` to `mise`; `mise which NAME` tells the version |
+| `no system package has it` | nothing of these: a script of yours, an installer's binary, `cargo install`, `go install` |
+
+It is in the note, and not in the columns, because it is worth less: anyone can write such a file beside a program of theirs. `--audit` lists these
+programs as `unowned` all the same. A name that is an npm or pipx package and no program is `missing`.
+
 ### Where no package database is seen
 
 Some sandboxes show `/usr` and not `/var`; an image made `FROM scratch` has no packages at all. From inside, the two look the same. The programs
