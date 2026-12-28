@@ -731,3 +731,18 @@ What each key types is read from the keymap text without libxkbcommon. Over 603 
 
 conda does not say which package a program is of without reading the 5 MB of its lists: once, however many names are asked. The command
 grows by 28 KB, to 1432.
+
+## What a script hands over to
+
+`bench/cost.c`, medians of 300 alternating rounds, repeated three times; the middle one, in microseconds. Ryzen 7 5825U, December 2026.
+
+| `lsinstalled` | before | after |
+|---|---|---|
+| `sh` | 327 | 329 |
+| eight programs of packages | 545 | 544 |
+| `/usr/bin/zcat`, a script of a package | 320 | 327 |
+| `~/.local/bin/docker`, a script of no package | 358 | 366 |
+
+Only a script is read again, whole: that a program is none is known from its first bytes, which are read to see whether it starts. Reading each
+program anew cost 4 µs for `sh` and 23 for the eight. On an Arch desktop with 2959 programs on `PATH`, 276 are shell scripts, 44 end in a plain `exec`
+and 33 of those name the program. The command grows by 7 KB, to 1441.

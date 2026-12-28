@@ -46,6 +46,11 @@ fn name(file: &str, id: u32) -> String {
 
 /// Why starting `p` fails although this user may run it; `None` when nothing speaks against it.
 pub fn broken(p: &str) -> Option<String> {
+    inside(p, &mut false)
+}
+
+/// The same, and whether `p` is a `script`: its first bytes are read here anyway.
+pub fn inside(p: &str, script: &mut bool) -> Option<String> {
     const LOOP: &str = "its #! lines lead from script to script without end";
     let (mut at, mut depth) = (p.to_owned(), 0);
     // More hops than any script needs: `env` starts anew for the kernel, which would count for ever.
@@ -54,6 +59,7 @@ pub fn broken(p: &str) -> Option<String> {
         let mut b = [0; HEAD];
         let n = f.read_at(&mut b, 0).ok()?;
         let head = &b[..n];
+        *script |= at == p && head.starts_with(b"#!");
         // Said of the file it is true of: the one asked about, or the interpreter it leads to.
         let of = |why: String| {
             if at == p { why } else { format!("its interpreter does not start: {}: {why}", out::name(&at)) }

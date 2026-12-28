@@ -85,6 +85,13 @@ manager left it written:
 It is in the note, and not in the columns, because it is worth less: anyone can write such a file beside a program of theirs. `--audit` lists these
 programs as `unowned` all the same. A name that is an npm or pipx package and no program is `missing`.
 
+### Scripts that start another program
+
+`~/.local/bin/docker` may be three lines that run podman. When the last line of a shell script is an `exec` of a program it names, the note starts
+with it: `a script that ends in exec /usr/bin/podman`, and `, which is not there` when that file is gone. It is what the last line says, not what a run
+would do: the lines before it may stop, or choose otherwise. `$HOME` is filled in; any other variable, an `exec` inside an `if`, a path that
+starts at the current directory and a script of more than 32 KB are left unsaid. Such a script is a `cmd` all the same, also for `--need`.
+
 ### Where no package database is seen
 
 Some sandboxes show `/usr` and not `/var`; an image made `FROM scratch` has no packages at all. From inside, the two look the same. The programs
@@ -133,9 +140,8 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 
 An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
 
-Not looked at: shared libraries, security policies (AppArmor, SELinux, Landlock), and file capabilities a container
-withholds. Not guessed: a file this user may run but not read, and another machine's program where an emulator (qemu) is
-registered or, as in a container, that cannot be seen; a script that names its interpreter by a relative path. A script without `#!` is a `cmd`: a shell runs it, though a direct
+Not looked at: shared libraries and security policies (AppArmor, SELinux, Landlock). Not guessed: a file this user may run but not read, and another
+machine's program where an emulator (qemu) is registered or, as in a container, that cannot be seen; a script that names its interpreter by a relative path. A script without `#!` is a `cmd`: a shell runs it, though a direct
 `execve` does not. `--search` and `--all` list programs by their permissions alone: they do not look inside, nor at how the disk is mounted.
 
 ## Searching and listing
@@ -222,7 +228,7 @@ answer follows its journal and nothing is cached.
   system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
 - An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its
   options change which program runs (`-S`, `PATH=`).
-- What a script wrapper finally runs is not said: `~/.local/bin/docker` may run podman.
+- What a script hands over to is told only where its last line is a plain `exec` ([above](#scripts-that-start-another-program)).
 
 ## Cost
 
