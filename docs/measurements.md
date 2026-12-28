@@ -657,3 +657,19 @@ A file of 1 MB made to be slow, 32,000 servers or hooks, took over 12 s and is g
 `lsinstalled --state`, medians of 60 alternating rounds with made-up home directories: 6.3 -> 6.4 ms with the settings of one agent, 8.9 -> 14.1 ms
 with a `.claude.json` of 1.9 MB beside them, which is now read as JSON and not only searched. That was 20.4 ms until the reader copied the plain
 runs of a text at once, which took `--agents` from 13.8 to 8.1 ms with the same file. The binary is 30 KB bigger.
+
+## lanza on Wayland
+
+From the start of the process to the first frame handed over, medians of 200 starts of each, in alternation, in one container on 4 processors:
+
+| | ms |
+|---|---|
+| X11 (Xvfb), before Wayland was added | 2.40, 2.42 |
+| X11 (Xvfb), after | 2.36, 2.42 |
+| Wayland (Sway without a screen) | 2.07 |
+
+The laptop was at 100 °C with other work, the same for all three. In an earlier run of 24 starts each in Sway, lanza took 3.0 ms, tofi 5.5 and
+fuzzel 16.6. At rest lanza takes 3.0 MB and no processor time. The binary is 79 KB bigger, 28 of them the names of the keys.
+
+What each key types is read from the keymap text without libxkbcommon. Over 603 layouts and variants of xkeyboard-config, 212 answers of
+1,504,230 differ, 198 of them in two Tamil layouts and two for Braille.

@@ -2,7 +2,7 @@
 
 <p align="center"><img src="../assets/logo.svg" width="96" alt="lanza logo"></p>
 
-An application launcher and dmenu for X11, on screen in under 3 ms. No GPU, no toolkit, no fontconfig, nothing left
+An application launcher and dmenu for X11 and Wayland, on screen in about 3 ms. No GPU, no toolkit, no fontconfig, nothing left
 running. It is built on [lsinstalled](../README.md), which finds the apps and programs it shows.
 
 ```sh
@@ -33,18 +33,18 @@ What makes it fast, each step measured on its own ([docs/research.md](../docs/re
 - the font file is mapped, not read, and glyphs come from a cache;
 - glibc is linked statically: no dynamic loader before `main`;
 - the `.desktop` files and `PATH` are cached, and the caches can't go stale ([docs/caches.md](../docs/caches.md));
-- each key redraws only the rows that changed, through XRender (plain PutImage on a server without it).
+- each key redraws only the rows that changed, through XRender (plain PutImage on a server without it); on Wayland they are painted and the whole frame is given.
 
 ## Install
 
-Needs Rust 1.88 or newer and an X server; lanza itself links no X or font library.
+Needs Rust 1.88 or newer, and an X server or a Wayland compositor; lanza itself links no X, Wayland or font library.
 
 ```sh
 cargo build --release -p lanza
 install -Dm755 target/release/lanza ~/.local/bin/lanza
 ```
 
-i3:
+i3, and Sway without `--no-startup-id`:
 
 ```
 bindsym $mod+d exec --no-startup-id lanza
@@ -84,10 +84,19 @@ accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
 | environment | |
 |---|---|
 | `LANZA_FONT=/path/font.ttf` | the font; by default the first of JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono found. `--font PATH` does the same |
-| `LANZA_SCALE=1.5` | the scale, 0.5 to 4; by default `Xft.dpi / 96`, else 1 |
-| `LANZA_BACKEND=xrender\|cpu` | how to draw; xrender by default, cpu when the server has no RENDER |
+| `LANZA_SCALE=1.5` | the scale, 0.5 to 4; by default `Xft.dpi / 96`, else 1, and on Wayland the monitor's |
+| `LANZA_BACKEND=wayland\|xrender\|cpu` | where and how to draw: wayland if there is a compositor at `WAYLAND_DISPLAY`, else xrender, and cpu when the X server has no RENDER |
 | `LANG`, `LC_MESSAGES`, `LC_ALL` | `es_*` shows lanza in Spanish; app names follow the locale too |
 | `TERMINAL` | the [terminal](#terminal) |
+
+### Wayland
+
+lanza speaks the protocol itself. It opens over everything and holds the keyboard where the compositor has `wlr-layer-shell`, as Sway,
+Hyprland, labwc and KDE do; in GNOME, which has none, it is a window like any other. `lanza windows` needs
+`wlr-foreign-toplevel-management`, which KDE and GNOME lack. A click outside does not close it: Esc does. With monitors of different
+scales, a scale that changes with lanza open is left to the compositor, which stretches the frame.
+
+It is tested in Sway, and in Cage for what GNOME lacks; not yet in KDE or GNOME themselves.
 
 ### Terminal
 
@@ -101,6 +110,7 @@ empty box. Emoji have no color, Arabic letters are not joined, and Hebrew and Ar
 
 ```sh
 lab/run.sh                                  # the e2e tests in a container (Xvfb, xdotool, ImageMagick)
+lab/run.sh lanza/tests/wayland.sh           # those on Wayland (Sway without a screen)
 bench/startup.sh target/release/lanza       # against rofi
 bench/vs-terminal.sh target/release/lanza   # against a terminal
 ```

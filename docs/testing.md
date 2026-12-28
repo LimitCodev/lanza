@@ -6,7 +6,7 @@ What checks that an answer is right, and that a change meant to be faster change
 ## On every commit
 
 `scripts/check.sh`: format, lints, unit tests, release build, the scripts below, the app list against GLib, licenses
-and the launcher end to end on Xvfb. A step it reports as skipped has not passed.
+and the launcher end to end on Xvfb and on Sway. A step it reports as skipped has not passed.
 
 It is three parts, `base`, `command` and `audit`, that CI runs at the same time on a machine each: `scripts/check.sh audit` runs one. Two
 more run in CI only: `std`, on an ARM machine, where the command is built on std, and `distros`, which downloads images.
@@ -22,6 +22,8 @@ more run in CI only: `std`, on an ARM machine, where the command is built on std
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
 | `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
+| `lanza/tests/e2e.sh`, `lanza/tests/wayland.sh` | the launcher driven with keys and a pointer, on Xvfb and in a Sway without a screen; the same pixels on both |
+| `lanza/tests/keymaps.sh` | what each key types on Wayland, for one of each five layouts of xkeyboard-config, against libxkbcommon; without the 5, for all |
 | `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine, Fedora, openSUSE, Oracle Linux 9, Rocky Linux 8, Amazon Linux 2, Void and Gentoo: name and version of every package, and the owner of every program, as its own package manager gives them. In a distroless image, that packages are found |
 
 ## A change that must not change an answer

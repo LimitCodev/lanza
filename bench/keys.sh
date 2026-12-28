@@ -5,6 +5,7 @@
 # Usage: bench/keys.sh <lanza binary> <scale> <cpu|xrender> [runs=5]
 # Needs xdotool and a running X server; picom and the amdgpu busy counter are optional (printed as -).
 set -eu
+unset WAYLAND_DISPLAY # Else lanza opens there, not on X11.
 bin=$1 scale=$2 backend=$3 n=${4:-5}
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
 ns() { [ -n "$1" ] && awk '{print $1}' "/proc/$1/schedstat" || echo 0; }

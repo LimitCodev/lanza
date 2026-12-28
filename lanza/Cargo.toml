@@ -3,11 +3,11 @@ name = "lanza"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "X11 application launcher and dmenu, on screen in under 3 ms"
+description = "Application launcher and dmenu for X11 and Wayland, on screen in about 3 ms"
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/LimitCodev/lanza"
-keywords = ["launcher", "x11", "i3", "dmenu", "rofi"]
+keywords = ["launcher", "x11", "wayland", "dmenu", "rofi"]
 categories = ["command-line-utilities", "gui"]
 
 [lints]
@@ -18,8 +18,9 @@ workspace = true
 lsinstalled = { version = "0.1.0", path = ".." }
 # The X11 protocol in Rust, without libX11 or libxcb. randr: the monitor under the pointer.
 x11rb = { version = "0.13", default-features = false, features = ["randr", "render"] }
-# mmap for the font file; x11rb already pulls it in.
-rustix = { version = "1", default-features = false, features = ["mm", "std"] }
+# mmap for the font file; for Wayland, files sent through its socket (net), frames in memory (fs) and a wait with an end (event).
+# x11rb already pulls it in.
+rustix = { version = "1", default-features = false, features = ["event", "fs", "mm", "net", "std"] }
 # Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.
 ab_glyph = { version = "0.2", default-features = false, features = ["std", "variable-fonts"] }
 

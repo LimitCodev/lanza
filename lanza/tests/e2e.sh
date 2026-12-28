@@ -6,6 +6,7 @@ set -u
 bin=$(realpath "${1:-target/release/lanza}")
 here=$(dirname "$(realpath "$0")")
 command -v Xvfb > /dev/null || { echo "e2e: skipped, Xvfb is not installed"; exit 0; }
+unset WAYLAND_DISPLAY
 export LC_ALL=C LANZA_FONT=$here/fonts/DejaVuSansMono.ttf
 tmp=$(mktemp -d)
 fails=0 xvfb=

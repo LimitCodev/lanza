@@ -6,7 +6,11 @@
 #![cfg_attr(not(test), no_main)]
 #![cfg_attr(test, allow(dead_code))]
 
-use lanza::{draw, font, history, keys, layout, msg, state, term, view, wm, xwin};
+use lanza::{
+    font, history, layout, msg,
+    screen::{In, Screen},
+    state, term, view, wayland, x11, xwin,
+};
 use lsinstalled::{
     cmds, desktop, exec,
     item::{Action, Item},
@@ -17,10 +21,9 @@ use std::{
     error::Error,
     io::{self, IsTerminal as _, Read as _, Write},
     os::unix::process::CommandExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use x11rb::{connection::Connection, protocol::Event};
 
 /// The C `main`, called by glibc's start code; `std::env::args` still works, as std reads them in `.init_array`.
 // SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
@@ -66,59 +69,82 @@ fn run() -> Result<i32, Box<dyn Error>> {
 
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
-    let backend_name = env("LANZA_BACKEND");
-    let disp = xwin::connect(matches!(backend_name.as_deref(), None | Some("xrender")))?;
+    let start = Start { mode, prompt, lines, font };
+    let (backend, scale) = (env("LANZA_BACKEND"), env("LANZA_SCALE"));
+    // Under Wayland an X11 window would open too, but without the keyboard.
+    if matches!(backend.as_deref(), None | Some("wayland"))
+        && let Some(s) = wayland::connect(env("XDG_RUNTIME_DIR"), env("WAYLAND_DISPLAY"))
+    {
+        let _alone = wayland::alone(env("XDG_RUNTIME_DIR").as_deref(), env("WAYLAND_DISPLAY").as_deref())?;
+        return serve(&mut wayland::Way::new(s, scale)?, start);
+    }
+    if backend.as_deref() == Some("wayland") {
+        return Err(msg::get().no_compositor.into());
+    }
+    let disp = xwin::connect(matches!(backend.as_deref(), None | Some("xrender")))?;
     let (_, _, mw, mh) = disp.monitor;
-    let dpi = layout::dpi_from_resources(&disp.resources);
-    let l = layout::Layout::new(layout::scale(dpi, env("LANZA_SCALE").as_deref()), mw, mh);
-    // Sent and flushed: the server maps the window while lanza reads the font and the list. A second thread for the
-    // list bought nothing once both were cached, and cost 0.2 MB.
+    let l = layout::Layout::new(layout::scale(layout::dpi_from_resources(&disp.resources), scale.as_deref()), mw, mh);
     let mut x = xwin::create(disp, l.w as u16, l.h as u16)?;
-    let mut fonts = font::Fonts::load(&font)?;
+    serve(&mut x11::X11::new(&mut x, l, backend.as_deref()), start)
+}
+
+/// What the command line asked for.
+struct Start {
+    mode: Mode,
+    prompt: Option<String>,
+    lines: Option<Vec<Item>>,
+    font: PathBuf,
+}
+
+/// Shows the list and takes keys until something is picked: the exit code.
+fn serve(screen: &mut dyn Screen, start: Start) -> Result<i32, Box<dyn Error>> {
+    // The window is asked for already: it opens while lanza reads the font and the list. A second thread for the
+    // list bought nothing once both were cached, and cost 0.2 MB.
+    let mut fonts = font::Fonts::load(&start.font)?;
     fonts.load_cache();
-    let items = match lines {
+    let items = match start.lines {
         Some(l) => l,
-        None if mode == Mode::Wins => wm::list(&x.conn, x.root)?,
-        None => load(mode),
+        None if start.mode == Mode::Wins => screen.windows()?,
+        None => load(start.mode),
     };
-    let mut st = State::new(mode, items, prompt);
-    st.msg = m;
+    let mut st = State::new(start.mode, items, start.prompt);
+    let l = screen.layout()?;
+    st.msg = msg::get();
     st.rows = l.rows;
-    let render = x.render.take();
-    let mut grab = x.take_grab();
-    let mut backend = draw::choose(backend_name.as_deref(), render, &x, &l);
 
     let mut failed = false;
     let code = loop {
-        let out = match x.conn.wait_for_event()? {
-            Event::Expose(e) if e.count == 0 => {
-                backend.frame(&x, &mut fonts, &st, &l, true)?;
-                // Only now: started from a key binding, the keyboard stays the window manager's until that key is
-                // released (80 ms or more), and the window must not wait for it to be drawn.
-                x.grabbed(&mut grab)?;
+        let out = match screen.next()? {
+            In::Expose => {
+                screen.frame(&mut fonts, &st, &l, true)?;
                 Out::Same
             }
-            Event::KeyPress(k) => match keys::key(x.keymap.sym(k.detail, k.state.into()), k.state.into()) {
-                Some(key) => st.key(key),
-                None => Out::Same,
-            },
-            Event::ButtonPress(b) => click(&mut st, &l, b.detail, b.root_x - x.x, b.root_y - x.y),
-            _ => Out::Same,
+            In::Key(key) => st.key(key),
+            In::Click(button, x, y) => click(&mut st, &l, button, x, y),
+            In::Gone => Out::Quit,
+            In::Nothing => Out::Same,
         };
         match out {
             Out::Same => {}
-            Out::Redraw => backend.frame(&x, &mut fonts, &st, &l, false)?,
+            Out::Redraw => screen.frame(&mut fonts, &st, &l, false)?,
             Out::Switch(m) => {
-                if st.lists[m as usize].is_none() {
-                    st.lists[m as usize] = Some(if m == Mode::Wins { wm::list(&x.conn, x.root)? } else { load(m) });
+                let known = st.lists[m as usize].is_some();
+                match if m == Mode::Wins && !known { screen.windows() } else { Ok(Vec::new()) } {
+                    // The mode that was there goes on: the compositor may tell of no windows.
+                    Err(e) => st.error = Some(e.to_string()),
+                    Ok(wins) => {
+                        if !known {
+                            st.lists[m as usize] = Some(if m == Mode::Wins { wins } else { load(m) });
+                        }
+                        st.set_mode(m);
+                    }
                 }
-                st.set_mode(m);
-                backend.frame(&x, &mut fonts, &st, &l, false)?;
+                screen.frame(&mut fonts, &st, &l, false)?;
             }
             Out::Quit => break i32::from(st.mode == Mode::Dmenu || failed),
             Out::Raw(_) | Out::Pick { .. } => {
                 let done = match out {
-                    Out::Pick { idx, term } => pick(&x, &st.list()[idx], term),
+                    Out::Pick { idx, term } => pick(screen, &st.list()[idx], term),
                     Out::Raw(text) => raw(st.mode, &text),
                     _ => Ok(()),
                 };
@@ -130,7 +156,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 // Started from a key binding, nobody sees what is written to stderr.
                 eprintln!("lanza: {}", out::tsv(&[("", Some(&e.to_string()))]));
                 (st.error, failed) = (Some(e.to_string()), true);
-                backend.frame(&x, &mut fonts, &st, &l, false)?;
+                screen.frame(&mut fonts, &st, &l, false)?;
             }
         }
     };
@@ -139,9 +165,9 @@ fn run() -> Result<i32, Box<dyn Error>> {
     Ok(code)
 }
 
-fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out {
+fn click(st: &mut State, l: &layout::Layout, button: u8, x: i32, y: i32) -> Out {
     let hidden = st.error.take().is_some();
-    match (button, view::hit(x.into(), y.into(), st, l)) {
+    match (button, view::hit(x, y, st, l)) {
         (1, view::Hit::Row(_)) if hidden => Out::Redraw,
         (4, _) => st.key(state::Key::Up),
         (5, _) => st.key(state::Key::Down),
@@ -183,9 +209,9 @@ fn lines(m: &msg::Msg) -> Result<Vec<Item>, Box<dyn Error>> {
     Ok(text.lines().map(|l| Item::new(l.into(), String::new(), "", String::new(), Action::Line)).collect())
 }
 
-fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
+fn pick(screen: &mut dyn Screen, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
     let (argv, in_term, dir) = match &it.action {
-        Action::Win(w) => return wm::activate(&x.conn, x.root, *w),
+        Action::Win(w) => return screen.activate(*w),
         Action::Line => return Ok(writeln!(io::stdout(), "{}", it.name)?),
         Action::Cmd { .. } => (vec![it.name.clone()], term, None),
         Action::App { exec, terminal, dir, file } => {

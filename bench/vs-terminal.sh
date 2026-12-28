@@ -5,6 +5,7 @@
 #   enter_ms  from the Return key (XTest) to the picked program running (bench/enter)
 # Usage: bench/vs-terminal.sh <lanza binary> [terminal=alacritty] [runs=7]. Types into the real screen.
 set -eu
+unset WAYLAND_DISPLAY # Else lanza opens there, not on X11.
 bin=$(realpath "$1") term=${2:-alacritty} n=${3:-7}
 here=$(cd "$(dirname "$0")" && pwd) t=$here/../target
 [ -x "$t/measure" ] || cc -O2 -Wall -Wextra -o "$t/measure" "$here/measure.c" -lX11 -lXdamage

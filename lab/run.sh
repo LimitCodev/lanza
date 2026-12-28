@@ -4,7 +4,7 @@
 # The image is built on first use; LAB_REBUILD=1 builds it again.
 set -eu
 cd "$(dirname "$0")/.."
-img=localhost/lanza-lab:1
+img=localhost/lanza-lab:3
 if [ -n "${LAB_REBUILD:-}" ] || ! podman image exists "$img"; then
     podman build -t "$img" -f lab/Containerfile lab
 fi
