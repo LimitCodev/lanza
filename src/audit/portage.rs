@@ -1,6 +1,7 @@
 //! What Portage recorded of its files: the MD5 of each and where each link leads, neither permissions nor owners.
 
 use super::{
+    apk::config,
     check::{Audit, File, Is},
     digest::{Algo, Digest},
     times::{Installed, written},
@@ -36,8 +37,7 @@ pub fn audit(a: &mut Audit) {
                 Entry::Link(to) => Is::Link(to.into()),
                 Entry::Other => Is::There,
             };
-            // What `CONFIG_PROTECT` keeps as the owner of the machine left it.
-            let config = path.starts_with(b"etc/");
+            let config = config(path);
             files.push(File { path: path.into(), is, mode: None, owner: (None, None), size: None, config });
         }
         // It gets its name after the last file is in its place. When the first was is not told.

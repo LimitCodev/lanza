@@ -6,7 +6,9 @@ use crate::audit::{portage, xbps};
 #[test]
 fn portage_tells_what_changed_and_reads_only_what_may_have() {
     let d = Root::new("portage");
-    for (p, t) in [("usr/bin/tool", "program"), ("usr/bin/a b", "spaces"), ("etc/conf", "default")] {
+    for (p, t) in
+        [("usr/bin/tool", "program"), ("usr/bin/a b", "spaces"), ("etc/conf", "default"), ("etc/init.d/x", "start")]
+    {
         d.install(p, t);
     }
     symlink("tool", d.at("usr/bin/alias")).unwrap();
@@ -16,11 +18,12 @@ fn portage_tells_what_changed_and_reads_only_what_may_have() {
     d.write(
         "var/db/pkg/app-misc/tool-1.0-r2/CONTENTS",
         format!(
-            "dir /usr/bin\nobj /usr/bin/tool {} 1600000000\nobj /usr/bin/a b {} 1600000000\nobj /etc/conf {} 1600000000\n\
+            "dir /usr/bin\nobj /usr/bin/tool {} 1600000000\nobj /usr/bin/a b {} 1600000000\nobj /etc/conf {} 1600000000\nobj /etc/init.d/x {} 1600000000\n\
              sym /usr/bin/alias -> tool 1600000000\nsym /usr/bin/moved -> other 1600000000\nobj /usr/bin/lost {} 1600000000\n",
             sum("program"),
             sum("spaces"),
             sum("default"),
+            sum("start"),
             sum("")
         ),
     );
@@ -28,12 +31,14 @@ fn portage_tells_what_changed_and_reads_only_what_may_have() {
     let (lines, [files, _, vouched]) = d.audit(portage::audit, false);
     assert_eq!(
         (lines, files, vouched),
-        (same.map(str::to_owned).to_vec(), 6, 2),
+        (same.map(str::to_owned).to_vec(), 7, 3),
         "what nobody changed is not read, but for configuration"
     );
     d.forge("usr/bin/tool", "PROGRAM");
     d.forge("etc/conf", "DEFAULT");
+    d.forge("etc/init.d/x", "START");
     let want = [
+        "altered etc/init.d/x",
         "altered usr/bin/moved a link to tool, was to other",
         "altered usr/bin/tool",
         "config etc/conf",

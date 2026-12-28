@@ -37,8 +37,8 @@ fn access(v: &[u8]) -> Option<(u32, u32, u32)> {
     Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?, u32::from_str_radix(f.next()?, 8).ok()?))
 }
 
-/// apk leaves what is under `etc` as the machine's owner edited it, start scripts apart.
-fn config(p: &[u8]) -> bool {
+/// apk and Portage leave what is under `etc` as the machine's owner edited it. Start scripts are programs all the same.
+pub fn config(p: &[u8]) -> bool {
     p.starts_with(b"etc/") && !p.starts_with(b"etc/init.d/")
 }
 
