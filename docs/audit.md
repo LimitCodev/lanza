@@ -70,7 +70,7 @@ every file finds them: neither change moves a time of the directory.
   known here. FAT and what the kernel makes up have no such marks.
 - **What this user cannot look at** is counted in the last line; as root there is next to nothing. Where `/proc` does not say what is mounted
   nothing is searched, the last line says so, and `--need` fails.
-- **Programs of a package** are named in the last line where the package does not record the mark: all of them with dpkg, and capabilities
+- **Programs of a package** are named in the last line where the package does not record the mark: all of them with dpkg, Portage and xbps, and capabilities
   anywhere. `su` and `passwd` are to be expected there, and `perl` is not.
 - **Containers and snapshots** are whole systems with a `su` of their own. Each store is one line with a count, and `--all` tells
   every program in it. A file that lies in a store and not inside a container is told as any other.
