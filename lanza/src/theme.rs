@@ -1,11 +1,8 @@
-//! The look: colors, sizes, font and terminal, as constants. Change a value here and build again (about 2 s).
+//! The look: colors, sizes and font, as constants. Change a value here and build again (about 2 s).
 
 /// Em sizes in pixels: 11 pt and 9 pt at 96 dpi, as rofi draws them.
 pub const TEXT_PX: f32 = 14.67;
 pub const SMALL_PX: f32 = 12.0;
-
-/// Program that runs `Terminal=true` apps: it is given `-e` and the command.
-pub const TERMINAL: &str = "i3-sensible-terminal";
 
 /// Sizes in pixels at 96 dpi; `layout` scales them by `Xft.dpi` and fits them to the monitor.
 pub const WIDTH: u32 = 640;

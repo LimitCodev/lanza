@@ -116,10 +116,11 @@ fn input(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
 fn row(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) {
     let (inn, right) = (g.inn, g.inn + g.inner_w - l.pad);
     let y = g.list_y + r as i32 * g.step;
-    if st.shown.is_empty() {
+    if st.shown.is_empty() || st.error.is_some() {
         if r == 0 {
             let base = f.baseline(l.text_px, y, l.row_h);
-            f.draw(cv, inn + l.pad, base, l.text_px, st.msg.no_results, DIM, &[], DIM, right);
+            let (text, color) = st.error.as_deref().map_or((st.msg.no_results, DIM), |e| (e, TEXT));
+            f.draw(cv, inn + l.pad, base, l.text_px, text, color, &[], color, right);
         }
         return;
     }
@@ -142,7 +143,7 @@ fn row(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usi
 /// A thin bar on the right edge when the list is longer than the rows.
 fn scrollbar(cv: &mut impl Brush, st: &State, l: &Layout, g: &G) {
     let (n, rows) = (st.shown.len(), l.rows);
-    if n <= rows {
+    if n <= rows || st.error.is_some() {
         return;
     }
     let track = rows as i32 * g.step - l.row_gap;

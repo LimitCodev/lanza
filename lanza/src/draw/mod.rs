@@ -24,6 +24,7 @@ pub enum Part {
 struct Seen {
     mode: Mode,
     query: String,
+    error: Option<String>,
     total: usize,
     /// Per visible row: the item shown there, if any, and whether it is selected.
     rows: Vec<(Option<u32>, bool)>,
@@ -42,12 +43,13 @@ impl Damage {
         let v = Seen {
             mode: st.mode,
             query: st.query.clone(),
+            error: st.error.clone(),
             total: st.list().len(),
             rows: (st.top..st.top + l.rows).map(|i| (st.shown.get(i).copied(), i == st.sel)).collect(),
             bar: (st.top, st.shown.len()),
         };
         let parts = match &self.prev {
-            Some(p) if !all && p.mode == v.mode && p.rows.len() == v.rows.len() => {
+            Some(p) if !all && p.mode == v.mode && p.error == v.error && p.rows.len() == v.rows.len() => {
                 // A new query changes the counter and may change every row's highlighted letters.
                 let changed = p.query != v.query || p.total != v.total;
                 let rows = (0..v.rows.len()).filter(|&r| changed || p.rows[r] != v.rows[r]).map(Part::Row);

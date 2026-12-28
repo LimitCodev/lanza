@@ -85,6 +85,33 @@ for scale in 1 2; do
     else fail "parity xrender x$scale" "$out"; fi
 done
 
+# Fake terminals that write down what they are given, on a PATH with nothing else, and picks that do not start: the window
+# stays and says why.
+mkdir -p "$tmp"/{term,none,data/applications}
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "${0##*/} $*" >> "%s/ran"\n' "$tmp" > "$tmp/term/xterm"; chmod 755 "$tmp/term/xterm"
+cp "$tmp/term/xterm" "$tmp/term/mine"; cp "$tmp/term/xterm" "$tmp/term/zztool"
+entry() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n%s\n' "$2" "$3" "$4" > "$tmp/data/applications/$1.desktop"; }
+entry in "Zz Inside" "zztool one" Terminal=true
+entry lost "Zz Lost" zztool Path=/nope
+# on PATH_DIR TERMINAL NAME WANT_RC WANT_RAN WANT_ERR KEYS...: picks from the apps, with only PATH_DIR to look for programs.
+on() {
+    local dir=$1 term=$2 name=$3 rc=$4 ran=$5 err=$6 before=$fails real=$bin
+    local bin=$tmp/launch
+    shift 6
+    printf '#!/bin/sh\nPATH=%s TERMINAL=%s exec %s "$@"\n' "$tmp/$dir" "$term" "$real" > "$bin"; chmod 755 "$bin"; : > "$tmp/ran"
+    XDG_DATA_HOME=$tmp/data XDG_DATA_DIRS=$tmp/none XDG_CACHE_HOME=$tmp/cache XDG_STATE_HOME=$tmp/state run "$name" '' '' "$rc" -- "$@"
+    for _ in $(seq 20); do [ "$(cat "$tmp/ran")" = "$ran" ] && break; sleep 0.05; done
+    [ "$fails" = "$before" ] || return
+    [ "$(cat "$tmp/ran")" = "$ran" ] || fail "${name}_ran" "$(cat "$tmp/ran")"
+    [ -z "$err" ] || grep -q "$err" "$tmp/err" || fail "${name}_says" "$(cat "$tmp/err")"
+}
+on term '' terminal_found 0 'xterm -e zztool one' '' type:inside Return
+on term mine terminal_chosen 0 'mine -e zztool one' '' type:inside Return
+on term mine terminal_asked 1 '' 'no such directory: /nope' type:lost ctrl+Return Escape
+on none '' terminal_none 1 '' 'no terminal found' type:inside Return Escape
+on term '' error_then_another 0 'xterm -e zztool one' 'no such directory' type:lost Return ctrl+u type:inside Return
+
 # What each layout types, by the codes of the keys: 24 is q in English, 46 l, 79 the 7 of the keypad, 36 Enter. 135, Menu, goes to
 # the next layout. Without -noreset the server forgets them when the last program leaves it.
 xstart -noreset

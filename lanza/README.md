@@ -64,7 +64,7 @@ fade-exclude = [ "class_g = 'Lanza'" ];
 | ↑ ↓, Ctrl+k/j, Ctrl+p/n | move |
 | Ctrl+w, Ctrl+u | delete a word, clear the query |
 | Enter | open |
-| Ctrl+Enter | open in a terminal (`i3-sensible-terminal`) |
+| Ctrl+Enter | open in a [terminal](#terminal) |
 | Shift+Enter | run what was typed (commands, dmenu) |
 | Tab | next mode |
 | Esc, Ctrl+c, a click outside | close |
@@ -76,6 +76,8 @@ A name typed whole comes first: `git` and Enter starts `git`, however often `git
 that start with the words, and among equals the ones picked most. At 1000 picks in all every count is halved, so an old
 favorite makes room; no dates are kept.
 
+What does not start says why in the window, which stays open: a missing program, directory or terminal.
+
 `lanza dmenu` opens once stdin ends, so a slow command before the pipe never holds the keyboard. dmenu's other flags are
 accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
 
@@ -85,6 +87,12 @@ accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
 | `LANZA_SCALE=1.5` | the scale, 0.5 to 4; by default `Xft.dpi / 96`, else 1 |
 | `LANZA_BACKEND=xrender\|cpu` | how to draw; xrender by default, cpu when the server has no RENDER |
 | `LANG`, `LC_MESSAGES`, `LC_ALL` | `es_*` shows lanza in Spanish; app names follow the locale too |
+| `TERMINAL` | the [terminal](#terminal) |
+
+### Terminal
+
+The first that is on `PATH`: `$TERMINAL`, `i3-sensible-terminal`, `xdg-terminal-exec`, `x-terminal-emulator`, `xterm`. It is given `-e` and the
+command, or what it takes in its place (`--` for GNOME's, `-x` for those of Xfce and MATE). `TERMINAL` is a program without options.
 
 ## Development
 

@@ -10,6 +10,7 @@ pub mod keys;
 pub mod layout;
 pub mod msg;
 pub mod state;
+pub mod term;
 pub mod theme;
 pub mod view;
 pub mod wm;
