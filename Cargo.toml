@@ -11,7 +11,7 @@ rust-version = "1.88"
 description = "What is installed on a Linux machine, for AI agents and scripts: packages, programs, apps and files, what changed, which were altered"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/LimitCodev/lanza"
+repository = "https://github.com/LimitCodev/lsinstalled"
 keywords = ["linux", "packages", "installed", "agents", "integrity"]
 categories = ["command-line-utilities"]
 # What it is built from, and nothing of the launcher, the benchmarks or the lab.
