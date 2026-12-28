@@ -17,6 +17,8 @@ broken() {
     grep -E '^[0-9]+ +(unlink|unlinkat|rename|renameat|renameat2|mkdir|mkdirat|chmod|fchmodat|link|linkat|symlink|symlinkat|truncate)\(' \
         "$tmp/trace" | grep -vF "\"$XDG_CACHE_HOME"
 }
+# How many of the calls $1 are the dynamic loader's, where there is one: without its libraries the program does not start. --help reads nothing.
+loads() { strace -qq -e trace="$1" "$bin" --help 2>&1 > /dev/null | grep -c "^$1("; }
 check() { if [ -z "$2" ]; then echo "ok   $1"; else printf 'FAIL %s:\n%s\n' "$1" "$2"; fails=$((fails + 1)); fi; }
 
 # The test itself: a shell that runs a program and writes a file must not pass.
@@ -56,9 +58,7 @@ done
 
 # Nor may an audit that could not read something pass for a clean one.
 for call in getdents64 read; do
-    # Not the calls of the dynamic loader, where there is one: without its libraries the program does not start. --help reads nothing.
-    loads=$(strace -qq -e trace=$call "$bin" --help 2>&1 > /dev/null | grep -c "^$call(")
-    strace -o /dev/null -e trace=$call -e inject=$call:error=EIO:when=$((loads + 1))+ "$bin" --audit --need > "$tmp/audit" 2>&1
+    strace -o /dev/null -e trace=$call -e inject=$call:error=EIO:when=$(($(loads $call) + 1))+ "$bin" --audit --need > "$tmp/audit" 2>&1
     said="$? $(tail -1 "$tmp/audit" | grep -o '^total\|could not be read whole' | paste -sd ' ')"
     if [ "$said" = "1 total could not be read whole" ]; then said=; fi
     check "audit_$call" "$said"
@@ -88,7 +88,7 @@ export -f one; export bin id
 wrong=$(for call in getdents64 faccessat statx readlinkat openat read; do
     XDG_CACHE_HOME=/proc strace -o "$tmp/calls" -e trace=$call "$bin" --state > /dev/null 2>&1
     n=$(wc -l < "$tmp/calls") step=$((n / 60 + 1))
-    seq $((RANDOM % step + 1)) $step "$n" | sed "s/^/$call /"
+    seq $(($(loads $call) + RANDOM % step + 1)) $step "$n" | sed "s/^/$call /"
     # Each that follows /usr/bin, where the programs would be nobody's.
     [ $call != readlinkat ] || grep -n '"/usr/bin"' "$tmp/calls" | sed 's/:.*//;s/^/readlinkat /'
 done | xargs -P "$(nproc)" -L 1 bash -c "one \"\$@\"" one)
