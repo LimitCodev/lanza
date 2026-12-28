@@ -6,16 +6,18 @@
 #![cfg_attr(not(test), no_main)]
 #![cfg_attr(test, allow(dead_code))]
 
-use lanza::{draw, font, history, keys, layout, msg, state, theme, view, wm, xwin};
+use lanza::{draw, font, history, keys, layout, msg, state, term, view, wm, xwin};
 use lsinstalled::{
     cmds, desktop, exec,
     item::{Action, Item},
+    out,
 };
 use state::{Mode, Out, State};
 use std::{
     error::Error,
     io::{self, IsTerminal as _, Read as _, Write},
     os::unix::process::CommandExt,
+    path::Path,
     process::{Command, Stdio},
 };
 use x11rb::{connection::Connection, protocol::Event};
@@ -86,6 +88,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
     let mut grab = x.take_grab();
     let mut backend = draw::choose(backend_name.as_deref(), render, &x, &l);
 
+    let mut failed = false;
     let code = loop {
         let out = match x.conn.wait_for_event()? {
             Event::Expose(e) if e.count == 0 => {
@@ -112,23 +115,40 @@ fn run() -> Result<i32, Box<dyn Error>> {
                 st.set_mode(m);
                 backend.frame(&x, &mut fonts, &st, &l, false)?;
             }
-            Out::Quit => break Ok(i32::from(st.mode == Mode::Dmenu)),
-            Out::Raw(text) => break raw(st.mode, &text).map(|()| 0),
-            Out::Pick { idx, term } => break pick(&x, &st.list()[idx], term).map(|()| 0),
+            Out::Quit => break i32::from(st.mode == Mode::Dmenu || failed),
+            Out::Raw(_) | Out::Pick { .. } => {
+                let done = match out {
+                    Out::Pick { idx, term } => pick(&x, &st.list()[idx], term),
+                    Out::Raw(text) => raw(st.mode, &text),
+                    _ => Ok(()),
+                };
+                let Err(e) = done else { break 0 };
+                // Whoever asked for the line has to know.
+                if st.mode == Mode::Dmenu {
+                    return Err(e);
+                }
+                // Started from a key binding, nobody sees what is written to stderr.
+                eprintln!("lanza: {}", out::tsv(&[("", Some(&e.to_string()))]));
+                (st.error, failed) = (Some(e.to_string()), true);
+                backend.frame(&x, &mut fonts, &st, &l, false)?;
+            }
         }
     };
     // After the pick is running: saving never delays it.
     fonts.save_cache(&[l.text_px, l.small_px]);
-    code
+    Ok(code)
 }
 
 fn click(st: &mut State, l: &layout::Layout, button: u8, x: i16, y: i16) -> Out {
+    let hidden = st.error.take().is_some();
     match (button, view::hit(x.into(), y.into(), st, l)) {
+        (1, view::Hit::Row(_)) if hidden => Out::Redraw,
         (4, _) => st.key(state::Key::Up),
         (5, _) => st.key(state::Key::Down),
         (_, view::Hit::Outside) => Out::Quit,
         (1, view::Hit::Row(i)) => Out::Pick { idx: st.shown[i] as usize, term: false },
         (1, view::Hit::Tab(m)) if m != st.mode => Out::Switch(m),
+        _ if hidden => Out::Redraw,
         _ => Out::Same,
     }
 }
@@ -172,7 +192,11 @@ fn pick(x: &xwin::Xwin, it: &Item, term: bool) -> Result<(), Box<dyn Error>> {
             (exec::argv(exec, &it.name, file), *terminal || term, dir.as_deref())
         }
     };
-    let argv = if in_term { [theme::TERMINAL.into(), "-e".into()].into_iter().chain(argv).collect() } else { argv };
+    let argv = if in_term {
+        term::wrap(argv, env("TERMINAL").as_deref(), cmds::exists).ok_or(msg::get().no_terminal)?
+    } else {
+        argv
+    };
     spawn(&argv, dir)?;
     // History is written after the app is on its way, so it never delays it; losing one count is harmless.
     let _ = history::bump(&it.history_key());
@@ -192,6 +216,10 @@ fn spawn(argv: &[String], dir: Option<&str>) -> Result<(), Box<dyn Error>> {
     let mut c = Command::new(prog);
     c.args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
     if let Some(d) = dir {
+        // Else the program would seem to be what is missing.
+        if !Path::new(d).is_dir() {
+            return Err(format!("{}: {d}", msg::get().no_directory).into());
+        }
         c.current_dir(d);
     }
     c.spawn().map_err(|e| format!("{prog}: {e}"))?;

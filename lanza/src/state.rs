@@ -64,6 +64,8 @@ pub struct State {
     pub toks: Vec<String>,
     /// Rows the window shows; paging and scrolling move by it.
     pub rows: usize,
+    /// Why the last pick did not start, in place of the list until the next key.
+    pub error: Option<String>,
     /// The words to show; English until the binary sets the locale's, so frame tests never depend on it.
     pub msg: &'static crate::msg::Msg,
 }
@@ -82,6 +84,7 @@ impl State {
             top: 0,
             toks: Vec::new(),
             rows: ROWS,
+            error: None,
             msg: &crate::msg::EN,
         };
         s.lists[mode as usize] = Some(items);
@@ -144,6 +147,15 @@ impl State {
     }
 
     pub fn key(&mut self, k: Key) -> Out {
+        // The list comes back, and the key does what it says.
+        let hidden = self.error.take().is_some();
+        match self.press(k) {
+            Out::Same if hidden => Out::Redraw,
+            out => out,
+        }
+    }
+
+    fn press(&mut self, k: Key) -> Out {
         let raw_ok = matches!(self.mode, Mode::Cmds | Mode::Dmenu) && !self.query.trim().is_empty();
         match k {
             Key::Char(c) => {
@@ -204,6 +216,16 @@ mod tests {
         assert_eq!((s.shown.len(), s.sel), (10, 0));
         s.key(Key::DelWord);
         assert_eq!((s.query.as_str(), s.shown.len()), ("", 20));
+    }
+
+    #[test]
+    fn an_error_goes_with_the_next_key() {
+        let mut s = st(Mode::Cmds, 3);
+        for (k, out) in [(Key::Back, Out::Redraw), (Key::Down, Out::Redraw), (Key::Quit, Out::Quit)] {
+            s.error = Some("no".into());
+            assert_eq!((s.key(k), s.error.take()), (out, None), "{k:?}");
+        }
+        assert_eq!((s.key(Key::Back), s.sel), (Out::Same, 1));
     }
 
     #[test]

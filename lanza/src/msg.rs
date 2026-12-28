@@ -21,6 +21,8 @@ pub struct Msg {
     pub using_cpu: &'static str,
     pub no_lines: &'static str,
     pub no_password: &'static str,
+    pub no_terminal: &'static str,
+    pub no_directory: &'static str,
 }
 
 pub static EN: Msg = Msg {
@@ -36,7 +38,7 @@ keys: type to filter · ↑↓ Ctrl+j/k move · Enter open · Ctrl+Enter in a te
       Shift+Enter runs what was typed (commands, dmenu) · Tab next mode · Esc close
 
 environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
-             LANZA_BACKEND=xrender|cpu · LANG=es_* for Spanish",
+             LANZA_BACKEND=xrender|cpu · LANG=es_* for Spanish · TERMINAL=foot",
     unknown_arg: "unknown argument",
     see_help: "see lanza --help",
     font_needs_path: "--font needs a path",
@@ -50,6 +52,8 @@ environment: LANZA_FONT=path · LANZA_SCALE=1.5 (default Xft.dpi/96)
     using_cpu: "using cpu",
     no_lines: "dmenu reads its lines from stdin, and stdin is a terminal; try: ls | lanza dmenu",
     no_password: "lanza cannot hide what is typed, so it does not ask for passwords",
+    no_terminal: "no terminal found: set TERMINAL",
+    no_directory: "no such directory",
 };
 
 pub static ES: Msg = Msg {
@@ -65,7 +69,7 @@ teclas: escribir filtra · ↑↓ Ctrl+j/k mover · Enter abrir · Ctrl+Enter en
         Shift+Enter ejecuta lo escrito (comandos, dmenu) · Tab cambia de modo · Esc cierra
 
 entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
-         LANZA_BACKEND=xrender|cpu · LANG=en_* para inglés",
+         LANZA_BACKEND=xrender|cpu · LANG=en_* para inglés · TERMINAL=foot",
     unknown_arg: "argumento desconocido",
     see_help: "ver lanza --help",
     font_needs_path: "--font necesita una ruta",
@@ -79,6 +83,8 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, Xft.dpi/96)
     using_cpu: "uso cpu",
     no_lines: "dmenu lee las líneas de la entrada estándar, y es una terminal; prueba: ls | lanza dmenu",
     no_password: "lanza no puede ocultar lo que se escribe, así que no pide contraseñas",
+    no_terminal: "no se encontró ninguna terminal: define TERMINAL",
+    no_directory: "no existe la carpeta",
 };
 
 pub fn for_locale(loc: &str) -> &'static Msg {
