@@ -6,7 +6,7 @@ use super::{
     digest::{Algo, Digest},
     times::Installed,
 };
-use crate::pkg::rpm::{self, Header};
+use crate::pkg::rpm::{self, FLAGS, GHOST, Header};
 use crate::sys::prelude::*;
 
 const INSTALL_TIME: u32 = 1008;
@@ -15,16 +15,14 @@ const STATES: u32 = 1029;
 const MODES: u32 = 1030;
 const DIGESTS: u32 = 1035;
 const LINKS: u32 = 1036;
-const FLAGS: u32 = 1037;
 const USERS: u32 = 1039;
 const GROUPS: u32 = 1040;
 const VERIFY: u32 = 1045;
 const ALGO: u32 = 5011;
 
-/// What a file is to its package: meant to be edited; allowed to be missing; named, but not brought.
+/// What a file is to its package: meant to be edited; allowed to be missing.
 const CONFIG: u32 = 1;
 const MAY_MISS: u32 = 8;
-const GHOST: u32 = 64;
 /// What its package wants compared: some say that it changes.
 const CHECK_DIGEST: u32 = 1;
 const CHECK_SIZE: u32 = 2;

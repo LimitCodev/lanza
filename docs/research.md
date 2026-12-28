@@ -22,7 +22,7 @@ Not reviewed yet: rlaunch and gmenu.
 1. tofi stamps only the top-level `applications/` directories: a file added in `applications/wine/` goes unseen.
    lanza stamps every directory it walks.
 2. tofi compares whole seconds with `>`: a change in the second the cache was written goes unseen. lanza compares
-   inode, mtime in nanoseconds and size, for inequality.
+   inode, ctime in nanoseconds and size, for inequality.
 3. tofi writes the cache in place (`fopen("wb")`): a second tofi starting meanwhile reads half a file. lanza writes a
    temporary file and renames it, and ends the file with a marker.
 

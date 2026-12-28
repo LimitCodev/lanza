@@ -33,6 +33,7 @@ node	missing	-	-	-	there, but not on PATH: /home/me/.nvm/versions/node/v22.10.1/
 - `package` is `-` for what no system package has. The note says so, or what brought it: `npm package typescript 7.1.2`, `pipx package ...`,
   `uv tool ...`, `conda package ...`, `mise tool ...`. Update or remove it with that manager.
 - `version` is the package's. When the exact version of the program matters, run it with `--version`.
+- Libraries that a project uses (`pandas`, `react`) are not looked for: `missing` says nothing about them. Ask that project's tool.
 - `lsinstalled --help` has the rest.
 
 Before you change a machine, note the id that `--state` gives; when you finish, tell what `--since ID` prints.

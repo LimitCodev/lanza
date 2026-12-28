@@ -202,7 +202,8 @@ impl Found<'_> {
                 if l.starts_with('[') {
                     ours = l == "[Desktop Entry]";
                 } else if let Some((_, v)) = l.split_once('=').filter(|(k, _)| ours && k.trim_end() == "Hidden") {
-                    hidden = v.trim_start() == "true";
+                    // As GLib reads it.
+                    hidden = matches!(v.trim_start(), "true" | "1");
                 }
             }
             count = if hidden { "0" } else { "1" }.into();

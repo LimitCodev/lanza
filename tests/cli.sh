@@ -26,7 +26,12 @@ check options "$(tr ' ' '\n' <<< "$options" | sort | tr '\n' ' ')" "$("$bin" --h
 check unknown_option "$("$bin" --bogus 2>&1; echo $?)" "lsinstalled: unknown option --bogus (there are $options)
 2"
 check dash_dash "$("$bin" -- --bogus | cut -f1,2 | tail -1)" "--bogus	missing"
-check not_utf8 "$(status "$bin" $'\xff')" 2
+check not_utf8 "$("$bin" sh $'a\xff' 2>&1; echo $?)" "lsinstalled: argument 2 is not valid UTF-8: a�
+2"
+check nth_after_a_value "$("$bin" --root / sh '' 2>&1)" "lsinstalled: argument 4 is an empty name (see --help)"
+note() { "$bin" "$1" | tail -1 | cut -f2,6; }
+check with_architecture "$(note $none:amd64) $(note $none.x86_64)" "missing	names are asked without an architecture, and the answer does not tell which it is: lsinstalled $none missing	names are asked without an architecture, and the answer does not tell which it is: lsinstalled $none"
+check with_repository "$(note "extra/$none") $(note "nosuch/$none")" "missing	asked as a file; a package is asked by its name alone: lsinstalled $none missing	-"
 check help_in_english "$(LANG=es_PE.UTF-8 "$bin" --help | head -1 | cut -d' ' -f1-3)" "usage: lsinstalled NAME..."
 check version "$("$bin" --version | cut -d' ' -f1)" lsinstalled
 check search "$("$bin" --search sh | head -1)" "kind	name	path	package	version	id"
@@ -98,6 +103,11 @@ check mtime_put_back "$(fake --search zznew | tail -1 | cut -f2)" zznew
 chmod 755 "$tmp/c"
 check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" zzhidden
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
+ln -s ../gone/zz "$tmp/b/zzdangling"
+check dangling "$(row zzdangling)" "missing	-	/b/zzdangling is a link to ../gone/zz, which is not there"
+ln -s . "$tmp/b/zzdir"; ln -s zzself "$tmp/b/zzself"
+check not_dangling "$(row zzdir) $(row zzself)" "missing	-	- missing	-	-"
+check dangling_by_path "$(row "$tmp/b/zzdangling")" "missing	-	/b/zzdangling is a link to ../gone/zz, which is not there"
 # There, but where a shell that read no startup file does not look: the newest version first, no copy twice.
 home=$tmp/home; at() { install -Dm755 "$tmp/a/zzp" "$home/$1"; }
 for v in v9.11.0 v22.3.0 v22.10.1 v8.0.0 v7.0.0; do at ".nvm/versions/node/$v/bin/zznode"; done

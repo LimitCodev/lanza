@@ -8,13 +8,19 @@ const BDB: &str = "var/lib/rpm/Packages";
 
 /// The header of a package that has `/usr/bin/NAME`, with `more` bytes of something else in it.
 fn header(name: &str, more: usize) -> Vec<u8> {
+    with(name, name, 0, more)
+}
+
+/// The header of a package `name` whose one file is `/usr/bin/FILE`, marked with `flags`.
+fn with(name: &str, file: &str, flags: u32, more: usize) -> Vec<u8> {
     let text = |t: &str| [t.as_bytes(), b"\0"].concat();
     let tags = [
         (1000, 6, text(name)),
         (1001, 6, text("1.2")),
         (1002, 6, text("3")),
         (1005, 6, text(&"x".repeat(more))),
-        (1117, 8, text(name)),
+        (1037, 4, flags.to_be_bytes().to_vec()),
+        (1117, 8, text(file)),
         (1118, 8, text("/usr/bin/")),
         (1116, 4, vec![0; 4]),
     ];
@@ -117,6 +123,37 @@ fn bdb(all: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// Where each form is, and one of it.
 fn forms() -> [(&'static str, Vec<u8>); 2] {
     [(NDB, ndb(&packages())), (BDB, bdb(&packages()))]
+}
+
+/// As `alternatives` makes them: each Java names the link and none brings it.
+#[test]
+fn a_link_that_several_packages_only_name_is_of_what_it_leads_to() {
+    let d = Root::new("rpm-ghost");
+    let all = [
+        ("java-21", "java21", 0),
+        ("java-21", "java", 64),
+        ("java-17", "java", 64),
+        ("made", "generated", 64),
+        ("tool", "tool", 64),
+        ("sh", "sh", 0),
+        ("other", "sh", 64),
+    ];
+    d.write(NDB, ndb(&all.map(|(n, f, flags)| (n.into(), with(n, f, flags, 0)))));
+    for f in ["usr/bin/java21", "usr/bin/generated", "usr/bin/sh"] {
+        d.write(f, "");
+    }
+    d.write("opt/mine", "");
+    symlink(d.0.join("opt/mine"), d.0.join("usr/bin/tool")).unwrap();
+    settle();
+    let asked = ["usr/bin/java21", "usr/bin/generated", "usr/bin/tool", "usr/bin/sh"];
+    let want = ["java-21 1.2-3", "made 1.2-3", "tool 1.2-3", "sh 1.2-3"];
+    let (first, cache) = d.owners(&asked, "");
+    assert_eq!(first, want);
+    let cache = cache.unwrap();
+    assert_eq!(d.owners(&asked, &cache).0, want, "from the cache");
+    // Made after the index was: `alternatives` changes no database.
+    symlink(d.0.join("usr/bin/java21"), d.0.join("usr/bin/java")).unwrap();
+    assert_eq!(d.owners(&["usr/bin/java"], &cache).0, ["java-21 1.2-3"]);
 }
 
 #[test]

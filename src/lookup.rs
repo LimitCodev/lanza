@@ -12,7 +12,7 @@ use crate::{
 
 mod notes;
 pub use notes::some;
-use notes::{brings, closed, leads, odd, partial, shut, unowned, unread};
+use notes::{brings, closed, dangling, leads, listed, odd, partial, shut, unowned, unread};
 
 pub struct Answer {
     pub query: String,
@@ -86,11 +86,12 @@ pub fn find(names: &[String]) -> Vec<Answer> {
         for a in out.iter_mut().filter(|a| open(a)) {
             let stored = stored.next().flatten();
             if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
-                a.note = Some(there);
+                a.note = Some(dangling(&a.query, dirs).map_or_else(|| there.clone(), |d| format!("{d}; {there}")));
                 continue;
             }
-            let notes: Vec<String> = partial(&a.query, &apps, &progs)
+            let notes: Vec<String> = dangling(&a.query, dirs)
                 .into_iter()
+                .chain(partial(&a.query, &apps, &progs))
                 .chain(odd(&a.query))
                 .chain(stored)
                 .chain(closed.clone())
@@ -170,7 +171,7 @@ fn file(p: &str) -> (&str, Option<Answer>) {
             Some(Answer::new(p, "missing", None, Some(note.into())))
         }
         None if there => Some(Answer::new(p, "noexec", Some(p.into()), Some(why::denied(p)))),
-        None => None,
+        None => dangling(p, &[]).or_else(|| listed(p)).map(|note| Answer::new(p, "missing", None, Some(note))),
     };
     (p, a)
 }
