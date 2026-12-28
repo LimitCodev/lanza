@@ -5,7 +5,7 @@
 
 use crate::canvas::Glyph;
 
-const MAGIC: &[u8] = b"lanza-glyphs 1\n";
+const MAGIC: &[u8] = b"lanza-glyphs 2\n";
 const END: u32 = u32::MAX;
 /// No glyph is larger, at any size the launcher draws.
 pub const MAX_SIDE: u32 = 4096;

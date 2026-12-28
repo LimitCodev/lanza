@@ -108,7 +108,8 @@ a scan on every call until it is repaired; the answers stay right.
 
 Saves rasterizing the glyphs of the first frame (about 0.6 ms). Key: the font file's path and stamp. Stored: the
 coverage of every glyph drawn at the current sizes, written at exit (after the picked program is already running) and
-only when the run drew new glyphs.
+only when the run drew new glyphs. A character that the font lacks is not stored: what it is drawn from depends on the other
+fonts installed, which the key does not say.
 
 ## Who may write them
 

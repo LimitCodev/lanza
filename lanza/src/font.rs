@@ -1,7 +1,10 @@
 //! Text: glyphs rasterized from the font file on first use and kept, laid out on a single line, cut with an ellipsis.
 
-use crate::canvas::{Brush, Glyph};
-use ab_glyph::{Font, FontRef, OutlinedGlyph, PxScale, ScaleFont, point};
+use crate::{
+    canvas::{Brush, Glyph},
+    face::{FALLBACK, Face, unseen},
+};
+use ab_glyph::{Font as _, ScaleFont as _};
 use std::{
     collections::HashMap,
     io,
@@ -43,31 +46,14 @@ pub fn find_in(arg: Option<&str>, env: Option<&str>, candidates: &[&str]) -> Res
     candidates.iter().map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| crate::msg::get().no_font.into())
 }
 
-/// The font file mapped read-only and never unmapped: lanza lives for seconds. Reading it instead cost 2.1 ms of the
-/// 4.5 ms to the first frame (the 2.5 MB Nerd Font, faulting in a fresh heap buffer page by page); mapped, only the
-/// pages of the tables and glyphs in use are touched.
-#[allow(unsafe_code)]
-fn map(file: &Path) -> io::Result<&'static [u8]> {
-    use rustix::mm::{MapFlags, ProtFlags, mmap};
-    let f = std::fs::File::open(file)?;
-    let len = usize::try_from(f.metadata()?.len()).map_err(|_| io::ErrorKind::FileTooLarge)?;
-    if len == 0 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "empty file"));
-    }
-    // SAFETY: a fresh private read-only mapping of `len` bytes, valid until exit because it is never unmapped. If
-    // another process truncated the file meanwhile, reading past its new end raises SIGBUS: the same contract
-    // FreeType and fontconfig accept for font files.
-    unsafe {
-        let p = mmap(std::ptr::null_mut(), len, ProtFlags::READ, MapFlags::PRIVATE, &f, 0)?;
-        Ok(std::slice::from_raw_parts(p.cast::<u8>(), len))
-    }
-}
-
 pub struct Fonts {
-    face: FontRef<'static>,
-    /// `ab_glyph`'s px scale is the ascent-to-descent height; this turns an em size into it.
-    em_to_scale: f32,
+    face: Face,
+    /// The fallback fonts opened so far, and the paths not tried yet.
+    others: Vec<Face>,
+    untried: std::slice::Iter<'static, &'static str>,
     cache: HashMap<(char, u32), Glyph>,
+    /// The keys of `cache` that `face` lacks. Never saved: another font may have them the next time.
+    lacking: Vec<(char, u32)>,
     /// The font file's path and stamp: the glyph cache on disk is valid only for this file.
     key: String,
     /// How many glyphs came from the disk cache; more at exit means it is worth saving again.
@@ -76,14 +62,18 @@ pub struct Fonts {
 
 impl Fonts {
     pub fn load(file: &Path) -> io::Result<Self> {
-        let path = file.display();
         // Before reading it: a font replaced meanwhile must not lend its stamp to the old one's glyphs.
-        let key = format!("{path} {}", lsinstalled::cache::stamp(file));
-        let data = map(file).map_err(|e| io::Error::new(e.kind(), format!("{path}: {e}")))?;
-        let face = FontRef::try_from_slice(data)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{path}: {e}")))?;
-        let em_to_scale = face.height_unscaled() / face.units_per_em().unwrap_or(1000.0);
-        Ok(Fonts { face, em_to_scale, cache: HashMap::new(), key, loaded: 0 })
+        let key = format!("{} {}", file.display(), lsinstalled::cache::stamp(file));
+        let face = Face::open(file)?;
+        Ok(Fonts {
+            face,
+            others: Vec::new(),
+            untried: FALLBACK.iter(),
+            cache: HashMap::new(),
+            lacking: Vec::new(),
+            key,
+            loaded: 0,
+        })
     }
 
     /// Fills the glyph cache from the one an earlier run saved for the same font file.
@@ -100,28 +90,24 @@ impl Fonts {
 
     /// Saves the glyphs at the sizes in `ems` when this run rasterized new ones.
     pub fn save_cache(&self, ems: &[f32]) {
-        if self.cache.len() == self.loaded {
+        if self.cache.len() == self.loaded + self.lacking.len() {
             return;
         }
         let bits: Vec<u32> = ems.iter().map(|e| e.to_bits()).collect();
-        let mut v: Vec<_> =
-            self.cache.iter().filter(|((_, em), _)| bits.contains(em)).map(|(&(c, em), g)| (c, em, g)).collect();
+        let keep = |k: &(char, u32)| bits.contains(&k.1) && !self.lacking.contains(k);
+        let mut v: Vec<_> = self.cache.iter().filter(|(k, _)| keep(k)).map(|(&(c, em), g)| (c, em, g)).collect();
         v.sort_by_key(|&(c, em, _)| (em, c));
         lsinstalled::cache::save("lanza/glyphs", &crate::glyphcache::encode(&self.key, &v));
     }
 
-    /// Whether the font draws `c` (glyph 0 is the empty box fonts show for what they lack).
+    /// Whether the font in use draws `c`.
     pub fn has(&self, c: char) -> bool {
-        self.face.glyph_id(c).0 != 0
-    }
-
-    fn scale(&self, em: f32) -> PxScale {
-        PxScale::from(em * self.em_to_scale)
+        self.face.has(c)
     }
 
     /// Ascent and descent (negative) in pixels.
     pub fn metrics(&self, em: f32) -> (f32, f32) {
-        let s = self.face.as_scaled(self.scale(em));
+        let s = self.face.font.as_scaled(self.face.scale(em));
         (s.ascent(), s.descent())
     }
 
@@ -132,25 +118,24 @@ impl Fonts {
     }
 
     fn glyph(&mut self, c: char, em: f32) -> &Glyph {
-        let scale = self.scale(em);
-        let face = &self.face;
-        let id = self.cache.len() as u32;
-        self.cache.entry((c, em.to_bits())).or_insert_with(|| {
-            let s = face.as_scaled(scale);
-            let gid = s.glyph_id(c);
-            let adv = s.h_advance(gid);
-            // A font file can claim any size; one no screen shows is drawn as nothing instead of filling memory.
-            let sane = |o: &OutlinedGlyph| {
-                o.px_bounds().width().max(o.px_bounds().height()) <= crate::glyphcache::MAX_SIDE as f32
-            };
-            let Some(o) = face.outline_glyph(gid.with_scale_and_position(scale, point(0.0, 0.0))).filter(sane) else {
-                return Glyph { id, left: 0, top: 0, w: 0, adv, cov: Vec::new() };
-            };
-            let b = o.px_bounds();
-            let (w, h) = (b.width() as i32, b.height() as i32);
-            let mut cov = vec![0u8; (w * h) as usize];
-            o.draw(|x, y, v| cov[(y as i32 * w + x as i32) as usize] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-            Glyph { id, left: b.min.x as i32, top: b.min.y as i32, w, adv, cov }
+        let c = if c == '\t' { ' ' } else { c };
+        let (id, key) = (self.cache.len() as u32, (c, em.to_bits()));
+        self.cache.entry(key).or_insert_with(|| {
+            if unseen(c) {
+                return Glyph { id, left: 0, top: 0, w: 0, adv: 0.0, cov: Vec::new() };
+            }
+            if self.face.has(c) {
+                return self.face.glyph(id, c, em);
+            }
+            self.lacking.push(key);
+            let mut at = self.others.iter().position(|f| f.has(c));
+            while at.is_none() {
+                let Some(path) = self.untried.next() else { break };
+                // One that is not there or cannot be read is no fallback: the box says that the character is lacking.
+                self.others.extend(Face::open(Path::new(path)));
+                at = self.others.last().filter(|f| f.has(c)).map(|_| self.others.len() - 1);
+            }
+            at.map_or(&self.face, |i| &self.others[i]).glyph(id, c, em)
         })
     }
 
@@ -228,5 +213,40 @@ mod tests {
     fn nothing_found_names_the_flag() {
         let e = find_in(None, None, &["/no/z.ttf"]).unwrap_err();
         assert!(e.contains("--font"), "{e}");
+    }
+
+    const MONO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/DejaVuSansMono.ttf");
+
+    /// The same font with its table of characters under another name: it lacks every one.
+    fn lacking() -> Fonts {
+        let mut b = std::fs::read(MONO).unwrap();
+        let at = b.windows(4).position(|w| w == b"cmap").unwrap();
+        b[at + 3] = b'X';
+        let p = tmp("lacking");
+        std::fs::write(&p, b).unwrap();
+        Fonts::load(Path::new(&p)).unwrap()
+    }
+
+    #[test]
+    fn what_the_font_lacks_comes_from_the_first_that_has_it() {
+        let mut f = lacking();
+        f.untried = [].iter();
+        let empty_box = f.glyph('a', 16.0).cov.clone();
+        let mut f = lacking();
+        f.untried = ["/no/x.ttf", file!(), MONO, "/no/y.ttf"].iter();
+        let a = f.glyph('a', 16.0).cov.clone();
+        assert_eq!(a, Fonts::load(Path::new(MONO)).unwrap().glyph('a', 16.0).cov);
+        assert_ne!(a, empty_box);
+        assert_eq!((f.others.len(), f.untried.len()), (1, 1), "none is opened that is not needed");
+        assert_eq!(f.glyph('\u{10ffff}', 16.0).cov, empty_box, "what none has");
+        assert_eq!((f.glyph('b', 16.0).id, f.lacking.len()), (2, 3));
+    }
+
+    #[test]
+    fn joiners_take_no_room_and_a_tab_is_a_space() {
+        let mut f = Fonts::load(Path::new(MONO)).unwrap();
+        assert_eq!(f.width(16.0, "a\u{200d}\u{fe0f}\u{202e}\u{e0061}b"), f.width(16.0, "ab"));
+        assert_eq!(f.width(16.0, "a\tb"), f.width(16.0, "a b"));
+        assert_eq!(f.lacking.len(), 0);
     }
 }
