@@ -49,7 +49,8 @@ button { font: inherit; color: inherit; }
 .play, .paused .bars-icon { display: none; }
 .paused .play { display: block; }
 @media (max-width: 63.99rem) { .top nav, .code-link { display: none; } .brand { flex: 1; } .top { gap: .6rem; padding-right: .5rem; } }
-@media (scripting: none) { .top .pause, .cabinet, .distros, .wall, .behind, .rides, .wire { display: none; } }
+/* Without scripts, what only they can fill or answer is not there. */
+html:not(.js) :is(.pause, .names, .cabinet, .distros, .wall, .behind, .rides, .wire, .race button, .copy) { display: none; }
 
 section { padding: clamp(3.75rem, 9vw, 8rem) var(--side) 0; position: relative; }
 section > * { min-width: 0; }
