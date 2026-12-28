@@ -1,4 +1,14 @@
+<a href="https://limitcodev.github.io/lanza/">
+<picture>
+  <source media="(max-width: 700px)" srcset="site/readme/cover-narrow.svg">
+  <img src="site/readme/cover.svg" width="100%" alt="lsinstalled. It's installed. But which one runs? A beam of light goes along PATH: the docker in ~/.local/bin takes it, and the one in /usr/bin stays in its shadow.">
+</picture></a>
+
 # lsinstalled
+
+[![ci](https://github.com/LimitCodev/lanza/actions/workflows/ci.yml/badge.svg)](https://github.com/LimitCodev/lanza/actions/workflows/ci.yml)
+
+**[Try a simulation in the browser](https://limitcodev.github.io/lanza/#demo)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [The page](https://limitcodev.github.io/lanza/)
 
 Tells AI agents and scripts what is installed on a Linux machine: packages, programs, desktop apps and files, with path,
 package and version, what changed since, and which files are not as their package installed them.
@@ -23,6 +33,11 @@ project's dependencies (`npm ls`, `pip list`).
 
 **Status:** open source under the MIT license. Version 0.1.0, the first one: [how to install it](#install). What is
 next: [docs/roadmap.md](docs/roadmap.md). Issues and pull requests are welcome.
+
+<picture>
+  <source media="(max-width: 700px)" srcset="site/readme/steps-narrow.svg">
+  <img src="site/readme/steps.svg" width="100%" alt="Three beams of light along PATH. Two copies of docker: the first one runs. A broken black that hides the good one. A node that is installed, outside of the light.">
+</picture>
 
 ## Use
 
