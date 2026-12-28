@@ -63,7 +63,7 @@ command_() {
     step "contract, built with other flags"
     RUSTFLAGS="-C force-frame-pointers=yes" $nice cargo build --locked --release -p lsinstalled --target-dir target/packager
     if command -v strace > /dev/null; then tests/contract.sh target/packager/release/lsinstalled; else skip "strace"; fi
-    # Told, not judged: another program on the machine would fail it. The second of each pair is on std.
+    # Told, not judged: another program on the machine would fail it. The second of each pair is on std, which has no --root.
     step "times"
     cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
     local ask runs=() caches
@@ -71,7 +71,7 @@ command_() {
     for ask in --version sh "sh ls cat env awk sed grep find" nosuch --all; do
         runs+=("XDG_CACHE_HOME=$caches/bare target/release/lsinstalled $ask" "XDG_CACHE_HOME=$caches/std target/twin/release/lsinstalled $ask")
     done
-    target/cost 500 "${runs[@]}"
+    target/cost 500 "${runs[@]}" "target/release/lsinstalled --root / sh" "target/release/lsinstalled --root / --all"
     rm -rf "$caches"
 }
 audit() {
