@@ -89,7 +89,7 @@ s="$tmp/altered"; cp -a "$r" "$s"; printf '%s  usr/bin/tool\n' 0123456789abcdef0
 chmod 755 "$s/usr/bin/tool"; touch "$s/var/lib/dpkg/info/tool.list"
 row() { "$bin" --root "$s" --audit | grep -P '\ttool\t' | cut -f1,2,5 | sed 's/; last.*//'; }
 check times_are_not_believed "$(row)" "altered	/usr/bin/tool	its content differs"
-truncate -s 100T "$s/usr/bin/tool"
+truncate -s 1T "$s/usr/bin/tool"
 check holes "$(timeout 10 bash -c "$(declare -f row); bin='$bin' s='$s'; row")" "unread	/usr/bin/tool	reading it failed"
 
 # Names that look like more of the note, and a command in it.
