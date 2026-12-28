@@ -32,7 +32,7 @@ more=$("$bin" --root "$r" --search many | tail -1)
 check offered "$more" "# 10 more: lsinstalled --root '$r' --search --all many"
 check offered_works "$(eval "\"\$bin\" ${more#*: lsinstalled }" | tail -n +2 | wc -l)" 30
 check need "$("$bin" --root "$r" --need tool > /dev/null; echo $?)$("$bin" --root "$r" --need sh > /dev/null; echo $?)" 01
-says() { "$bin" "$@" 2>&1 > /dev/null; echo $?; }
+says() { { "$bin" "$@" > /dev/null; } 2>&1; echo $?; }
 check no_directory "$(says --root /nope sh)" "$(printf 'lsinstalled: no such directory: /nope\n2')"
 check is_a_file "$(says --root /etc/passwd sh)" "$(printf 'lsinstalled: no such directory: /etc/passwd\n2')"
 check needs_one "$(says --root)" "$(printf 'lsinstalled: --root needs a directory (see --help)\n2')"
@@ -52,7 +52,7 @@ check names_stay_in "$(outside tool far near magic round sh /etc/passwd)" ""
 check lists_stay_in "$(outside --all; outside --search a)" ""
 check audit_stays_in "$(outside --audit; outside --audit --deep --all)" ""
 check trace_sees_it "$(grep -c RESOLVE_IN_ROOT "$tmp/trace" | grep -vc '^0$')" 1
-check no_cache "$(ls "$tmp/cache" "$r/root/.cache/lsinstalled" 2> /dev/null | grep -v ':$')" ""
+check no_cache "$(find "$tmp/cache" "$r/root/.cache/lsinstalled" -mindepth 1 2> /dev/null)" ""
 check root_of_audit "$("$bin" --root "$r" --audit --deep | tail -1 | grep -c 'looked for in 1[0-9] directories')" 1
 
 # A pipe that nobody writes to, or more than there is memory for, in the place of what is read: an answer that says so, and soon.
