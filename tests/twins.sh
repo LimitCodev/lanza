@@ -4,10 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bare=$(realpath "${1:-target/release/lsinstalled}")
-LSINSTALLED_STD=1 cargo build --locked --release -p lsinstalled --target-dir target/twin
+LSINSTALLED_STD=1 RUSTFLAGS="-C target-feature=+crt-static" cargo build --locked --release -p lsinstalled --target-dir target/twin
 std=$PWD/target/twin/release/lsinstalled
 grep -aq 'GNU C Library\|GLIBC_' "$std" || { echo "twins: the second binary is not built on std"; exit 1; }
-if [ "$(uname -m)" = x86_64 ] && grep -aq 'GNU C Library\|GLIBC_' "$bare"; then echo "twins: the first is built on std"; exit 1; fi
+if grep -aq 'GNU C Library\|GLIBC_' "$bare"; then echo "twins: the first is built on std"; exit 1; fi
 tmp=$(mktemp -d); trap 'chmod -R u+rwx "$tmp"; rm -rf "$tmp"' EXIT
 
 # Programs that are not, names that are not text, links that lead nowhere or round, a FIFO nobody writes to.

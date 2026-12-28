@@ -4,6 +4,7 @@
 #![allow(unsafe_code, clippy::cast_ptr_alignment)]
 
 use super::{
+    arch::RELATIVE,
     bytes, call, env,
     heap::{self, Heap},
 };
@@ -11,6 +12,7 @@ use core::{arch::global_asm, ffi::c_void, fmt::Write as _, panic::PanicInfo};
 
 // Two arguments: the stack as the kernel leaves it, and where the binary starts in memory, a symbol of the linker's that
 // Rust would look for through an address not yet put right. Nothing to return to: a zero ends the chain of frames.
+#[cfg(target_arch = "x86_64")]
 global_asm!(
     ".globl _start",
     ".type _start, @function",
@@ -24,6 +26,21 @@ global_asm!(
     "ud2",
     start = sym start,
 );
+#[cfg(target_arch = "aarch64")]
+global_asm!(
+    ".globl _start",
+    ".type _start, %function",
+    "_start:",
+    "mov x29, xzr",
+    "mov x30, xzr",
+    "mov x0, sp",
+    ".hidden __ehdr_start",
+    "adrp x1, __ehdr_start",
+    "add x1, x1, :lo12:__ehdr_start",
+    "bl {start}",
+    "brk 1",
+    start = sym start,
+);
 
 #[global_allocator]
 static HEAP: Heap = Heap::new();
@@ -31,35 +48,60 @@ static HEAP: Heap = Heap::new();
 /// The kinds of program header read here.
 const DYNAMIC: u32 = 2;
 const RELRO: u32 = 0x6474_e552;
+/// What `env::told` has the size of a page under.
+const PAGE: usize = 6;
 
 extern "C" fn start(stack: *mut usize, base: *mut u8) -> ! {
     // SAFETY: called once, by `_start`, with the stack untouched and before anything else runs.
     unsafe {
         relocate(base);
         env::init(stack);
+        // Always 4 KB on `x86_64`; on `aarch64` some kernels have pages of 16 or 64.
+        protect(base, if cfg!(target_arch = "x86_64") { 4096 } else { env::told(PAGE).unwrap_or(4096) });
     }
     crate::main()
 }
 
+/// Where in memory the first program header of a `kind` puts what it is about, and how long that is.
+///
+/// # Safety
+/// `base` must be the start of the binary.
+unsafe fn find(base: *mut u8, kind: u32) -> Option<(*mut u8, usize)> {
+    // SAFETY: the binary's own headers, in memory and as the linker made them.
+    unsafe {
+        let headers = base.add(base.add(32).cast::<usize>().read());
+        let count = usize::from(base.add(56).cast::<u16>().read());
+        // Each is 56 bytes: kind, flags, place in the file, address, address again, size there, size in memory.
+        let h = (0..count).map(|i| headers.add(i * 56)).find(|h| h.cast::<u32>().read() == kind)?;
+        Some((base.add(h.add(16).cast::<usize>().read()), h.add(40).cast::<usize>().read()))
+    }
+}
+
+/// Makes what `relocate` has put right read-only: the whole pages of it, as the C library does. The linker ends it at the end of one.
+///
+/// # Safety
+/// After `relocate`, with the start of the binary.
+unsafe fn protect(base: *mut u8, page: usize) {
+    // SAFETY: nothing writes there any more, as the linker put there only what has to be put right.
+    unsafe {
+        if let Some((at, len)) = find(base, RELRO) {
+            let (from, to) = (at as usize & !(page - 1), (at as usize + len) & !(page - 1));
+            heap::read_only(from, to.saturating_sub(from));
+        }
+    }
+}
+
 /// Adds the address the binary was loaded at to every address in its data, as the linker left them written down
-/// (`R_X86_64_RELATIVE`, the only kind in a binary without libraries), and then makes that data read-only.
+/// (`RELATIVE`, the only kind in a binary without libraries).
 ///
 /// # Safety
 /// Once, with the start of the binary, before anything reads such an address: this function reads none.
 unsafe fn relocate(base: *mut u8) {
     const RELA: usize = 7;
     const RELA_SIZE: usize = 8;
-    const RELATIVE: usize = 8;
-    // SAFETY: the binary's own headers, in memory and as the linker made them.
+    // SAFETY: the binary's own tables, in memory and as the linker made them.
     unsafe {
-        let headers = base.add(base.add(32).cast::<usize>().read());
-        let count = usize::from(base.add(56).cast::<u16>().read());
-        // Each is 56 bytes: kind, flags, place in the file, address, address again, size there, size in memory.
-        let find = |kind| {
-            let h = (0..count).map(|i| headers.add(i * 56)).find(|h| h.cast::<u32>().read() == kind)?;
-            Some((base.add(h.add(16).cast::<usize>().read()), h.add(40).cast::<usize>().read()))
-        };
-        let Some((dynamic, _)) = find(DYNAMIC) else { return };
+        let Some((dynamic, _)) = find(base, DYNAMIC) else { return };
         let (mut entry, mut table, mut size) = (dynamic.cast::<[usize; 2]>(), 0, 0);
         loop {
             match entry.read() {
@@ -76,11 +118,6 @@ unsafe fn relocate(base: *mut u8) {
                 call::exit(127);
             }
             base.add(at).cast::<usize>().write(base as usize + value);
-        }
-        if let Some((at, len)) = find(RELRO) {
-            // Whole pages: the linker ends it at the end of one.
-            let from = at as usize & !4095;
-            heap::read_only(from, (at as usize + len).next_multiple_of(4096) - from);
         }
     }
 }
@@ -134,6 +171,14 @@ unsafe extern "C" fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> i32
 unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, n: usize) -> i32 {
     // SAFETY: the caller's promise.
     unsafe { bytes::compare(a.cast(), b.cast(), n) }
+}
+
+/// The compiler's own part for atomic operations on `aarch64` has a function that asks whether the processor has better ones, for the C
+/// library's start code to call. Nobody does here: it goes on with those that every one has.
+#[cfg(target_arch = "aarch64")]
+#[unsafe(no_mangle)]
+extern "C" fn getauxval(kind: usize) -> usize {
+    env::told(kind).unwrap_or(0)
 }
 
 /// What std's ready-made parts call to unwind after a panic. Here one ends the process instead, so neither ever runs.

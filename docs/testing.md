@@ -8,8 +8,9 @@ What checks that an answer is right, and that a change meant to be faster change
 `scripts/check.sh`: format, lints, unit tests, release build, the scripts below, the app list against GLib, licenses
 and the launcher end to end on Xvfb and on Sway. A step it reports as skipped has not passed.
 
-It is three parts, `base`, `command` and `audit`, that CI runs at the same time on a machine each: `scripts/check.sh audit` runs one. Two
-more run in CI only: `std`, on an ARM machine, where the command is built on std, and `distros`, which downloads images.
+It is three parts, `base`, `command` and `audit`, that CI runs at the same time on a machine each: `scripts/check.sh audit` runs one. Three
+more run in CI only: `std`, where the command is built on std, `arches`, whose answers must be the same on both processors, and `distros`. The
+last two download images. `command`, `audit` and `arches` run on an x86_64 and on an ARM machine, `std` on the second.
 
 | Where | What it holds |
 |---|---|
@@ -22,6 +23,7 @@ more run in CI only: `std`, on an ARM machine, where the command is built on std
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
 | `tests/root.sh`, `tests/outside.sh` | `--root`: a made-up system whose links try to lead out, seen with `strace`, and files that are pipes or have no end; images of twelve distributions seen from outside and from inside |
+| `tests/arches.sh` | the builds for `x86_64` and `aarch64`, each on its own processor: the same lists, names, JSON and audits of six images |
 | `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
 | `lanza/tests/e2e.sh`, `lanza/tests/wayland.sh` | the launcher driven with keys and a pointer, on Xvfb and in a Sway without a screen; the same pixels on both |
 | `lanza/tests/keymaps.sh` | what each key types on Wayland, for one of each five layouts of xkeyboard-config, against libxkbcommon; without the 5, for all |

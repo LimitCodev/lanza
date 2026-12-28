@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 use super::{
+    arch::DIRECTORY,
     call::{self, Res, again, nr, path, syscall},
     fs::File,
     io::{Error, ErrorKind},
@@ -15,7 +16,6 @@ use super::{
 use alloc::{borrow::ToOwned as _, format, string::String};
 use core::sync::atomic::{AtomicI32, Ordering::Relaxed};
 
-const DIRECTORY: i32 = 0o200000;
 /// Only its place: enough to ask about a file, and allowed for one that cannot be read.
 const PLACE: i32 = 0o10_000_000;
 const NOT_KNOWN: i32 = 38;

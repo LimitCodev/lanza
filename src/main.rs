@@ -1,6 +1,6 @@
 //! lsinstalled: what is installed on this machine, for agents and scripts. The modules are the library's, compiled here a
 //! second time without std or a C library (`sys/mod.rs`): starting those took a third of the time of a
-//! lookup. Where `sys` does not reach, other machines than `x86_64`, they are compiled with std (`build.rs`).
+//! lookup. Where `sys` does not reach, other machines than `x86_64` and `aarch64`, they are compiled with std (`build.rs`).
 // Nothing of it is a test, and the harness needs std.
 #![cfg(not(test))]
 #![cfg_attr(bare, no_std)]

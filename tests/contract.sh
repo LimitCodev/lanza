@@ -147,7 +147,7 @@ if ! grep -aq 'GLIBC_\|GNU C Library' "$bin"; then
     check never_code_from_data "$(grep PROT_EXEC <<< "$calls")"
     check loaded_anywhere "$(for _ in 1 2 3 4; do strace -e trace=mprotect "$bin" sh 2>&1 > /dev/null | grep -o '^mprotect(0x[0-9a-f]*'; done |
         sort -u | awk 'END { if (NR < 2) print "always at one address" }')"
-elif [ "${2:-}" != std ] && [ "$(uname -m)" = x86_64 ]; then
+elif [ "${2:-}" != std ]; then
     check without_std "built on std and glibc (LSINSTALLED_STD?)"
 fi
 if grep GNU_STACK <<< "$elf" | grep -q RWE; then check stack_not_executable "it is"; fi

@@ -53,8 +53,8 @@ programs of a system that is not running cannot hide a file from it.
 
 ## Where it works
 
-In the build for `x86_64`, on Linux 5.6 or newer with `/proc` mounted. Where the kernel or a sandbox does not allow `openat2` it says so and
-ends with 2. The build for `aarch64` does not have it yet.
+In the builds for `x86_64` and `aarch64`, on Linux 5.6 or newer with `/proc` mounted. Where the kernel or a sandbox does not allow `openat2`
+it says so and ends with 2, as a build on std does ([no-libc.md](no-libc.md#one-source-built-twice)).
 
 Compared on every pull request, for twelve distributions: the image seen from outside and lsinstalled inside of it say the same
-(`tests/outside.sh`).
+(`tests/outside.sh`). The two builds, on a machine each, say the same of the same images (`tests/arches.sh`).

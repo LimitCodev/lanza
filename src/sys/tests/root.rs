@@ -28,7 +28,7 @@ fn no_link_leads_out() {
     ] {
         symlink(to, r.join(at)).unwrap();
     }
-    let top = call::open(own(&r), 0o200000, 0).unwrap();
+    let top = call::open(own(&r), super::super::arch::DIRECTORY, 0).unwrap();
     let text = |p: &str| {
         let f = File(root::beneath(top, Path::new(p), 0)?);
         let mut b = [0; 8];

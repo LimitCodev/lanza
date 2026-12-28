@@ -160,13 +160,13 @@ check why_app "$(why "Zz Broken")" \
     "app	desktop id broken.desktop; its program does not run: its interpreter is not there: /opt/nope/python3"
 check why_fails_need "$(status fake --need zzgone) $(status fake --need "Zz Broken")" "1 1"
 check no_shebang_runs_in_a_shell "$(why zzplain) $(why zzempty)" "cmd	- cmd	-"
-if [ "$(uname -m)" = x86_64 ]; then
-    { head -c 18 "$bin"; printf '\xb7\0'; tail -c +21 "$bin"; } > "$tmp/a/zzarm" && chmod 755 "$tmp/a/zzarm"
-    want="noexec	there, but built for aarch64, not for x86_64"
-    # Where qemu is registered, or a container hides whether it is, nothing is claimed.
-    if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs '7f454c46.*b700' /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
-    check why_other_machine "$(why zzarm)" "$want"
-fi
+other=aarch64 code='\xb7' magic='7f454c46.*b700'
+if [ "$(uname -m)" = aarch64 ]; then other=x86_64 code='\x3e' magic='7f454c46.*3e00'; fi
+{ head -c 18 "$bin"; printf '%b\0' "$code"; tail -c +21 "$bin"; } > "$tmp/a/zzother" && chmod 755 "$tmp/a/zzother"
+want="noexec	there, but built for $other, not for $(uname -m)"
+# Where qemu is registered, or a container hides whether it is, nothing is claimed.
+if [ ! -e /proc/sys/fs/binfmt_misc/status ] || grep -qs "$magic" /proc/sys/fs/binfmt_misc/*; then want="cmd	-"; fi
+check why_other_machine "$(why zzother)" "$want"
 # A Flatpak: its app belongs to it and not to the flatpak command, and a runtime, which has no program, is there by name.
 f=$tmp/flatpak; id=$(printf '%064d' 1)
 deploy() { mkdir -p "$f/$1/$id/export" && ln -s "$id" "$f/$1/active" && printf 'appdata-version\0%s\0' "$2" > "$f/$1/$id/deploy"; }

@@ -2,9 +2,13 @@
 //! load or to trust. Names, arguments and answers are std's, and every other module is compiled against either: std in the
 //! library (`hosted.rs`), which the launcher and the tests use, and this in the command. `tests.rs` compares the two.
 //!
-//! Linux on `x86_64`, one thread: an audit shares its work with processes (`split.rs`). The command for any other machine is built on std (`build.rs`).
+//! Linux on `x86_64` and `aarch64`, one thread: an audit shares its work with processes (`split.rs`). The command for any other
+//! machine is built on std (`build.rs`).
 // In `sys/mod.rs`, not `sys.rs`: the library's tests include it by path, and only so are its parts found from there.
 
+#[cfg_attr(target_arch = "x86_64", path = "x86_64.rs")]
+#[cfg_attr(target_arch = "aarch64", path = "aarch64.rs")]
+mod arch;
 mod bytes;
 pub mod call;
 mod dir;
