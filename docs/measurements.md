@@ -628,3 +628,15 @@ answered by a second process.
 
 To tell of a missing name that a directory of `PATH` is closed, each is asked once: 935 -> 952 us for `lsinstalled zzz`, medians of 1000
 alternating rounds; `lsinstalled git` stays as it was.
+
+## Characters that the font lacks
+
+`lanza dmenu`, first frame painted, us: medians of 40 starts of each version, in alternation, on Xvfb with the glyphs of earlier runs
+cached. The Chinese, Japanese and Korean came from Fedora's Noto Sans CJK, 32 MB with every weight in it.
+
+| | before | after |
+|---|---|---|
+| 300 plain lines | 900 | 906 |
+| the same with two of Chinese, Japanese, Korean and an emoji | 873, empty boxes | 1219 |
+
+The second is paid at every start that shows such a line, since what another font drew is not kept. The binary is 3 KB bigger.

@@ -3,6 +3,7 @@
 
 pub mod canvas;
 pub mod draw;
+pub mod face;
 pub mod font;
 pub mod glyphcache;
 pub mod history;

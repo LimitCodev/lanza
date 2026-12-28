@@ -21,7 +21,7 @@ x11rb = { version = "0.13", default-features = false, features = ["randr", "rend
 # mmap for the font file; x11rb already pulls it in.
 rustix = { version = "1", default-features = false, features = ["mm", "std"] }
 # Glyph outlines read on demand from the font file: no fontconfig, freetype, pango or cairo.
-ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+ab_glyph = { version = "0.2", default-features = false, features = ["std", "variable-fonts"] }
 
 [dev-dependencies]
 # Property tests: random keys in tests/prop.rs.

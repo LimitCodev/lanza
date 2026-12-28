@@ -94,6 +94,9 @@ accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
 The first that is on `PATH`: `$TERMINAL`, `i3-sensible-terminal`, `xdg-terminal-exec`, `x-terminal-emulator`, `xterm`. It is given `-e` and the
 command, or what it takes in its place (`--` for GNOME's, `-x` for those of Xfce and MATE). `TERMINAL` is a program without options.
 
+A character that the font lacks is drawn from DejaVu Sans, Noto Sans CJK or Droid Sans Fallback, if installed; if not, as an
+empty box. Emoji have no color, Arabic letters are not joined, and Hebrew and Arabic run from left to right.
+
 ## Development
 
 ```sh
