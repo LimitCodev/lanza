@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end tests on a private Xvfb: lanza is driven with xdotool, as a user would, and nothing it starts may outlive
 # it. Also checks the MIT-SHM fallback (a second Xvfb without the extension) and runs parity.sh there.
-# Usage: lanza/tests/e2e.sh [lanza binary]   Needs Xvfb, xdotool and ImageMagick; skips with a message when Xvfb is missing.
+# Usage: lanza/tests/e2e.sh [lanza binary]   Needs Xvfb, xdotool, python3 and ImageMagick; skips with a message when Xvfb is missing.
 set -u
 bin=$(realpath "${1:-target/release/lanza}")
 here=$(dirname "$(realpath "$0")")
@@ -43,6 +43,7 @@ run() {
     for k in "$@"; do
         case $k in
             type:*) xdotool type --delay 20 "${k#type:}" ;;
+            codes:*) read -ra codes <<< "${k#codes:}"; "$here/press.py" "${codes[@]}" ;;
             *) xdotool key "$k" ;;
         esac
     done
@@ -83,6 +84,19 @@ for scale in 1 2; do
     if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" xrender $scale 2>&1); then ok "parity xrender x$scale"
     else fail "parity xrender x$scale" "$out"; fi
 done
+
+# What each layout types, by the codes of the keys: 24 is q in English, 46 l, 79 the 7 of the keypad, 36 Enter. 135, Menu, goes to
+# the next layout. Without -noreset the server forgets them when the last program leaves it.
+xstart -noreset
+layout() { setxkbmap -layout "$1" -option '' -option grp:menu_toggle; }
+layout ru; run layout_ru 'дом\nйод\n' йод 0 dmenu -- 'codes:24 36'
+layout gr; run layout_gr 'ένα\nδύο\n' δύο 0 dmenu -- 'codes:40 36'
+layout tr; run layout_tr '' ı 0 dmenu -- 'codes:31 36'
+layout pl; run layout_altgr '' łŁ 0 dmenu -- 'codes:108+46 108+50+46 36'
+layout us,gr,ru; run layout_second_and_third '' 'q;йq' 0 dmenu -- 'codes:24 135 24 135 24 135 24 36'
+layout us,ru; run layout_shortcut_in_russian '' q 0 dmenu -- 'codes:135 24 37+25 135 24 36'
+run keypad '' 7 0 dmenu -- 'codes:77 79 77 36'
+run keypad_moves 'uno\ndos\ntres\n' dos 0 dmenu -- 'codes:88 36'
 
 xstart -extension RENDER
 run xrender_without_extension 'uno\n' uno 0 dmenu -- Return

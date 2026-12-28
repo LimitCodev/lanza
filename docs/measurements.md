@@ -92,6 +92,11 @@ press sent through xdotool and i3 (5 runs, ms from the key press):
 So the window shows about 92 ms sooner, a whole key press. Keys typed before the grab holds were never lanza's either
 way; the 21 ms before lanza starts are xdotool, i3 and `sh -c`.
 
+Asking XKB for the keyboard map in place of the core protocol's table, which does not say whose each column is when there are two layouts, sends
+two small requests more and waits for nothing more. In Xvfb, 50 starts of each in alternation, three rounds, means without the five
+fastest and slowest: mapped 0.848, 0.845, 0.888 ms before and 0.860, 0.858, 0.895 after; drawn 1.820, 1.817, 1.897 and 1.855, 1.835, 1.885.
+The binary is 1936 -> 1941 KB.
+
 ### Before `main`
 
 std's own entry point ran 19 syscalls before lanza's first line: it reads `/proc/self/maps` (through glibc's
