@@ -647,6 +647,30 @@ The binary is 19 KB bigger, and the calls to the kernel are the same 55. With th
 has no cache, 2.6 ms; of an image mounted in the container, 2.9. Each path costs the kernel several calls and not one. `--root / --audit`
 reads every file and took 76 ms, where `--audit` takes 65 and `--audit --deep` 107.
 
+## Without std on `aarch64` too
+
+On GitHub's ARM runner (Ubuntu 24.04), the command against the same source on std and a static C library. Medians of 500 alternating
+rounds, by `scripts/check.sh command`, which prints them on each run:
+
+| | wall us, on std | without | | page faults, on std | without |
+|---|---|---|---|---|---|
+| `lsinstalled --version` | 202 | 142 | -30 % | 38 | 19 |
+| `lsinstalled sh` | 293 | 211 | -28 % | 53 | 32 |
+| eight programs | 506 | 397 | -22 % | 56 | 37 |
+| `lsinstalled nosuch` (missing) | 683 | 550 | -19 % | 59 | 54 |
+| `lsinstalled --all` | 10851 | 10314 | -5 % | 772 | 912 |
+
+An earlier run, on a slower moment or machine, gave 397 -> 287, 542 -> 419, 804 -> 646, 1066 -> 845 and 14682 -> 14365. With `--root`, which
+has no cache and was not there before, `--root / sh` takes 35.8 ms and `--root / --all` 90.4; on the `x86_64` runner of the same day, 38.8 and
+94.4. How long an audit takes on `aarch64` was not measured.
+
+On `x86_64`, where the code moved and should do the same, `lsinstalled sh` takes 345 us before and 345 after in one round, 348 and 349 in
+another: medians of 2000, the mean of three fresh copies of each binary. A first version looked up the size of a page there too, which is always
+4 KB, and took 1 % more.
+
+`tests/arches.sh`: 9566 lines about six images, the same on an ARM runner, on an x86_64 one and on this desktop. A kernel with pages of 64 KB
+(CentOS Stream 9, emulated) was tried once by hand: names, lists, audits and `--root` answer as they should.
+
 ## Characters that the font lacks
 
 `lanza dmenu`, first frame painted, us: medians of 40 starts of each version, in alternation, on Xvfb with the glyphs of earlier runs

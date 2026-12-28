@@ -71,7 +71,8 @@ command_() {
     for ask in --version sh "sh ls cat env awk sed grep find" nosuch --all; do
         runs+=("XDG_CACHE_HOME=$caches/bare target/release/lsinstalled $ask" "XDG_CACHE_HOME=$caches/std target/twin/release/lsinstalled $ask")
     done
-    target/cost 500 "${runs[@]}" "target/release/lsinstalled --root / sh" "target/release/lsinstalled --root / --all"
+    target/cost 500 "${runs[@]}"
+    target/cost 50 "target/release/lsinstalled --root / sh" "target/release/lsinstalled --root / --all"
     rm -rf "$caches"
 }
 audit() {
