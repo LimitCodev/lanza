@@ -13,9 +13,11 @@ pub mod ffi;
 pub mod fs;
 mod heap;
 pub mod io;
+mod limits;
 mod meta;
 pub mod path;
 mod resolve;
+pub mod root;
 mod split;
 #[cfg(not(test))]
 mod start;

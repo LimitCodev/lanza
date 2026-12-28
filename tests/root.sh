@@ -1,0 +1,115 @@
+#!/bin/bash
+# --root: a made-up system whose links try to lead out of its directory, and this one seen as another. What the kernel is asked
+# tells whether anything outside was looked at. Usage: tests/root.sh [binary]   Needs strace.
+set -uo pipefail
+bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export XDG_CACHE_HOME=$tmp/cache LC_ALL=C
+r="$tmp/a disk"
+mkdir -p "$r"/{usr/bin,usr/share/applications,etc,var/lib/dpkg/info,root/.cache/lsinstalled,root/.cargo/bin,proc}
+ln -s usr/bin "$r/bin"
+tool() { printf '#!/bin/tool\n' > "$1"; chmod 755 "$1"; }
+cp "$bin" "$r/usr/bin/tool"; tool "$r/usr/bin/script"; tool "$r/root/.cargo/bin/apart"
+printf 'secret' > "$tmp/outside"; chmod 755 "$tmp/outside"
+ln -s /usr/bin/tool "$r/usr/bin/whole"; ln -s ../../../../../../../usr/bin/tool "$r/usr/bin/up"
+ln -s "$tmp/outside" "$r/usr/bin/far"; ln -s ../../../outside "$r/usr/bin/near"; ln -s /proc/self/root/usr/bin/env "$r/usr/bin/magic"
+ln -s round "$r/usr/bin/round"; mkfifo -m 755 "$r/usr/bin/pipe"; ln -s "$tmp" "$r/usr/bin/dir"
+# Only whoever is root there may run it, which nobody has to be here.
+cp "$bin" "$r/usr/bin/roots"; chmod 700 "$r/usr/bin/roots"; cp "$bin" "$r/usr/bin/plain"; chmod 644 "$r/usr/bin/plain"
+printf 'Package: tool\nStatus: install ok installed\nVersion: 1.2-3\nArchitecture: all\n\n' > "$r/var/lib/dpkg/status"
+printf '/.\n/usr\n/usr/bin\n/usr/bin/tool\n' > "$r/var/lib/dpkg/info/tool.list"
+printf '[Desktop Entry]\nType=Application\nName=A Tool\nExec=tool\n' > "$r/usr/share/applications/a.desktop"
+for i in $(seq 30); do ln -s tool "$r/usr/bin/many$i"; done
+
+kinds() { "$bin" --root "$r" "$@" | tail -n +2 | cut -f1-5 | tr '\t\n' ' ;'; }
+check found "$(kinds tool whole up script roots)" \
+    "tool cmd /usr/bin/tool tool 1.2-3;whole cmd /usr/bin/whole tool 1.2-3;up cmd /usr/bin/up tool 1.2-3;script cmd /usr/bin/script - -;roots cmd /usr/bin/roots - -;"
+check leads_out "$(kinds far near magic round pipe dir ../../outside "$tmp/outside" sh | grep -o ' [a-z]* [^ ]* - -;' | sort -u)" " missing - - -;"
+check app_and_package "$(kinds "a tool" plain)" "a tool app /usr/bin/tool tool 1.2-3;plain noexec /usr/bin/plain - -;"
+check home "$("$bin" --root "$r" apart | tail -1 | cut -f6)" "there, but not on PATH: /root/.cargo/bin/apart"
+more=$("$bin" --root "$r" --search many | tail -1)
+check offered "$more" "# 10 more: lsinstalled --root '$r' --search --all many"
+check offered_works "$(eval "\"\$bin\" ${more#*: lsinstalled }" | tail -n +2 | wc -l)" 30
+check need "$("$bin" --root "$r" --need tool > /dev/null; echo $?)$("$bin" --root "$r" --need sh > /dev/null; echo $?)" 01
+says() { { "$bin" "$@" > /dev/null; } 2>&1; echo $?; }
+check no_directory "$(says --root /nope sh)" "$(printf 'lsinstalled: no such directory: /nope\n2')"
+check is_a_file "$(says --root /etc/passwd sh)" "$(printf 'lsinstalled: no such directory: /etc/passwd\n2')"
+check needs_one "$(says --root)" "$(printf 'lsinstalled: --root needs a directory (see --help)\n2')"
+check not_with_state "$(says --root / --state)" "$(printf 'lsinstalled: --root goes with names, --search, --all and --audit (see --help)\n2')"
+
+# By a path: only the directory itself, where the output may go, and what the kernel says of this process and its processors.
+outside() {
+    strace -f -qq -s 300 -o "$tmp/trace" "$bin" --root "$r" "$@" > /dev/null 2>&1
+    # A cache of the other system could say anything.
+    grep -F '/.cache/lsinstalled/' "$tmp/trace"
+    grep -E '^[0-9]+ +[a-z0-9_]+\(' "$tmp/trace" | grep -E '"' |
+        grep -vE '^[0-9]+ +(execve|write|read|pread64|getdents64|fstat)\(|openat2\([0-9]+, .*RESOLVE_IN_ROOT|readlinkat\([0-9]+, ""' |
+        grep -vF -e "openat(AT_FDCWD, \"$r\", O_RDONLY|O_PATH|O_DIRECTORY)" -e '"/dev/null"' -e '"/proc/self/fd/' -e '"/proc/self/uid_map"' -e '"/proc/self/cgroup"' -e '"/proc/sys/kernel/osrelease"' \
+            -e '"/proc/locks"' -e '"/sys/fs/cgroup'
+}
+check names_stay_in "$(outside tool far near magic round sh /etc/passwd)" ""
+check lists_stay_in "$(outside --all; outside --search a)" ""
+check audit_stays_in "$(outside --audit; outside --audit --deep --all)" ""
+check trace_sees_it "$(grep -c RESOLVE_IN_ROOT "$tmp/trace" | grep -vc '^0$')" 1
+check no_cache "$(find "$tmp/cache" "$r/root/.cache/lsinstalled" -mindepth 1 2> /dev/null)" ""
+check root_of_audit "$("$bin" --root "$r" --audit --deep | tail -1 | grep -c 'looked for in 1[0-9] directories')" 1
+
+# A pipe that nobody writes to, or more than there is memory for, in the place of what is read: an answer that says so, and soon.
+for odd in pipe huge; do
+    for f in var/lib/dpkg/status var/lib/dpkg/info/tool.list var/lib/dpkg/info/tool.md5sums usr/share/applications/a.desktop; do
+        s="$tmp/$odd"; rm -rf "$s"; cp -a "$r" "$s"; rm -f "$s/$f"
+        if [ $odd = pipe ]; then mkfifo "$s/$f"; else truncate -s 1T "$s/$f"; fi
+        for ask in "tool nosuch" --audit --all; do
+            # shellcheck disable=SC2086
+            (ulimit -v 2000000; timeout 5 "$bin" --root "$s" $ask > "$tmp/said" 2>&1) || check "$odd $f $ask" "exit $?" 0
+        done
+        [ $f != var/lib/dpkg/status ] ||
+            check "${odd}_told" "$("$bin" --root "$s" nosuch | grep -c 'could not be read whole')$("$bin" --root "$s" --need --audit > /dev/null; echo $?)" 11
+    done
+done
+# Settings that name the same file over and over.
+s="$tmp/again"; mkdir -p "$s"/{etc,var/lib/pacman/local/x-1-1}; printf '%%NAME%%\nx\n\n%%VERSION%%\n1-1\n' > "$s/var/lib/pacman/local/x-1-1/desc"
+head -c 900000 /dev/zero | tr '\0' '#' > "$s/etc/more"; yes 'Include = /etc/more' | head -20000 > "$s/etc/pacman.conf"
+check settings_end "$( (ulimit -v 2000000; timeout 5 "$bin" --root "$s" --audit > /dev/null 2>&1); echo $?)" 0
+
+# Less on the disk than what it grows to: gzip, holes, links to the same file. Told in place of an answer, before the machine suffers.
+s="$tmp/grows"; p="$s/var/lib/pacman/local"; mkdir -p "$p/x-1-1"; cp "$tmp/again/var/lib/pacman/local/x-1-1/desc" "$p/x-1-1/"
+{ echo '#mtree'; yes ./a | head -c 60000000; } | gzip -1 > "$p/x-1-1/mtree"
+over() { "$bin" --root "$@" 2>&1; echo $?; }
+check too_much_memory "$(over "$s" --audit)" \
+    "$(printf 'lsinstalled: reading what is in the directory of --root takes more than 512 MB of memory: no answer\n2')"
+rm "$p/x-1-1/mtree"; truncate -s 255M "$s/big"
+for i in $(seq 200); do mkdir "$p/y$i-1-1"; ln -s /big "$p/y$i-1-1/files"; cp "$p/x-1-1/desc" "$p/y$i-1-1/"; done
+check too_much_time "$(over "$s" tool)" \
+    "$(printf 'lsinstalled: reading what is in the directory of --root takes more than 10 seconds: no answer\n2')"
+
+# A package's file that was altered, with times that say it was not; and one of nothing but holes.
+s="$tmp/altered"; cp -a "$r" "$s"; printf '%s  usr/bin/tool\n' 0123456789abcdef0123456789abcdef > "$s/var/lib/dpkg/info/tool.md5sums"
+chmod 755 "$s/usr/bin/tool"; touch "$s/var/lib/dpkg/info/tool.list"
+row() { "$bin" --root "$s" --audit | grep -P '\ttool\t' | cut -f1,2,5 | sed 's/; last.*//'; }
+check times_are_not_believed "$(row)" "altered	/usr/bin/tool	its content differs"
+truncate -s 1T "$s/usr/bin/tool"
+check holes "$(timeout 10 bash -c "$(declare -f row); bin='$bin' s='$s'; row")" "unread	/usr/bin/tool	reading it failed"
+
+# Names that look like more of the note, and a command in it.
+s="$tmp/forged"; cp -a "$r" "$s"; bad="x; see lsinstalled \$(id)"; cp "$bin" "$s/usr/bin/$bad"; chmod 4755 "$s/usr/bin/$bad"
+printf '/usr/bin/%s\n' "$bad" >> "$s/var/lib/dpkg/info/tool.list"
+printf '[Desktop Entry]\nType=Application\nName=nosuch%s\nExec=tool\n' "$bad" > "$s/usr/share/applications/b.desktop"
+check forged_in_total "$("$bin" --root "$s" --audit --deep | tail -1 | grep -oF "whether they should: '/usr/bin/$bad'")" "whether they should: '/usr/bin/$bad'"
+check forged_name "$("$bin" --root "$s" nosuch | tail -1 | cut -f6)" "partial matches: 'nosuch$bad'"
+mkdir "$tmp/back\\slash"; cp -a "$r/." "$tmp/back\\slash/"
+check backslash "$("$bin" --root "$tmp/back\\slash" --search many | tail -1)" "# 10 more: lsinstalled --root DIR --search --all many"
+
+# This system as another one, against itself with the same environment.
+P=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+mapfile -t names < <(PATH=$P "$bin" --all | awk -F'\t' '$1 == "cmd" && !($2 in seen) { seen[$2]; print $2 }' | awk 'NR % 9 == 0' | head -300)
+check itself "$("$bin" --root / "${names[@]}" bash coreutils zlib | cksum)" \
+    "$(env -i LC_ALL=C HOME=/root XDG_CACHE_HOME="$tmp/cache" PATH=$P "$bin" "${names[@]}" bash coreutils zlib | cksum)"
+# A sandbox that does not let the call through, or a kernel without it, is told and is no empty answer.
+for e in ENOSYS EPERM; do
+    check "without_openat2_$e" "$(strace -qq -o /dev/null -e inject=openat2:error=$e "$bin" --root "$r" tool 2>&1; echo $?)" \
+        "$(printf 'lsinstalled: --root needs openat2, which this kernel (before Linux 5.6) or a sandbox does not allow\n2')"
+done
+[ $fails = 0 ] && echo "root: all passed" || echo "root: $fails failed"
+exit $((fails > 0))

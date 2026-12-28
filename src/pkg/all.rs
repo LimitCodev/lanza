@@ -50,7 +50,8 @@ pub(super) fn all_at(root: &Path, dirs: &[String], mut index: Option<Index>, now
 }
 
 pub fn locked(root: &Path) -> bool {
-    held(root, &crate::cache::bytes(Path::new("/proc/locks"), 1 << 20).unwrap_or_default())
+    let list = || crate::cache::bytes(Path::new("/proc/locks"), 1 << 20);
+    held(root, &crate::sys::root::outside(list).unwrap_or_default())
 }
 
 /// Whether a process has one of the files that apk, rpm and xbps lock while they work, as `locks`, the kernel's list, says.

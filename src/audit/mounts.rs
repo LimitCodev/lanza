@@ -5,6 +5,7 @@ use crate::sys::prelude::*;
 use crate::sys::{
     call, fs,
     path::{Path, PathBuf},
+    root,
 };
 
 /// What a search of everything has to know.
@@ -63,6 +64,12 @@ struct Mount<'a> {
 
 /// `None` where the kernel does not say what is mounted.
 pub fn mounts() -> Option<Mounts> {
+    if root::dir().is_some() {
+        // All of it, whatever it is on; only what a kernel makes up is left out, if one is running there.
+        let made = ["/proc", "/sys"].into_iter().filter(|p| call::made_up(Path::new(p)));
+        let points = made.map(|p| p.as_bytes().to_vec()).collect();
+        return Some(Mounts { starts: vec!["/".into()], points, left: Vec::new() });
+    }
     let types = fs::read("/proc/filesystems").unwrap_or_default();
     let m = read(&fs::read("/proc/self/mountinfo").ok()?, &String::from_utf8_lossy(&types));
     (!m.starts.is_empty()).then_some(m)

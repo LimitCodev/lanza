@@ -8,6 +8,7 @@ use crate::sys::{
     io::{self, Read as _, Write as _},
     os::unix::fs::{DirBuilderExt as _, MetadataExt, OpenOptionsExt as _},
     path::{Path, PathBuf},
+    root,
     sync::atomic::{AtomicBool, Ordering},
     thread::sleep,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -25,6 +26,10 @@ pub fn base(xdg: &str, under: &str) -> Option<PathBuf> {
 
 /// `$XDG_CACHE_HOME/<name>`, or `~/.cache/<name>`; `name` starts with the program's own directory.
 pub fn path(name: &str) -> Option<PathBuf> {
+    // One of the system in `--root` could say anything, and what is learned of it is not of this one.
+    if root::dir().is_some() {
+        return None;
+    }
     Some(base("XDG_CACHE_HOME", ".cache")?.join(name))
 }
 

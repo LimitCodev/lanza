@@ -7,6 +7,7 @@ use super::{
     fs::{AsRawFd as _, File},
     io::Error,
     path::Path,
+    root,
     stat::{Stat, from_stat, from_statx},
 };
 use alloc::vec::Vec;
@@ -36,6 +37,7 @@ pub(super) mod nr {
     pub const MMAP: usize = 9;
     pub const MPROTECT: usize = 10;
     pub const MUNMAP: usize = 11;
+    pub const RT_SIGACTION: usize = 13;
     pub const PREAD64: usize = 17;
     pub const MREMAP: usize = 25;
     pub const NANOSLEEP: usize = 35;
@@ -49,6 +51,7 @@ pub(super) mod nr {
     pub const GETPPID: usize = 110;
     pub const STATFS: usize = 137;
     pub const PRCTL: usize = 157;
+    pub const SETRLIMIT: usize = 160;
     pub const GETXATTR: usize = 191;
     pub const SCHED_GETAFFINITY: usize = 204;
     pub const GETDENTS64: usize = 217;
@@ -63,6 +66,7 @@ pub(super) mod nr {
     pub const FACCESSAT: usize = 269;
     pub const PIPE2: usize = 293;
     pub const STATX: usize = 332;
+    pub const OPENAT2: usize = 437;
 }
 /// Paths that are not absolute start at the current directory.
 const CWD: usize = -100i32 as usize;
@@ -174,6 +178,9 @@ pub fn fstat(fd: i32) -> Res<Stat> {
 
 /// Whether this user, by its real id as `access` asks, may run `p`.
 pub fn may_run(p: &Path) -> Res<()> {
+    if let Some(r) = root::inside() {
+        return root::may_run(r, p);
+    }
     // SAFETY: a text ended by a NUL.
     path(p, |p| unsafe { syscall(nr::FACCESSAT, [CWD, p, 1, 0, 0, 0]) }).map(drop)
 }
@@ -184,13 +191,28 @@ pub use super::stat::capabilities;
 pub const NOSUID: u64 = 2;
 pub const NOEXEC: u64 = 8;
 
-/// Whether `p` is on a mount with `flag`.
+/// Whether `p` is on a mount with `flag`: that of the system in use, for how another one is mounted here says nothing of it.
 pub fn mounted(p: &Path, flag: u64) -> bool {
+    root::inside().is_none() && statfs(p).is_ok_and(|s| s[10] & flag != 0)
+}
+
+/// Whether the kernel makes up what is at `p`: processes, or devices.
+pub fn made_up(p: &Path) -> bool {
+    const PROC: u64 = 0x9fa0;
+    const SYSFS: u64 = 0x6265_6572;
+    let of = |p: &Path| statfs(p).is_ok_and(|s| [PROC, SYSFS].contains(&s[0]));
+    match root::inside() {
+        Some(r) => root::place(r, p, false).is_ok_and(|f| root::outside(|| of(Path::new(&root::own(f.0))))),
+        None => of(p),
+    }
+}
+
+/// The kernel's `struct statfs` of what `p` is on.
+fn statfs(p: &Path) -> Res<[u64; 15]> {
     let mut st = [0u64; 15];
     let to = (&raw mut st) as usize;
-    // SAFETY: a text ended by a NUL; the kernel writes its `struct statfs`, 120 bytes, over `st`.
-    let done = path(p, |p| unsafe { syscall(nr::STATFS, [p, to, 0, 0, 0, 0]) });
-    done.is_ok() && st[10] & flag != 0
+    // SAFETY: a text ended by a NUL; the kernel writes 120 bytes over `st`.
+    path(p, |p| unsafe { syscall(nr::STATFS, [p, to, 0, 0, 0, 0]) }).map(|_| st)
 }
 
 /// Where the link `p` leads, read into `b`: how many bytes.
@@ -198,6 +220,15 @@ pub fn readlink(p: &Path, b: &mut [u8]) -> Res<usize> {
     let (at, len) = (b.as_mut_ptr() as usize, b.len());
     // SAFETY: a text ended by a NUL; the kernel writes at most `len` bytes at `b`.
     path(p, |p| unsafe { syscall(nr::READLINKAT, [CWD, p, at, len, 0, 0]) })
+}
+
+/// The same of the link open at `fd`, by its place only. Of what is no link the kernel says here that it does not exist (2), and
+/// with a path that it is none (22): told as with a path.
+pub fn readlink_at(fd: i32, b: &mut [u8]) -> Res<usize> {
+    let (none, at, len) = (c"".as_ptr() as usize, b.as_mut_ptr() as usize, b.len());
+    // SAFETY: as in `readlink`.
+    let r = unsafe { syscall(nr::READLINKAT, [fd as usize, none, at, len, 0, 0]) };
+    r.map_err(|e| if e == Error::Os(2) { Error::Os(22) } else { e })
 }
 
 pub fn mkdir(p: &Path, mode: u32) -> Res<()> {
@@ -259,36 +290,4 @@ pub fn exit(code: i32) -> ! {
         // SAFETY: no memory; it does not come back.
         let _ = unsafe { syscall(nr::EXIT_GROUP, [code as usize, 0, 0, 0, 0, 0]) };
     }
-}
-
-/// `len` new bytes, all zero.
-pub fn mmap(len: usize) -> Res<usize> {
-    const READ_WRITE: usize = 3;
-    const PRIVATE_ANONYMOUS: usize = 0x22;
-    // SAFETY: at an address the kernel picks, over nothing.
-    unsafe { syscall(nr::MMAP, [0, len, READ_WRITE, PRIVATE_ANONYMOUS, usize::MAX, 0]) }
-}
-
-/// # Safety
-/// `at` and `len` must be those of a block of `mmap`, which nothing uses any more.
-pub unsafe fn munmap(at: usize, len: usize) {
-    // SAFETY: the caller's promise.
-    let _ = unsafe { syscall(nr::MUNMAP, [at, len, 0, 0, 0, 0]) };
-}
-
-/// # Safety
-/// `at` and `len` must be those of a block of `mmap`, from now on only to be used at the address returned.
-pub unsafe fn mremap(at: usize, len: usize, new: usize) -> Res<usize> {
-    const MAY_MOVE: usize = 1;
-    // SAFETY: the caller's promise.
-    unsafe { syscall(nr::MREMAP, [at, len, new, MAY_MOVE, 0, 0]) }
-}
-
-/// Makes memory read-only.
-///
-/// # Safety
-/// Nothing may write there afterwards.
-pub unsafe fn read_only(at: usize, len: usize) {
-    // SAFETY: the caller's promise.
-    let _ = unsafe { syscall(nr::MPROTECT, [at, len, 1, 0, 0, 0]) };
 }

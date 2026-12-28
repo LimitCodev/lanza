@@ -3,6 +3,7 @@
 
 mod files;
 mod memory;
+mod root;
 mod split;
 
 use super::{

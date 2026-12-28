@@ -21,6 +21,7 @@ more run in CI only: `std`, on an ARM machine, where the command is built on std
 | `src/sys/tests*` | the layer in place of std ([no-libc.md](no-libc.md)): the same questions to both |
 | `tests/twins.sh` | the command built without std and on it: every answer, error, exit code and cache the same |
 | `tests/contract.sh` | with `strace`: nothing described is run, the network is not opened, only the caches are written; a call that fails, tried on some sixty of each kind, never gives a state another name; no library is loaded, and a call cut short by a signal changes nothing |
+| `tests/root.sh`, `tests/outside.sh` | `--root`: a made-up system whose links try to lead out, seen with `strace`, and files that are pipes or have no end; images of twelve distributions seen from outside and from inside |
 | `tests/audit.sh` | the processes that share an audit: the same answer when they cannot be made or are killed halfway, and none left when the one that made them is killed |
 | `lanza/tests/e2e.sh`, `lanza/tests/wayland.sh` | the launcher driven with keys and a pointer, on Xvfb and in a Sway without a screen; the same pixels on both |
 | `lanza/tests/keymaps.sh` | what each key types on Wayland, for one of each five layouts of xkeyboard-config, against libxkbcommon; without the 5, for all |

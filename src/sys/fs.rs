@@ -4,6 +4,7 @@ use super::{
     call,
     io::{ErrorKind, Read as _, Result},
     path::{Path, PathBuf},
+    root,
 };
 use alloc::{string::String, vec, vec::Vec};
 use core::mem::ManuallyDrop;
@@ -135,7 +136,12 @@ impl OpenOptions {
             (true, true) => RDWR,
             (false, false) => return Err(ErrorKind::InvalidInput.into()),
         };
-        call::open(p.as_ref(), how | self.flags, self.mode).map(File)
+        let flags = how | self.flags;
+        match root::inside() {
+            Some(_) if how != 0 || flags & CREAT != 0 => Err(root::READ_ONLY),
+            Some(r) => root::open(r, p.as_ref(), flags),
+            None => call::open(p.as_ref(), flags, self.mode).map(File),
+        }
     }
 }
 
@@ -152,10 +158,15 @@ impl OpenOptionsExt for OpenOptions {
 }
 
 pub fn read(p: impl AsRef<Path>) -> Result<Vec<u8>> {
-    let mut f = File::open(p)?;
+    let f = File::open(p)?;
+    let len = f.metadata().map_or(0, |m| m.len());
+    let most = if root::inside().is_some() { root::MOST } else { u64::MAX };
+    if len > most {
+        return Err(ErrorKind::InvalidData.into());
+    }
     // One more than its size: the read that finds its end needs room too.
-    let mut b = Vec::with_capacity(f.metadata().map_or(0, |m| usize::try_from(m.len()).unwrap_or(0)).min(1 << 30) + 1);
-    f.read_to_end(&mut b)?;
+    let mut b = Vec::with_capacity(usize::try_from(len).unwrap_or(0).min(1 << 30) + 1);
+    f.take(most).read_to_end(&mut b)?;
     Ok(b)
 }
 
@@ -165,8 +176,12 @@ pub fn read_to_string(p: impl AsRef<Path>) -> Result<String> {
 
 pub fn read_link(p: impl AsRef<Path>) -> Result<PathBuf> {
     let mut b = vec![0; 256];
+    let link = root::inside().map(|r| root::place(r, p.as_ref(), false)).transpose()?;
     loop {
-        let n = call::readlink(p.as_ref(), &mut b)?;
+        let n = match &link {
+            Some(l) => call::readlink_at(l.0, &mut b),
+            None => call::readlink(p.as_ref(), &mut b),
+        }?;
         // Full: it may go on.
         if n < b.len() {
             b.truncate(n);
@@ -177,11 +192,17 @@ pub fn read_link(p: impl AsRef<Path>) -> Result<PathBuf> {
 }
 
 pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+    writable()?;
     call::rename(from.as_ref(), to.as_ref())
 }
 
 pub fn remove_file(p: impl AsRef<Path>) -> Result<()> {
+    writable()?;
     call::unlink(p.as_ref())
+}
+
+fn writable() -> Result<()> {
+    root::inside().map_or(Ok(()), |_| Err(root::READ_ONLY))
 }
 
 /// Makes a directory and those above it that are missing.
@@ -209,6 +230,7 @@ impl DirBuilder {
     }
 
     pub fn create(&self, p: impl AsRef<Path>) -> Result<()> {
+        writable()?;
         let p = p.as_ref();
         let made = match (call::mkdir(p, self.0), p.parent()) {
             (Err(e), Some(up)) if e.kind() == ErrorKind::NotFound && !up.as_bytes().is_empty() => {

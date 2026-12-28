@@ -7,7 +7,7 @@ use crate::{
     cmds, desktop,
     fold::fold,
     item::{Action, Item},
-    offpath, pkg, rank, search, why,
+    offpath, out, pkg, rank, search, why,
 };
 
 mod notes;
@@ -194,7 +194,7 @@ fn program<'a>(query: &'a str, name: &str, dirs: &[String]) -> (&'a str, Option<
     }
     if !copies.is_empty() {
         let kind = |runs| if runs { "shadowed" } else { "noexec" };
-        let list: Vec<String> = copies.iter().map(|(p, runs)| format!("{p} ({})", kind(*runs))).collect();
+        let list: Vec<String> = copies.iter().map(|(p, runs)| format!("{} ({})", out::name(p), kind(*runs))).collect();
         notes.push(format!("also {}", list.join(", ")));
     }
     let note = (!notes.is_empty()).then(|| notes.join("; "));
@@ -220,7 +220,7 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
         let name = search::app_program(it).unwrap_or_default();
         notes.push(match offpath::find(&name, 1).filter(|_| !name.contains('/')) {
             Some(Ok(there) | Err(there)) => format!("its program is {there}"),
-            None => format!("its program is not there: {name}"),
+            None => format!("its program is not there: {}", out::name(&name)),
         });
     }
     let files = search::owned_as(it, path.as_deref()).into();

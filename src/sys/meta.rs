@@ -1,6 +1,6 @@
 //! What the kernel knows of a file, as `std::fs::Metadata` has it.
 
-use super::{call, io::Result, path::Path, stat::Stat, time::SystemTime};
+use super::{call, io::Result, path::Path, root, stat::Stat, time::SystemTime};
 
 /// What is known of a file without opening it.
 pub struct Metadata(pub(super) Stat);
@@ -15,6 +15,7 @@ pub trait MetadataExt {
     fn mtime_nsec(&self) -> i64;
     fn ctime(&self) -> i64;
     fn ctime_nsec(&self) -> i64;
+    fn blocks(&self) -> u64;
 }
 
 impl MetadataExt for Metadata {
@@ -44,6 +45,9 @@ impl MetadataExt for Metadata {
     }
     fn ctime_nsec(&self) -> i64 {
         i64::from(self.0.ctime.1)
+    }
+    fn blocks(&self) -> u64 {
+        self.0.blocks
     }
 }
 
@@ -112,9 +116,17 @@ impl FileType {
 }
 
 pub fn metadata(p: impl AsRef<Path>) -> Result<Metadata> {
-    call::stat(p.as_ref(), true).map(Metadata)
+    stat(p.as_ref(), true)
 }
 
 pub fn symlink_metadata(p: impl AsRef<Path>) -> Result<Metadata> {
-    call::stat(p.as_ref(), false).map(Metadata)
+    stat(p.as_ref(), false)
+}
+
+fn stat(p: &Path, follow: bool) -> Result<Metadata> {
+    match root::inside() {
+        Some(r) => call::fstat(root::place(r, p, follow)?.0),
+        None => call::stat(p, follow),
+    }
+    .map(Metadata)
 }
