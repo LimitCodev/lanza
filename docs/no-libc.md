@@ -1,7 +1,8 @@
 # Without std or a C library
 
 On `x86_64` and `aarch64` the command `lsinstalled` is Rust and the kernel, with nothing in between: no std, no libc, no loader. Starting
-those was the largest part of a query, and none of it was the answer. This page says how that is built and what keeps it honest;
+those was the largest part of a query, and none of it was the answer. The file for `aarch64` of version 0.1.0
+still has both. This page says how that is built and what keeps it honest;
 the numbers are in [measurements.md](measurements.md).
 
 ## One source, built twice

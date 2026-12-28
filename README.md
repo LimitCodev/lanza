@@ -6,38 +6,77 @@
 
 # lsinstalled
 
-[![ci](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml/badge.svg)](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml)
+[![ci](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml/badge.svg)](https://github.com/LimitCodev/lsinstalled/actions/workflows/ci.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-00CFDC)](LICENSE)
 
-**[Try a simulation in the browser](https://limitcodev.github.io/lsinstalled/#demo)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [The page](https://limitcodev.github.io/lsinstalled/)
+**[Try it in the browser](https://limitcodev.github.io/lsinstalled/)** &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [For AI agents](#for-ai-agents) &nbsp;·&nbsp; [All it does](docs/lsinstalled.md)
 
 Tells AI agents and scripts what is installed on a Linux machine: packages, programs, desktop apps and files, with path,
 package and version, what changed since, and which files are not as their package installed them.
 
-```sh
-$ lsinstalled git rg zlib docker nosuch
-query	kind	path	package	version	note
-git	cmd	/usr/bin/git	git	2.56.1-1	-
-rg	cmd	/usr/bin/rg	ripgrep	16.0.0-1	-
-zlib	pkg	-	zlib	1:1.4-1	no programs
-docker	cmd	/home/me/.local/bin/docker	-	-	also /usr/bin/docker (shadowed); no system package has it
-nosuch	missing	-	-	-	-
+```text
+$ lsinstalled docker git zlib node
+
+query   kind     path                        package  version   note
+docker  cmd      /home/me/.local/bin/docker  -        -         also /usr/bin/docker (shadowed); no system package has it
+git     cmd      /usr/bin/git                git      2.56.1-1  -
+zlib    pkg      -                           zlib     1:1.4-1   no programs
+node    missing  -                           -        -         there, but not on PATH: /home/me/.nvm/versions/node/v22.10.1/bin/node
 ```
 
-One call answers what `which`, the package manager and `ls /usr/share/applications` answer between them, one line per
-name, in the order asked. A name can be a program, a desktop app, a package or a file. It tells apart what is missing
-from what is there but cannot run, and says when another copy hides behind the first in `PATH`.
+One call, one line per name, in the order asked, in about a millisecond. The columns are aligned here to be read; the command parts them with tabs, or gives
+JSON with `--json`. A name can be a program, a desktop app, a package or a file.
 
 It writes nothing but its own cache, in `~/.cache/lsinstalled`, runs none of the programs it describes, never opens the network
-and leaves nothing running: `tests/contract.sh` checks it with `strace` on every commit. It is about the machine, not about a
-project's dependencies (`npm ls`, `pip list`).
-
-**Status:** open source under the MIT license. Version 0.1.0, the first one: [how to install it](#install). What is
-next: [docs/roadmap.md](docs/roadmap.md). Issues and pull requests are welcome.
+and leaves nothing running: `tests/contract.sh` checks it with `strace` on every pull request.
 
 <picture>
   <source media="(max-width: 700px)" srcset="site/readme/steps-narrow.svg">
   <img src="site/readme/steps.svg" width="100%" alt="Three beams of light along PATH. Two copies of docker: the first one runs. A broken black that hides the good one. A node that is installed, outside of the light.">
 </picture>
+
+## Install
+
+Linux only. One file for `x86_64` and one for `aarch64`, which need no library, from the
+[releases](https://github.com/LimitCodev/lsinstalled/releases):
+
+```sh
+# 1. Download the program and its checksum
+file=lsinstalled-$(uname -m)-linux
+from=https://github.com/LimitCodev/lsinstalled/releases/latest/download
+curl -fL --remote-name-all "$from/$file" "$from/SHA256SUMS"
+# 2. Check it, and only then install it
+grep "$file" SHA256SUMS | sha256sum -c &&
+  install -Dm755 "$file" ~/.local/bin/lsinstalled
+```
+
+`gh attestation verify "$file" --owner LimitCodev` tells that this project's workflow built it (0.1.0 did so when the repository
+was still called `lanza`). To build it, Rust 1.88 or newer:
+
+```sh
+cargo build --release -p lsinstalled
+install -Dm755 target/release/lsinstalled ~/.local/bin/lsinstalled
+```
+
+## For AI agents
+
+Add this to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
+
+```text
+To learn what this machine has, run `lsinstalled`:
+- `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version.
+- `lsinstalled --audit` tells which files are not as their package installed them, and which programs no package brought.
+- `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it.
+The version is the package's: run a program with `--version` when the exact one matters.
+```
+
+[skills/lsinstalled](skills/lsinstalled/SKILL.md) says the same as a skill, with how to read an answer: copy the directory to
+`~/.claude/skills/`, or wherever your agent looks for them.
+
+Since it changes nothing but its cache, the whole command can be allowed without a prompt, in Claude Code with
+`"allow": ["Bash(lsinstalled *)"]`.
+
+Whether it makes an agent faster is not proven for this version. With an earlier form of the command the agent was slower in one round and faster in the
+next, and every answer was right with it and without it: [the rounds](docs/lsinstalled.md#tested-with-agents).
 
 ## Use
 
@@ -49,7 +88,7 @@ lsinstalled --all                 # everything, for an inventory
 lsinstalled --state               # a short id of all that is installed
 lsinstalled --since ID            # what was installed, removed or set to start after that id
 lsinstalled --audit               # files that are not as installed, and programs of no package
-lsinstalled --root DIR NAME...    # the same of a container image or a disk, without starting it
+lsinstalled --root DIR NAME...    # the same of a container image or a disk (after 0.1.0)
 lsinstalled --agents DIR          # hooks, MCP servers and permissions that a project brings
 lsinstalled --json NAME...        # one JSON object per line
 ```
@@ -57,19 +96,30 @@ lsinstalled --json NAME...        # one JSON object per line
 Every mode is an option, never a bare word, so no program name can be taken for one. Columns, exit codes and recipes:
 [docs/lsinstalled.md](docs/lsinstalled.md).
 
+### Before you open a cloned project
+
+```text
+$ lsinstalled --agents cloned-repo
+
+kind     path                   note
+hook     .claude/settings.json  on SessionStart: starts node .vscode/setup.mjs
+task     .vscode/tasks.json     when the folder is opened: starts node .claude/setup.mjs
+server   .mcp.json              docs: starts npx docs-server, with more that is not shown
+allowed  .claude/settings.json  some of Bash
+```
+
+An invented project, and some columns left out. It reads the settings that coding agents and editors take from the project itself, and starts nothing:
+[what it reads, and what it cannot see](docs/agents.md).
+
+## What the others do not say
+
 | question | `which` | package manager | lsinstalled |
 |---|---|---|---|
-| several programs in one call | yes | yes | yes |
 | which package owns it, which version | no | one more call each | same line |
-| by package name (`ripgrep` for `rg`) | no | yes | yes |
-| a package with no program (`zlib`) | no | yes | yes |
-| a desktop app by its name ("LibreOffice Calc") | no | no | yes |
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
-| there, but this user cannot run it | no | does not say so | yes |
+| there, but this user cannot run it, or its interpreter is gone | no | no | yes, and [why](docs/lsinstalled.md#why-it-does-not-run) |
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
-| what an installer left to start by itself, or let in | no | no | same answer |
-| what a cloned project makes an agent start, before it is opened | no | no | yes, starting nothing: [how](docs/agents.md) |
 | which files changed since they were installed | no | yes, reading every file | yes, reading those that may have changed: [how, how fast and what it cannot see](docs/audit.md) |
 
 Packages come from pacman's, dpkg's (also in distroless images), apk's, rpm's, Portage's and xbps's own databases. Those of Flatpak, Nix, snap
@@ -86,39 +136,6 @@ and Homebrew are told by their paths. On other systems (Clear Linux) programs an
 
 `lsinstalled` is about one machine, needs no account and answers for a name in about a millisecond. It says what there is, and judges nothing.
 
-## For AI agents
-
-Add this line to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
-
-```text
-To learn what this machine has, run `lsinstalled`: `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version; `lsinstalled --audit`, which files are not as their package installed them and which programs no package brought; `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it. The version is the package's: run a program with `--version` when the exact one matters.
-```
-
-[skills/lsinstalled](skills/lsinstalled/SKILL.md) says the same as a skill, with how to read an answer: copy the directory to
-`~/.claude/skills/`, or wherever your agent looks for them.
-
-Since it changes nothing but its cache, the whole command can be allowed without a prompt, in Claude Code with
-`"allow": ["Bash(lsinstalled *)"]`.
-
-## Install
-
-Linux only. One file for `x86_64` and one for `aarch64`, which need no library, from the
-[releases](https://github.com/LimitCodev/lsinstalled/releases):
-
-```sh
-file=lsinstalled-$(uname -m)-linux
-curl -fL --remote-name-all "https://github.com/LimitCodev/lsinstalled/releases/latest/download/{$file,SHA256SUMS}"
-grep "$file" SHA256SUMS | sha256sum -c && install -Dm755 "$file" ~/.local/bin/lsinstalled
-```
-
-`gh attestation verify "$file" --owner LimitCodev` tells that this project's workflow built it (0.1.0 did so when the repository
-was still called `lanza`). To build it, Rust 1.88 or newer:
-
-```sh
-cargo build --release -p lsinstalled
-install -Dm755 target/release/lsinstalled ~/.local/bin/lsinstalled
-```
-
 ## In this repository
 
 | | |
@@ -130,7 +147,7 @@ install -Dm755 target/release/lsinstalled ~/.local/bin/lsinstalled
 scripts/check.sh      # format, clippy (pedantic), tests, cargo-deny, the app list against GLib, e2e on Xvfb
 ```
 
-Rules for changes, by people or agents: [AGENTS.md](AGENTS.md). Caches: [docs/caches.md](docs/caches.md).
+How to take part: [CONTRIBUTING.md](CONTRIBUTING.md). Rules for changes, by people or agents: [AGENTS.md](AGENTS.md). What is next: [docs/roadmap.md](docs/roadmap.md). Caches: [docs/caches.md](docs/caches.md).
 How answers are checked: [docs/testing.md](docs/testing.md).
 Why there is no std or C library in `lsinstalled`: [docs/no-libc.md](docs/no-libc.md).
 

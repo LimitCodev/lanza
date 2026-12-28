@@ -8,7 +8,7 @@ let serial = 0;
  * w, h: size in pixels. vertical: the light goes down instead of right.
  * gates: [{ at, label?, name?, broken? }], `at` in pixels along the beam; the nearest one with a name stops the light.
  * outside: [{ x, y, label?, name }] drawn beside the beam, for what the light does not reach. start: where the light leaves. half: its half width at both ends.
- * sway: how far the lamp is from the axis. reach: 0 to 1, how far the light has got. shade: note written in the shadow.
+ * sway: how far the lamp is from the axis. reach: 0 to 1, how far the light has got. shade: note written on the hidden copies.
  * drift: how far the dust has gone. dusty: false where text goes on the light.
  */
 export function beam({ w, h, vertical = false, gates, outside = [], start = 0, length = vertical ? h : w, half, sway = 0, reach = 1, size = 18, block, shade = '', drift = 0, dusty = true }) {
@@ -65,8 +65,10 @@ export function beam({ w, h, vertical = false, gates, outside = [], start = 0, l
     const color = on ? (g.broken ? COLOR.spark : COLOR.white) : COLOR.night;
     out += `<rect x="${x + 1}" y="${y + 1}" width="${X - x - 2}" height="${Y - y - 2}" fill="${color}" stroke="${on ? color : COLOR.mist}" stroke-width="2" ${on ? '' : 'stroke-dasharray="5 5"'}/>`;
     if (on && g.broken) out += `<path d="M${x + bw * 0.9} ${y - 1}l${-bw * 0.07} ${bh * 0.32}l${bw * 0.09} ${bh * 0.2}l${-bw * 0.08} ${bh * 0.5 + 2}" stroke="${COLOR.night}" stroke-width="3" fill="none"/>`;
-    out += text((x + X) / 2, (y + Y) / 2 + size * 0.34, g.name, on ? COLOR.night : COLOR.mist, 'text-anchor="middle" font-weight="700"');
-    if (shade && g !== first && first && end >= g.at) out += text((x + X) / 2, Y + size * 1.25, shade, COLOR.mist, `text-anchor="middle"`);
+    // The note goes inside, where the light around a narrow shadow cannot run over it.
+    const noted = shade && g !== first && end >= g.at;
+    out += text((x + X) / 2, (y + Y) / 2 + size * (noted ? -0.12 : 0.34), g.name, on ? COLOR.night : COLOR.mist, 'text-anchor="middle" font-weight="700"');
+    if (noted) out += text((x + X) / 2, (y + Y) / 2 + size * 0.98, shade, COLOR.mist, 'text-anchor="middle"');
   }
   for (const { x, y, name, label } of outside) {
     out += `<rect x="${x + 1}" y="${y + 1}" width="${bw - 2}" height="${bh - 2}" fill="${COLOR.night}" stroke="${COLOR.spark}" stroke-width="2.5"/>${text(x + bw / 2, y + bh / 2 + size * 0.34, name, COLOR.spark, 'text-anchor="middle" font-weight="700"')}`;

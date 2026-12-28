@@ -1,0 +1,37 @@
+name: A wrong answer
+description: It says something that is not so, or leaves out something that is
+body:
+  - type: textarea
+    id: said
+    attributes:
+      label: What you ran, and what it said
+      description: The whole output. Change names and paths that are private, and say so.
+      render: text
+      placeholder: |
+        $ lsinstalled docker
+        query	kind	path	package	version	note
+        docker	missing	-	-	-	-
+    validations:
+      required: true
+  - type: textarea
+    id: true-answer
+    attributes:
+      label: What is true, and how you know
+      description: For instance what `ls -l`, `dpkg -S`, `pacman -Qo` or `rpm -qf` say of the same file.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `lsinstalled --version` prints
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution, processor, and whether it was in a container or a sandbox
+      placeholder: Debian 13, aarch64, in a container
+    validations:
+      required: true
