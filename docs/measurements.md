@@ -746,3 +746,23 @@ grows by 28 KB, to 1432.
 Only a script is read again, whole: that a program is none is known from its first bytes, which are read to see whether it starts. Reading each
 program anew cost 4 µs for `sh` and 23 for the eight. On an Arch desktop with 2959 programs on `PATH`, 276 are shell scripts, 44 end in a plain `exec`
 and 33 of those name the program. The command grows by 7 KB, to 1441.
+
+## Nix packages by their names
+
+`bench/cost.c`, medians of 200 alternating rounds in Nix's image and of 60 with the made-up store, repeated three times; the middle one, in ms. Ryzen
+7 5825U, December 2026. The store made up for this has 40 000 entries, and its profile 3000 programs, about what a NixOS desktop has.
+
+| `lsinstalled` | before | after |
+|---|---|---|
+| Nix's image, 124 entries: a program | 0.57 | 0.57 |
+| a package by its name | 0.57 | 2.1 |
+| a name that is not there | 0.56 | 2.4 |
+| 40 000 entries: a program | 0.41 | 0.41 |
+| a package by its name | 0.63 | 18.2 |
+| a name that is not there | 0.63 | 32.0 |
+
+Before, the last two of each were answered with "it may be one". Each program of the profile is followed to its package, and for a name that is not
+there the store is gone through once, however many names are asked. Resolving each path whole took 52 and 69 ms. Nothing is kept: a cache would need a stamp
+of each profile. In Nix's image the 16 packages of `nix-env -q` are found, each with its version; before, 6 were, whose program has the package's name.
+On a machine without Nix `sh` takes 288 µs before and 287 after, and a missing
+name 826 and 829. The command grows by 40 KB, to 1481.

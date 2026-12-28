@@ -10,6 +10,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
 - The note of a shell script that ends in `exec PROGRAM` says which program: a `docker` that runs podman, for one
   ([docs/lsinstalled.md](docs/lsinstalled.md#scripts-that-start-another-program)).
+- A Nix package is found by its own name, `pkg` with its programs; one that is only in the store is `missing`, and the note says that it is there.
+  Before, every missing name on a machine with Nix said `Nix packages are not read: it may be one`.
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
 - A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
   permitted" to whoever starts it. It was `cmd`.

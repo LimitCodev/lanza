@@ -2,7 +2,7 @@
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
 use crate::sys::prelude::*;
-use crate::sys::{fmt::Write as _, fs, path::Path};
+use crate::sys::{fmt::Write as _, fs};
 use crate::{
     cmds, desktop,
     fold::fold,
@@ -12,7 +12,7 @@ use crate::{
 
 mod notes;
 pub use notes::some;
-use notes::{brings, closed, leads, odd, partial, shut, unowned};
+use notes::{brings, closed, leads, odd, partial, shut, unowned, unread};
 
 pub struct Answer {
     pub query: String,
@@ -78,13 +78,13 @@ pub fn find(names: &[String]) -> Vec<Answer> {
                 out[i] = b;
             }
         }
-        let unread = match pkg::unread(Path::new("/")) {
-            Some(m) => Some(format!("{m} packages are not read: it may be one")),
-            None if whole => pkg::blind(Path::new("/")).map(|b| b + ": it may be a package"),
-            None => Some(format!("{}: it may be a package", pkg::PART)),
-        };
+        let left: Vec<&str> = out.iter().filter(|a| open(a)).map(|a| &a.query[..]).collect();
+        let stored = pkg::nix::stored(&left);
+        let unread = unread(whole, stored.is_some());
+        let mut stored = stored.into_iter().flatten();
         let closed = closed(dirs);
         for a in out.iter_mut().filter(|a| open(a)) {
+            let stored = stored.next().flatten();
             if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, names.len()) {
                 a.note = Some(there);
                 continue;
@@ -92,6 +92,7 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             let notes: Vec<String> = partial(&a.query, &apps, &progs)
                 .into_iter()
                 .chain(odd(&a.query))
+                .chain(stored)
                 .chain(closed.clone())
                 .chain(unread.clone())
                 .collect();
@@ -231,7 +232,7 @@ fn packages(out: &mut [Answer]) -> bool {
     let (found, whole) = pkg::named(&names);
     let mut found = found.into_iter();
     for a in out.iter_mut().filter(|a| open(a)) {
-        let Some(p) = found.next().flatten() else {
+        let Some(p) = found.next().flatten().or_else(|| pkg::nix::named(&a.query)) else {
             if let Some((what, mut versions)) = pkg::bypath::named(&a.query) {
                 let version = versions.remove(0);
                 let mut note =

@@ -112,6 +112,7 @@ distros() {
     step "outside"
     if command -v podman > /dev/null; then tests/outside.sh podman "${images[@]}" || bad=1; else skip "podman"; fi
     step "origins"; tests/origins.sh "$engine" || bad=1
+    step "nix"; tests/nix.sh "$engine" || bad=1
     # Without a shell or a package manager to compare with: that its packages are found, libc6 by its version.
     step "distroless"
     local said

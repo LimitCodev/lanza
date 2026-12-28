@@ -78,6 +78,18 @@ pub fn closed(dirs: &[String]) -> Option<String> {
     Some(format!("this user cannot look into {d}, on PATH: it may be there"))
 }
 
+/// For a missing name, that it may be a package all the same; `whole`, whether every database that is read was so to its end, and
+/// `store`, whether Nix's was gone through.
+pub fn unread(whole: bool, store: bool) -> Option<String> {
+    let root = Path::new("/");
+    match pkg::unread(root) {
+        Some(m) if m != "Nix" || !store => Some(format!("{m} packages are not read: it may be one")),
+        _ if !whole => Some(format!("{}: it may be a package", pkg::PART)),
+        Some(_) => None,
+        None => pkg::blind(root).map(|b| b + ": it may be a package"),
+    }
+}
+
 /// Says of each answer with a file and no package what brought it, or why there is none: whoever reads `-` cannot tell "of
 /// no package" from "not known", and asks the package manager.
 pub fn unowned(out: &mut [Answer]) {
@@ -85,7 +97,8 @@ pub fn unowned(out: &mut [Answer]) {
     if unowned.is_empty() {
         return;
     }
-    let blind = pkg::blind(Path::new("/"));
+    // What is not in Nix's store is not of Nix.
+    let blind = pkg::blind(Path::new("/")).filter(|b| !b.starts_with("Nix "));
     let paths: Vec<&str> = unowned.iter().filter_map(|a| a.path.as_deref()).collect();
     let origins = origin::of(&paths);
     for (a, origin) in unowned.iter_mut().zip(origins) {

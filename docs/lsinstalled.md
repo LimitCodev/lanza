@@ -58,8 +58,9 @@ A name is tried in this order, and the first that fits answers:
    with the reason: `there, but not on PATH, and does not run: PATH: its loader is not there: ...`. The same is said of a
    Homebrew formula or a snap, which are `pkg` all the same, and beside a program on `PATH` that is `noexec`. The list of places is in
    `src/offpath.rs`. If a search would show something, the note names up to three, `partial matches: codium, vscodium`, or says how many:
-   `partial matches: 9, see lsinstalled --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`, `git@2`) is told to be one, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine with a Nix or xbps database, or an rpm one
-   in an older format, the note adds `Nix packages are not read: it may be one`: there, `missing` is about programs and apps only.
+   `partial matches: 9, see lsinstalled --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`, `git@2`) is told to be one, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine
+   whose packages are not read, as Clear Linux, one with an rpm database in an older format, or one whose Nix store this user cannot list, the note adds `swupd
+   packages are not read: it may be one`: there, `missing` is about programs and apps only.
    A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
 
 Exit status: `0` when the question was answered, even if something is missing, so a harness does not show an answer as
@@ -223,9 +224,12 @@ answer follows its journal and nothing is cached.
   writing, and an answer says then that they could not be read whole: where the lock cannot be seen, as from another container, a package can be missed meanwhile.
 - A Gentoo package is told and found without its category: `bash`, not `app-shells/bash`. Those of `acct-user`, `acct-group`,
   `app-alternatives` and `virtual` keep it where they own a file and in `--state`, and are not found by name: `acct-user/man` is not `man`.
-- The packages of Clear Linux (swupd), and those of Nix by their own names, are not read, and a missing name says so.
-- A Nix package is told for a program (`rg` is of `ripgrep`) and is not found by its own name. Flatpaks are looked for in the
-  system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
+- The packages of Clear Linux (swupd) are not read, and a missing name says so.
+- A Nix package is found by the name it has in the store (`gnutar`, `python3`), not by the attribute it was asked for in nixpkgs (`python312`), and when
+  a profile holds it or a link on `PATH` leads to it: the profiles on `PATH`, this user's, the default one and those of NixOS. Its version is that of the first of
+  these. One that is only in the store, as what others need or what `nix shell` left there, is `missing`, with
+  `in the Nix store, in no profile seen here: /nix/store/...-zlib-1.4`. So is one that brings no program to a profile without a list of its packages, as
+  the system of NixOS and the environment of home-manager are. `--state` does not list Nix packages. Flatpaks are looked for in the system's installation and the user's, not in others set up by hand; Homebrew in `/home/linuxbrew/.linuxbrew`.
 - An app started through another program (`sh -c`, `flatpak run`) shows that program as its path; `env` is looked past, unless its
   options change which program runs (`-S`, `PATH=`).
 - What a script hands over to is told only where its last line is a plain `exec` ([above](#scripts-that-start-another-program)).
