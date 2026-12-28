@@ -4,6 +4,7 @@
 #![allow(unsafe_code)]
 
 use super::{
+    arch,
     fs::{AsRawFd as _, File},
     io::Error,
     path::Path,
@@ -11,13 +12,15 @@ use super::{
     stat::{Stat, from_stat, from_statx},
 };
 use alloc::vec::Vec;
-use core::{arch::asm, time::Duration};
+use core::time::Duration;
+
+pub use super::arch::NOFOLLOW;
+pub(super) use super::arch::nr;
 
 pub(super) type Res<T> = Result<T, Error>;
 
-/// Flags for `OpenOptions::custom_flags`: a FIFO does not hold up who opens it, and a link is not followed.
+/// A flag for `OpenOptions::custom_flags`, as `NOFOLLOW` is: a FIFO does not hold up who opens it.
 pub const NONBLOCK: i32 = 0o4000;
-pub const NOFOLLOW: i32 = 0o400000;
 
 /// The path that these bytes are.
 pub fn as_path(b: &[u8]) -> &Path {
@@ -28,59 +31,14 @@ pub fn as_bytes(p: &Path) -> &[u8] {
     p.as_bytes()
 }
 
-/// The numbers of the calls.
-pub(super) mod nr {
-    pub const READ: usize = 0;
-    pub const WRITE: usize = 1;
-    pub const CLOSE: usize = 3;
-    pub const FSTAT: usize = 5;
-    pub const MMAP: usize = 9;
-    pub const MPROTECT: usize = 10;
-    pub const MUNMAP: usize = 11;
-    pub const RT_SIGACTION: usize = 13;
-    pub const PREAD64: usize = 17;
-    pub const MREMAP: usize = 25;
-    pub const NANOSLEEP: usize = 35;
-    pub const GETPID: usize = 39;
-    pub const FORK: usize = 57;
-    pub const WAIT4: usize = 61;
-    pub const FLOCK: usize = 73;
-    pub const GETCWD: usize = 79;
-    pub const GETRLIMIT: usize = 97;
-    pub const GETEUID: usize = 107;
-    pub const GETPPID: usize = 110;
-    pub const STATFS: usize = 137;
-    pub const PRCTL: usize = 157;
-    pub const SETRLIMIT: usize = 160;
-    pub const GETXATTR: usize = 191;
-    pub const SCHED_GETAFFINITY: usize = 204;
-    pub const GETDENTS64: usize = 217;
-    pub const CLOCK_GETTIME: usize = 228;
-    pub const EXIT_GROUP: usize = 231;
-    pub const OPENAT: usize = 257;
-    pub const MKDIRAT: usize = 258;
-    pub const FSTATAT: usize = 262;
-    pub const UNLINKAT: usize = 263;
-    pub const RENAMEAT: usize = 264;
-    pub const READLINKAT: usize = 267;
-    pub const FACCESSAT: usize = 269;
-    pub const PIPE2: usize = 293;
-    pub const STATX: usize = 332;
-    pub const OPENAT2: usize = 437;
-}
 /// Paths that are not absolute start at the current directory.
 const CWD: usize = -100i32 as usize;
 
 /// # Safety
 /// The arguments must be what call `n` expects: addresses it reads or writes must be this process's to read or write.
 pub(super) unsafe fn syscall(n: usize, a: [usize; 6]) -> Res<usize> {
-    let r: isize;
-    // SAFETY: the kernel's calling convention; it keeps every register but those named here. What the call itself does is
-    // the caller's promise.
-    unsafe {
-        asm!("syscall", inlateout("rax") n as isize => r, in("rdi") a[0], in("rsi") a[1], in("rdx") a[2],
-            in("r10") a[3], in("r8") a[4], in("r9") a[5], lateout("rcx") _, lateout("r11") _, options(nostack));
-    }
+    // SAFETY: the caller's promise.
+    let r = unsafe { arch::syscall(n, a) };
     if (-4095..0).contains(&r) { Err(Error::Os(-r as i32)) } else { Ok(r as usize) }
 }
 

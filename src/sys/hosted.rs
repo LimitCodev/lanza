@@ -47,7 +47,7 @@ pub mod thread {
 /// `sys/root.rs`, which is not there without the calls of its own.
 pub mod root {
     pub fn enter(_: &str, _: bool) -> Result<(), String> {
-        Err("--root is in the build for x86_64 only, for now".into())
+        Err("--root is not in this build, which is on std".into())
     }
 
     pub fn dir() -> Option<&'static str> {

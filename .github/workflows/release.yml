@@ -5,7 +5,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [.github/workflows/release.yml, Cargo.toml, build.rs, src/main.rs, src/entry.rs]
+    paths: [.github/workflows/release.yml, Cargo.toml, build.rs, src/main.rs, src/entry.rs, src/sys/**]
 permissions:
   contents: read
 jobs:
@@ -14,8 +14,7 @@ jobs:
       matrix:
         include:
           - { cpu: x86_64, on: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          # With musl, so that it needs no C library there either.
-          - { cpu: aarch64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { cpu: aarch64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     env:
@@ -37,7 +36,7 @@ jobs:
       - run: cargo build --locked --release -p lsinstalled --target ${{ matrix.target }}
       - name: It needs no library, and answers
         run: |
-          if readelf -d "$BIN" | grep NEEDED; then exit 1; fi
+          if readelf -d "$BIN" | grep NEEDED || grep -aq 'GLIBC_\|GNU C Library' "$BIN"; then exit 1; fi
           tests/cli.sh "$BIN"
           tests/state.sh "$BIN"
           cp "$BIN" "$FILE"

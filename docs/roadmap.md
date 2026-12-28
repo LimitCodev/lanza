@@ -20,8 +20,8 @@ commands they still ran.
 6. **Another round with agents** on the present command line.
 7. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
-8. **`--root` for `aarch64`** ([root.md](root.md)): that build is on std, which has no way to take every path inside a directory. The
-   layer in place of std, for that processor too, would bring both this and the speed of the other.
+8. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
+   times as fast.
 9. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 

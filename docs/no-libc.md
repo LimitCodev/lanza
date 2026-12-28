@@ -1,6 +1,6 @@
 # Without std or a C library
 
-On `x86_64` the command `lsinstalled` is Rust and the kernel, with nothing in between: no std, no libc, no loader. Starting
+On `x86_64` and `aarch64` the command `lsinstalled` is Rust and the kernel, with nothing in between: no std, no libc, no loader. Starting
 those was the largest part of a query, and none of it was the answer. This page says how that is built and what keeps it honest;
 the numbers are in [measurements.md](measurements.md).
 
@@ -11,16 +11,18 @@ Every module says `use crate::sys::...` where it would say `use std::...`. What 
 | | `sys` is | for |
 |---|---|---|
 | the library | std, plus a few questions to the kernel through rustix (`src/sys/hosted.rs`) | `lanza`, and every unit test |
-| the command on `x86_64` | `src/sys/mod.rs`, with std's names and std's answers | agents and scripts |
+| the command on `x86_64` and `aarch64` | `src/sys/mod.rs`, with std's names and std's answers | agents and scripts |
 | the command elsewhere, or with `LSINSTALLED_STD=1` | std again, on the C library | other machines, and the comparison below |
 
-`build.rs` decides. There is one set of modules: nothing about packages, apps or `PATH` is written twice.
+`build.rs` decides. There is one set of modules: nothing about packages, apps or `PATH` is written twice. For rustup's `musl` targets the
+command is on std too: they bring start code of their own, which a package cannot leave out. Alpine's own Rust does not.
 
 ## The parts
 
 | File | In place of |
 |---|---|
 | `sys/start.rs` | the C start code: puts the addresses of the binary right, as it is loaded at a random place, makes them read-only, and calls `main` |
+| `sys/x86_64.rs`, `sys/aarch64.rs` | what each processor has of its own: how the kernel is called and by what numbers, flags and places in `struct stat` that differ, and the loops over long memory |
 | `sys/call.rs` | the C functions around system calls, one safe function for each of the 24 that any mode uses |
 | `sys/split.rs` | `std::thread::scope`: the work of `--audit` shared by the processors, and the seven calls that only this takes |
 | `sys/heap.rs` | `malloc` |
@@ -58,7 +60,7 @@ all there was until then, which costs nothing until it is written to, and needs 
 ## `unsafe`
 
 Rust cannot check a system call, a start address or an allocator, so this layer has the `unsafe` that std and glibc had for
-us: in nine files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
+us: in fourteen files of `src/sys/`, each block with its `SAFETY` comment. The rest of the program, which reads what others
 wrote (databases, `.desktop` files, scripts, ELF headers), has none but the call of the processor's own SHA-256
 (`src/audit/digest/sha256.rs`).
 
@@ -71,10 +73,12 @@ wrote (databases, `.desktop` files, scripts, ELF headers), has none but the call
 - `tests/contract.sh` cuts system calls short on purpose, makes every directory unreadable, takes the memory away and `statx` too,
   and looks for libraries and writable code.
 - `tests/audit.sh` refuses the processes of an audit, kills them and kills who made them.
+- All of these run on both processors, and `tests/arches.sh` asks the two builds about the same six images: what they say must be the same,
+  byte by byte.
 
 ## What it costs
 
 - A new system call, or a part of std not used so far, has to be written in `src/sys/` before a module can use it. The library and
   its tests build without it; the command does not, so it cannot be forgotten.
-- Another architecture needs its start code and its call numbers. Until then it gets the build on std.
+- Another architecture needs a file beside `sys/aarch64.rs` and its start code. Until then it gets the build on std.
 - Memory freed is used again, not given back: making the package cache peaks at 10 MB instead of 7.

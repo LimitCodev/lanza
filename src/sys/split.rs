@@ -114,6 +114,8 @@ fn shared() -> Res<&'static AtomicUsize> {
 
 /// Makes a process that sends what `work` returns and ends: its number, and where to read that. It never outlives this one.
 fn start(work: impl Fn() -> Vec<u8>) -> Res<(usize, File)> {
+    // The signal that tells its parent of its end, which `clone` asks for and `fork` knows.
+    const ENDED: usize = 17;
     let mut ends = [0i32; 2];
     // SAFETY: the kernel writes two numbers over `ends`.
     unsafe { syscall(nr::PIPE2, [(&raw mut ends) as usize, 0, 0, 0, 0, 0]) }?;
@@ -123,7 +125,7 @@ fn start(work: impl Fn() -> Vec<u8>) -> Res<(usize, File)> {
     }
     let parent = call::getpid() as usize;
     // SAFETY: a copy of this process, which has one thread: nothing in it was left half done by another.
-    match unsafe { syscall(nr::FORK, [0; 6]) }? {
+    match unsafe { syscall(nr::FORK, [ENDED, 0, 0, 0, 0, 0]) }? {
         0 => {
             // While this one could read it too, writing what nobody reads would wait for ever.
             drop(from);

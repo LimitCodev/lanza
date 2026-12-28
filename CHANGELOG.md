@@ -5,7 +5,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 ## Next
 
 - `--root DIR`: names, `--search`, `--all` and `--audit` of a system that is not running, such as a container image or a mounted disk
-  ([docs/root.md](docs/root.md)). On `x86_64`.
+  ([docs/root.md](docs/root.md)).
+- On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
 
 ## 0.1.0, 2026-12-28
 

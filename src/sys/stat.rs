@@ -2,6 +2,7 @@
 #![allow(unsafe_code)]
 
 use super::{
+    arch,
     call::{Res, nr, path, syscall},
     path::Path,
     root,
@@ -23,10 +24,10 @@ pub struct Stat {
     pub ctime: (i64, u32),
 }
 
-/// Reads `struct stat` as 18 words of 8 bytes.
+/// Reads `struct stat` as 18 words of 8 bytes: `aarch64` fills 16, with only the owner in another place.
 pub fn from_stat(s: &[u64; 18]) -> Stat {
     let time = |i: usize| (s[i] as i64, s[i + 1] as u32);
-    let (mode, uid, gid) = (s[3] as u32, (s[3] >> 32) as u32, s[4] as u32);
+    let (mode, uid, gid) = arch::owner(s);
     Stat { dev: s[0], ino: s[1], mode, uid, gid, size: s[6], blocks: s[8], mtime: time(11), ctime: time(13) }
 }
 

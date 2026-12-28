@@ -6,6 +6,8 @@ set -uo pipefail
 bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export XDG_CACHE_HOME=$tmp/cache
+# How the kernel is asked for a process: `aarch64` has no fork.
+fork=fork; [ "$(uname -m)" = x86_64 ] || fork=clone
 check() { if [ -z "$2" ]; then echo "ok   $1"; else printf 'FAIL %s:\n%s\n' "$1" "$2"; fails=$((fails + 1)); fi; }
 # How "$@" differs from the answer of a quiet run.
 differs() { "$@" 2>&1 | diff "$tmp/truth" - | head -5; }
@@ -41,13 +43,13 @@ soon taskset -c "$one" strace -f -qq -e trace=fork,clone,clone3,pipe2 -o "$tmp/t
 check audit_alone_on_one_processor "$(made)"
 # Nor where a container has the time of one, though it sees them all. Not everywhere can a test have that.
 if [ "${2:-}" != std ] && systemd-run --user --scope -q -p CPUQuota=100% true 2> /dev/null; then
-    soon systemd-run --user --scope -q -p CPUQuota=100% strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit
+    soon systemd-run --user --scope -q -p CPUQuota=100% strace -f -qq -e trace=$fork -o "$tmp/trace" "$bin" --audit
     check audit_alone_with_the_time_of_one "$(made)"
 fi
 # Nor where there is memory for one: the kernel would end them all, and the answer with them. Only how it starts matters.
 if [ "${2:-}" != std ] && systemd-run --user --scope -q -p MemoryMax=32M true 2> /dev/null; then
-    timeout 5 systemd-run --user --scope -q -p MemoryMax=32M strace -f -qq -e trace=fork -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
-    check audit_alone_with_little_memory "$(grep fork "$tmp/trace")"
+    timeout 5 systemd-run --user --scope -q -p MemoryMax=32M strace -f -qq -e trace=$fork -o "$tmp/trace" "$bin" --audit > /dev/null 2>&1
+    check audit_alone_with_little_memory "$(made)"
 fi
 if [ "${2:-}" = std ]; then [ "$fails" = 0 ] && echo "audit: all passed"; exit "$fails"; fi
 
@@ -56,12 +58,12 @@ inject() { strace -f -qq --seccomp-bpf -o "$tmp/injected" -e trace="$1" -e injec
 refused() {
     check "audit_$1_$2" "$(differs inject "$1" "$2"; [ -s "$tmp/injected" ] || echo "nothing was refused")"
 }
-refused fork error=EAGAIN
-refused fork error=EAGAIN:when=2+
+refused $fork error=EAGAIN
+refused $fork error=EAGAIN:when=2+
 refused pipe2 error=EMFILE
 refused pipe2 error=EMFILE:when=2+
 refused sched_getaffinity error=EPERM
-soon strace -f -qq -o "$tmp/trace" -e trace=fork,sched_getaffinity -e inject=sched_getaffinity:error=EPERM "$bin" --audit
+soon strace -f -qq -o "$tmp/trace" -e trace=$fork,sched_getaffinity -e inject=sched_getaffinity:error=EPERM "$bin" --audit
 check audit_alone_when_not_told "$(made)"
 refused prctl error=EPERM
 refused prctl signal=KILL

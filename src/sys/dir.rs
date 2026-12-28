@@ -1,6 +1,7 @@
 //! The entries of a directory, as `std::fs::read_dir` gives them.
 
 use super::{
+    arch::DIRECTORY,
     call,
     ffi::{OsStr, OsString},
     fs::{AsRawFd as _, File, OpenOptions, OpenOptionsExt as _},
@@ -12,7 +13,6 @@ use alloc::{borrow::ToOwned, rc::Rc, vec, vec::Vec};
 
 /// What the kernel fills in one go, as with glibc.
 const ROOM: usize = 32 << 10;
-const DIRECTORY: i32 = 0o200000;
 
 pub struct ReadDir {
     pub(super) dir: Rc<PathBuf>,

@@ -1,14 +1,12 @@
 //! Copying, filling and comparing memory: what the compiler calls by name for every slice and expects a C library to have
-//! (`start.rs` gives them those names). Short lengths, nearly all of them, take a few loads that overlap; long ones the
-//! processor's own string instructions, which every `x86_64` has and those since 2013 run at 32 bytes a cycle.
+//! (`start.rs` gives them those names). Short lengths, nearly all of them, take a few loads that overlap; long ones what
+//! suits the processor (`x86_64.rs`, `aarch64.rs`).
 //!
 //! None is written as a plain loop over bytes: the compiler would see a copy in it, and call the function itself.
 #![allow(unsafe_code)]
 
-use core::arch::{
-    asm,
-    x86_64::{__m128i, _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_set1_epi8, _mm_storeu_si128},
-};
+pub use super::arch::length;
+use super::arch::{self, Sixteen};
 
 /// Copies `n` bytes from `s` to `d`, which may overlap.
 ///
@@ -24,8 +22,8 @@ pub unsafe fn copy(d: *mut u8, s: *const u8, n: usize) {
             d.add(last).cast::<$t>().write_unaligned(b);
         }};
     }
-    // SAFETY: each arm reads and writes inside the `n` bytes that the caller answers for; the string instructions go up,
-    // or down when the end of the source is under the start of the target.
+    // SAFETY: each arm reads and writes inside the `n` bytes that the caller answers for; long ones go up, or
+    // down when the end of the source is under the start of the target.
     unsafe {
         match n {
             0 => {}
@@ -33,16 +31,10 @@ pub unsafe fn copy(d: *mut u8, s: *const u8, n: usize) {
             2..4 => ends!(u16),
             4..8 => ends!(u32),
             8..16 => ends!(u64),
-            16..=32 => ends!(__m128i),
-            33..=64 => ends!([__m128i; 2]),
-            _ if (d as usize).wrapping_sub(s as usize) >= n => {
-                asm!("rep movsb", inout("rcx") n => _, inout("rdi") d => _, inout("rsi") s => _,
-                    options(nostack, preserves_flags));
-            }
-            _ => {
-                asm!("std", "rep movsb", "cld", inout("rcx") n => _, inout("rdi") d.add(n - 1) => _,
-                    inout("rsi") s.add(n - 1) => _, options(nostack));
-            }
+            16..=32 => ends!(Sixteen),
+            33..=64 => ends!([Sixteen; 2]),
+            _ if (d as usize).wrapping_sub(s as usize) >= n => arch::copy_up(d, s, n),
+            _ => arch::copy_down(d, s, n),
         }
     }
 }
@@ -71,12 +63,10 @@ pub unsafe fn fill(d: *mut u8, c: u8, n: usize) {
                 d.add(n - 8).cast::<u64>().write_unaligned(word);
             }
             16..=32 => {
-                let v = _mm_set1_epi8(c as i8);
-                _mm_storeu_si128(d.cast(), v);
-                _mm_storeu_si128(d.add(n - 16).cast(), v);
+                d.cast::<[u64; 2]>().write_unaligned([word; 2]);
+                d.add(n - 16).cast::<[u64; 2]>().write_unaligned([word; 2]);
             }
-            _ => asm!("rep stosb", inout("rcx") n => _, inout("rdi") d => _, in("al") c,
-                options(nostack, preserves_flags)),
+            _ => arch::fill(d, c, n),
         }
     }
 }
@@ -109,11 +99,8 @@ pub unsafe fn compare(a: *const u8, b: *const u8, n: usize) -> i32 {
         }
         let mut i = 0;
         loop {
-            let same = _mm_cmpeq_epi8(_mm_loadu_si128(a.add(i).cast()), _mm_loadu_si128(b.add(i).cast()));
-            let differ = _mm_movemask_epi8(same) ^ 0xffff;
-            if differ != 0 {
-                let at = i + differ.trailing_zeros() as usize;
-                return i32::from(*a.add(at)) - i32::from(*b.add(at));
+            if let Some(at) = arch::differ(a.add(i), b.add(i)) {
+                return i32::from(*a.add(i + at)) - i32::from(*b.add(i + at));
             }
             if i == n - 16 {
                 return 0;
@@ -122,18 +109,4 @@ pub unsafe fn compare(a: *const u8, b: *const u8, n: usize) -> i32 {
             i = (i + 16).min(n - 16);
         }
     }
-}
-
-/// How many bytes there are at `p` before a NUL.
-///
-/// # Safety
-/// One must be there, and all before it readable.
-pub unsafe fn length(p: *const u8) -> usize {
-    let left: usize;
-    // SAFETY: reads up to the NUL that the caller answers for.
-    unsafe {
-        asm!("repne scasb", inout("rcx") usize::MAX => left, inout("rdi") p => _, in("al") 0u8,
-            options(nostack, readonly));
-    }
-    usize::MAX - left - 1
 }

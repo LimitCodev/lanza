@@ -3,9 +3,10 @@
 # the bench tools, the app list against GLib, cargo-deny and the X end-to-end tests. Shellcheck and Xvfb run in the
 # lab container (lab/run.sh) when the host lacks them and podman is there. Tools that are missing anyway are reported
 # as skipped, not passed. All of it is three parts, which CI runs on a machine each: base, command and audit. `std` is
-# lsinstalled as other processors than x86_64 get it, built on std. `distros` compares its answers with the package manager
+# lsinstalled as processors other than x86_64 and aarch64 get it, built on std. `arches` leaves in target/arches-PROCESSOR what must be
+# the same on both of those: CI compares the two. `distros` compares its answers with the package manager
 # of each distribution, whose images it downloads.
-# Usage: scripts/check.sh [base|command|audit|std|distros]
+# Usage: scripts/check.sh [base|command|audit|std|arches|distros]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 step() { printf '\n== %s\n' "$1"; }
@@ -62,6 +63,16 @@ command_() {
     step "contract, built with other flags"
     RUSTFLAGS="-C force-frame-pointers=yes" $nice cargo build --locked --release -p lsinstalled --target-dir target/packager
     if command -v strace > /dev/null; then tests/contract.sh target/packager/release/lsinstalled; else skip "strace"; fi
+    # Told, not judged: another program on the machine would fail it. The second of each pair is on std.
+    step "times"
+    cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
+    local ask runs=() caches
+    caches=$(mktemp -d)
+    for ask in --version sh "sh ls cat env awk sed grep find" nosuch --all; do
+        runs+=("XDG_CACHE_HOME=$caches/bare target/release/lsinstalled $ask" "XDG_CACHE_HOME=$caches/std target/twin/release/lsinstalled $ask")
+    done
+    target/cost 500 "${runs[@]}"
+    rm -rf "$caches"
 }
 audit() {
     build -p lsinstalled
@@ -76,6 +87,12 @@ std() {
     step "cli";      tests/cli.sh $bin; tests/state.sh $bin
     step "contract"; tests/contract.sh $bin std
     step "audit";    tests/audit.sh $bin std
+}
+arches() {
+    build -p lsinstalled
+    step "cli"; tests/cli.sh; tests/state.sh
+    step "answers"
+    if command -v podman > /dev/null; then tests/arches.sh podman > "target/arches-$(uname -m)"; else skip "podman"; fi
 }
 distros() {
     build -p lsinstalled
@@ -108,6 +125,7 @@ case "${1:-all}" in
     command) command_ ;;
     audit) audit ;;
     std) std ;;
+    arches) arches ;;
     distros) distros ;;
     *) echo "check: no such part: $1" >&2; exit 2 ;;
 esac

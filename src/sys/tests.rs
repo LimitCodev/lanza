@@ -171,11 +171,13 @@ fn environment_and_clocks() {
     stack.extend(texts[..2].iter().map(|t| t.as_ptr() as usize));
     stack.push(0);
     stack.extend(texts[2..].iter().map(|t| t.as_ptr() as usize));
-    stack.push(0);
+    // Then the kind of processor, the size of a page and the end.
+    stack.extend([0, 16, 6, 6, 65536, 0, 0]);
     // SAFETY: laid out as the kernel does; this test alone reads it, and it is there until the end.
     unsafe { env::init(stack.as_mut_ptr()) };
     let args: Vec<_> = env::args_os().map(|a| a.as_bytes().to_vec()).collect();
     assert_eq!(args, [b"prog".to_vec(), b"\xff".to_vec()]);
+    assert_eq!((env::told(6), env::told(16), env::told(7)), (Some(65536), Some(6), None));
     let get = |k| env::var_os(k).map(|v| v.as_bytes().to_vec());
     assert_eq!((get("PATH"), get("EMPTY")), (Some(b"/bin:/x".to_vec()), Some(Vec::new())));
     assert_eq!((get("PAT"), get("NO"), get("BAD")), (None, None, Some(b"\xff".to_vec())));
@@ -190,6 +192,7 @@ fn environment_and_clocks() {
     let std = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
     assert!(std.abs_diff(now) < time::Duration::from_secs(1));
     assert_eq!((super::call::getpid(), super::call::geteuid()), (std::process::id(), crate::sys::call::geteuid()));
+    assert_eq!(env::consts::ARCH, std::env::consts::ARCH);
     let map: BTreeMap<PathBuf, u8> = [(PathBuf::from("a".to_owned()), 1)].into();
     assert_eq!(map.get(Path::new("a")), Some(&1), "borrowed and owned order alike");
 }

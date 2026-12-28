@@ -29,7 +29,7 @@ pub mod state;
 pub mod why;
 
 /// What the command has in its place: here to be compared with std.
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[allow(dead_code, unused_imports)]
 #[path = "sys/mod.rs"]
 mod own;
