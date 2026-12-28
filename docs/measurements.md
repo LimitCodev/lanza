@@ -645,3 +645,9 @@ cached. The Chinese, Japanese and Korean came from Fedora's Noto Sans CJK, 32 MB
 | the same with two of Chinese, Japanese, Korean and an emoji | 873, empty boxes | 1219 |
 
 The second is paid at every start that shows such a line, since what another font drew is not kept. The binary is 3 KB bigger.
+
+## What agents start
+
+`lsinstalled --agents` takes 7.8 ms with the 4 settings files of a desktop, the look-up of the programs that they name included (median of 40).
+A file of 1 MB made to be slow, 32,000 servers or hooks, took over 12 s and is given up after 0.3 to 0.7 s, saying so.
+`lsinstalled git` went from 325 and 320 us to 331 and 326 in two runs of 300 alternating rounds, two pages more: the binary is 151 KB bigger.

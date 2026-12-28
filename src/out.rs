@@ -8,7 +8,7 @@ use crate::sys::prelude::*;
 /// line separators; marks that reorder text; zero-width and blank ones; tags and variation selectors, which spell text
 /// only a language model reads. Not the joiners U+200C and U+200D, which Persian and emoji need, nor the selectors U+FE0E
 /// and U+FE0F, which choose between a symbol and its emoji.
-fn hidden(c: char) -> bool {
+pub fn hidden(c: char) -> bool {
     matches!(c, '\u{80}'..='\u{9f}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}' | '\u{ad}' | '\u{34f}' | '\u{115f}'
         | '\u{1160}' | '\u{180e}' | '\u{3164}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{fe00}'..='\u{fe0d}'

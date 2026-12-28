@@ -1,6 +1,6 @@
 ---
 name: lsinstalled
-description: Tells what is installed on this Linux machine, in one call. Use before installing anything, when a command is not found or runs the wrong version, to ask for a program's path, package or version, to learn what was installed or removed since an earlier moment, and to find files that are not as their package installed them.
+description: Tells what is installed on this Linux machine, in one call. Use before installing anything, when a command is not found or runs the wrong version, to ask for a program's path, package or version, to learn what was installed or removed since an earlier moment, to find files that are not as their package installed them, and to see which hooks, MCP servers and permissions a cloned project brings before it is opened.
 license: MIT
 compatibility: Linux, with the lsinstalled command on PATH
 ---
@@ -15,6 +15,7 @@ It writes nothing but its own cache, needs no root, and answers in milliseconds.
 | what matches a word | `lsinstalled --search WORD` |
 | what changed since some moment | `lsinstalled --state` before, then `lsinstalled --since ID` |
 | what is not as it was installed, and programs of no package | `lsinstalled --audit` |
+| what agents start and may do unasked, here or in a project | `lsinstalled --agents`, `lsinstalled --agents DIR` |
 
 ```text
 query	kind	path	package	version	note

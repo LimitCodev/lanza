@@ -5,6 +5,7 @@ lsinstalled [--need] [--json] [--] NAME...
 lsinstalled --search [--all] [--json] WORDS...
 lsinstalled --all [--json]
 lsinstalled --audit [--all] [--deep] [--need] [--json]
+lsinstalled --agents [--all] [--need] [--json] [DIR...]
 lsinstalled --state [--json]
 lsinstalled --since ID [--all] [--need] [--json]
 ```
@@ -142,6 +143,11 @@ and the list is checked against GLib's in `scripts/apps-vs-glib.sh`.
 `--audit` tells which files are not as their package installed them, and which programs no package owns. It has its own page:
 [audit.md](audit.md).
 
+## What agents start
+
+`--agents` tells the hooks, servers and permissions in the settings of coding agents, of this user or of a project that is not
+open yet: [agents.md](agents.md).
+
 ## What changed
 
 `--state` gives all that is installed a short name, and `--since` tells what was installed, upgraded or removed after it, and what
@@ -168,6 +174,7 @@ lsinstalled --state                                                   # note the
 lsinstalled --since 26588b108e01d478                                  # what changed after it
 lsinstalled --audit                                                   # what was changed, and what is nobody's
 lsinstalled --audit --need > /dev/null || echo look                   # only whether there is something
+lsinstalled --agents ~/src/cloned                                     # what a project would start, before it is opened
 ```
 
 ## How fresh is the answer

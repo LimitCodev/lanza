@@ -3,10 +3,6 @@
 Measured state and the reasons behind each number are in [measurements.md](measurements.md) and
 [lsinstalled.md](lsinstalled.md). Items here are open; each is done only when measured or tested as the rest.
 
-## Next
-
-- **Programs that run as root whoever starts them**, of no package, wherever they are: `--audit` looks on `PATH` only.
-
 ## `lsinstalled`
 
 The agents in [lsinstalled.md](lsinstalled.md#tested-with-agents) answered everything right; 1 to 3 are the extra
