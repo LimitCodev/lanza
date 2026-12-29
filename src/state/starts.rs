@@ -13,7 +13,7 @@ mod parts;
 pub mod places;
 
 use super::{
-    content::{by_content, hex, large, named},
+    content::{by_content, exact, hex, large, named},
     record::{Record, What},
 };
 use crate::audit::digest::{Algo, of};

@@ -4,12 +4,16 @@
 
 use crate::sys::prelude::*;
 use crate::sys::{
-    fs,
-    io::{self, ErrorKind},
+    fs, io,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
-use crate::{agents::json, cache::try_bytes, cmds::told, out};
+use crate::{
+    agents::json,
+    cache::try_bytes,
+    cmds::{nowhere, told},
+    out,
+};
 
 /// The most read of a file that names a package. conda lists in it each file of the package.
 const MAX: u64 = 1 << 24;
@@ -22,7 +26,7 @@ pub const SHUT: &str = "what brought it is in files that this user cannot read";
 static MET: AtomicBool = AtomicBool::new(false);
 
 fn seen<T>(r: io::Result<T>) -> Option<T> {
-    if r.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+    if r.as_ref().is_err_and(|e| !nowhere(e)) {
         MET.store(true, Ordering::Relaxed);
     }
     told(r)
@@ -38,7 +42,10 @@ pub fn of(paths: &[&str]) -> Vec<Option<String>> {
     let one = |(p, r): (&&str, &String)| {
         MET.store(false, Ordering::Relaxed);
         let found = shim(p, r).or_else(|| npm(r)).or_else(|| npm(&started(r)?)).or_else(|| venv(r)).or_else(|| mise(r));
-        found.or_else(shut)
+        match (found, shut()) {
+            (Some(f), Some(s)) => Some(f + "; " + &s),
+            (f, s) => f.or(s),
+        }
     };
     let mut out: Vec<Option<String>> = paths.iter().zip(&real).map(one).collect();
     conda(&real, &mut out);
@@ -46,7 +53,7 @@ pub fn of(paths: &[&str]) -> Vec<Option<String>> {
 }
 
 fn resolved(p: &str) -> Option<String> {
-    told(fs::canonicalize(p))?.to_str().map(str::to_owned)
+    seen(fs::canonicalize(p))?.to_str().map(str::to_owned)
 }
 
 fn text(p: &str, max: u64) -> Option<String> {

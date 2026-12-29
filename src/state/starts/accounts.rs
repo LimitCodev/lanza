@@ -1,10 +1,10 @@
 //! Who can log in or is root, and who is in a group that leads there. One record each: the file has all.
 
-use super::{Found, MAX, by_content, places::GROUPS, print};
+use super::{Found, MAX, by_content, exact, places::GROUPS, print};
 use crate::cache;
-use crate::cmds::told;
+use crate::cmds::{nowhere, told};
+use crate::sys::path::Path;
 use crate::sys::prelude::*;
-use crate::sys::{io::ErrorKind, path::Path};
 
 /// Where the programs are that let nobody in.
 const DIRS: [&str; 5] = ["/usr/sbin/", "/sbin/", "/usr/bin/", "/bin/", "/run/current-system/sw/bin/"];
@@ -25,10 +25,13 @@ impl Found<'_> {
         let (passwd, group) = (format!("{}/etc/passwd", self.root), format!("{}/etc/group", self.root));
         let mut read = |p: &str| {
             let r = cache::try_bytes(Path::new(p), MAX);
-            if by_content() && r.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+            // Closed to this user, or larger than what is read.
+            if by_content() && r.as_ref().is_err_and(|e| !nowhere(e)) {
                 self.add(p, "accounts", "shut", "", "", "");
             }
-            told(r).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+            told(r)
+                .map(|b| if by_content() { exact(&b) } else { String::from_utf8_lossy(&b).into_owned() })
+                .unwrap_or_default()
         };
         let (users, groups) = (read(&passwd), read(&group));
         let fields = |l: &str| -> Vec<String> { l.splitn(4, ':').map(str::to_owned).collect() };

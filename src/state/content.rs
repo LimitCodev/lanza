@@ -26,14 +26,15 @@ pub fn by_content() -> bool {
     root::dir().is_some()
 }
 
-/// The path `p` as text. By content, with a zero and two digits for each byte that is not text: no other path has that, and
-/// none can be opened by it.
+/// The path `p` as text. By content no other path has the same, and one with a byte that is not text cannot be opened by it.
 pub fn named(p: &Path) -> String {
-    if !by_content() {
-        return p.display().to_string();
-    }
-    call::as_bytes(p).utf8_chunks().fold(String::new(), |mut s, c| {
-        s += c.valid();
+    if by_content() { exact(call::as_bytes(p)) } else { p.display().to_string() }
+}
+
+/// `b` as text that no other bytes give: a zero and two digits for each that is not text, and two zeros for a zero.
+pub fn exact(b: &[u8]) -> String {
+    b.utf8_chunks().fold(String::new(), |mut s, c| {
+        s += &c.valid().replace('\0', "\0\0");
         c.invalid().iter().for_each(|b| {
             let _ = write!(s, "\0{b:02x}");
         });

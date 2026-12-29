@@ -2,7 +2,7 @@
 
 use super::{
     changes::Kind,
-    content::{self, kept},
+    content::{self, exact, kept},
     is_id,
     record::{Program, Record, State, What},
     rows,
@@ -166,9 +166,17 @@ fn says_how_the_content_of_a_program_changed() {
 
 #[test]
 fn no_two_names_are_told_alike() {
-    // A path with a byte that is not text comes with a zero and that byte's digits.
-    let names = ["\0ff", "\u{fffd}ff", "\u{fffd}", "\u{fffd}=ff", "\0ff\u{fffd}", "ff"];
-    let told: Vec<String> = names.iter().map(|n| kept(n, true)).collect();
+    let names: [&[u8]; 8] = [
+        b"\xff",
+        "\u{fffd}ff".as_bytes(),
+        "\u{fffd}".as_bytes(),
+        "\u{fffd}=ff".as_bytes(),
+        b"\0ff",
+        b"\0",
+        b"\0\xff",
+        b"ff",
+    ];
+    let told: Vec<String> = names.iter().map(|n| kept(&exact(n), true)).collect();
     let mut once = told.clone();
     once.sort();
     once.dedup();
