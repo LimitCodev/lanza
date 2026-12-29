@@ -8,6 +8,7 @@ mod all;
 pub mod bypath;
 pub(crate) mod db;
 mod index;
+pub mod nix;
 pub(crate) mod rpm;
 mod sqlite;
 

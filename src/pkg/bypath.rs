@@ -65,7 +65,7 @@ fn snap_version(mount: &Path, name: &str) -> Option<String> {
 
 /// `/nix/store/<32 characters>-ripgrep-14.1.1/bin/rg`. Nix's own rule: the version starts after the first dash that no
 /// letter follows. The programs of a package split in parts are in the one called `bin`.
-fn store(p: &str) -> Owner {
+pub(super) fn store(p: &str) -> Owner {
     let (hash, name) = p.strip_prefix("/nix/store/")?.split('/').next()?.split_at_checked(32)?;
     let name = name.strip_prefix('-').filter(|_| hash.bytes().all(|b| b.is_ascii_alphanumeric()))?;
     let name = name.strip_suffix("-bin").unwrap_or(name);

@@ -98,8 +98,9 @@ pub fn blind(root: &Path) -> Option<String> {
 const UNREAD: [(&str, &str); 4] = [
     ("usr/lib/sysimage/rpm", "rpm"),
     ("var/lib/rpm", "rpm"),
-    ("nix/var/nix/db", "Nix"),
     ("usr/share/clear/bundles", "swupd"),
+    // The last: its packages are found by name all the same (`nix.rs`), and those of another would go unsaid.
+    ("nix/var/nix/db", "Nix"),
 ];
 
 /// A package manager this machine has and `scan` cannot read: a package missing from the answer may be there.

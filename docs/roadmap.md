@@ -10,31 +10,30 @@ command they still ran.
 
 1. **Categories.** `browser` also finds Thunar (a file browser). The `.desktop` `Categories` (`WebBrowser`) in the
    output, or as a filter, would separate them.
-2. **A Nix package by its own name**: it is found only through its programs.
-3. **The program's own version**, read from files, never by running it: a package's version can differ from what the
+2. **The program's own version**, read from files, never by running it: a package's version can differ from what the
    program prints.
-4. **Another round with agents** on the present command line.
-5. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
+3. **Another round with agents** on the present command line.
+4. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
-6. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
+5. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
    times as fast.
-7. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
+6. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
-8. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
+7. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
    disk are not, and `--state` would name a list with fewer packages.
 
 ## Launcher
 
-9. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
+8. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
-10. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
+9. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
    click outside closes lanza on X11 only.
-11. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
+10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer
 
-12. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
+11. The weekly update routine (dependencies, `cargo deny`, the agent test of `lsinstalled.md` run again).
 
 ## Decided against
 

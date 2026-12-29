@@ -77,8 +77,11 @@ const PLACES: &[&str] = &[
     "/home/linuxbrew/.linuxbrew/bin",
     "/home/linuxbrew/.linuxbrew/sbin",
     "$HOME/.nix-profile/bin",
+    "$HOME/.local/state/nix/profiles/profile/bin",
+    "/etc/profiles/per-user/*/bin",
     "/nix/var/nix/profiles/default/bin",
     "/run/current-system/sw/bin",
+    "/nix/var/nix/profiles/system/sw/bin",
 ];
 
 /// With more names times directories than these, the directories are listed, once: that costs as much as asking the kernel
