@@ -1,5 +1,5 @@
 #!/bin/bash
-# lsinstalled against npm, pnpm, bun, pipx, uv, conda and mise: each installs programs in a container, and the note must name the
+# lsinstalled against npm, pnpm, bun, pip, pipx, uv, conda, mise and cargo: each installs programs in a container, and the note must name the
 # package and the version that the manager itself says. It downloads images and packages.
 # Usage: tests/origins.sh ENGINE [BINARY]
 set -euo pipefail
@@ -38,6 +38,12 @@ is black "pipx package $(pipx list --short | grep '^black ' | sort -V | tail -n 
 is black@old "pipx package black 24.10.0"
 uv tool install --quiet ruff; uv tool install --quiet pre-commit
 for t in ruff pre-commit; do is $t "uv tool $(uv tool list | grep "^$t " | sed 's/ v/ /')"; done
+# Into the image's own Python, into the user's directory, and into an environment.
+shown() { "$@" show "$p" 2> /dev/null | sed -n 's/^Name: //p; s/^Version: //p' | paste -sd ' '; }
+p=pipx; is $p "Python package $(shown pip)"
+pip install --quiet --root-user-action ignore --user httpie 2> /dev/null; p=httpie; is http "Python package $(shown pip)"
+python -m venv /root/env; /root/env/bin/pip install --quiet black 2> /dev/null
+p=black; PATH=/root/env/bin:$PATH is black "Python package $(shown /root/env/bin/pip)"
 A
 cat > "$tmp/conda" <<'A'
 . /t/is
@@ -55,13 +61,18 @@ is node "shim of mise: the version depends on the directory it is run in"
 PATH=$data/installs/node/22/bin:$PATH is node "mise tool node $(mise current node)"
 PATH=$(dirname "$(mise which cowsay)"):$PATH is cowsay "npm package cowsay 1.6.0"
 A
+cat > "$tmp/cargo" <<'A'
+. /t/is
+cargo install --quiet --locked hexyl > /dev/null 2>&1
+is hexyl "cargo package $(cargo install --list | sed -n 's/^\(hexyl\) v\(.*\):$/\1 \2/p')"
+A
 # They wait for the network more than for the processor: all at once, each with its own output.
 one() {
     timeout 600 "$engine" run --rm --init --cpus 2 -v "$bin:/b/lsinstalled:ro" -v "$tmp:/t:ro" --entrypoint /bin/bash "docker.io/$2" \
         "/t/$1" > "$tmp/$1.out" 2>&1
 }
 jobs=()
-for j in node=library/node:24-slim python=library/python:3.12-slim conda=condaforge/miniforge3:latest mise=library/debian:13-slim; do
+for j in cargo=library/rust:1-slim-bookworm node=library/node:24-slim python=library/python:3.12-slim conda=condaforge/miniforge3:latest mise=library/debian:13-slim; do
     one "${j%%=*}" "${j#*=}" & jobs+=("$!:${j%%=*}")
 done
 failed=0

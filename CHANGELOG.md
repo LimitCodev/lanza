@@ -8,6 +8,7 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
   ([docs/root.md](docs/root.md)).
 - The note of a program that no system package has says what brought it, with its version: npm (also through pnpm, yarn and bun), pipx, uv,
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
+- A program that pip or `cargo install` brought is told with its package and version: `Python package httpx 0.28.1`, `cargo package ripgrep 15.1.0`.
 - The note of a shell script that ends in `exec PROGRAM` says which program: a `docker` that runs podman, for one
   ([docs/lsinstalled.md](docs/lsinstalled.md#scripts-that-start-another-program)).
 - A Nix package is found by its own name, `pkg` with its programs; one that is only in the store is `missing`, and the note says that it is there.
