@@ -35,6 +35,32 @@ fn as_the_databases_write_them() {
     assert!(!Digest::Base64(Algo::Sha1, b"qZk+NkcGgWq6PiVxeFDCbJzQ2J1=").is(&s));
 }
 
+/// The reason for the `unsafe` in `sha256.rs`, on each machine that runs this: `scripts/check.sh std` prints it. Told, not judged: an emulated one is
+/// slower at it.
+#[test]
+#[ignore = "measures"]
+fn how_fast_the_processor_is_at_it() {
+    let b = vec![[7u8; 64]; 16 << 10];
+    let least = |f: fn(&mut [u32; 8], &[[u8; 64]])| {
+        let round = |_| {
+            let began = std::time::Instant::now();
+            f(&mut std::hint::black_box(sha256::START), std::hint::black_box(&b));
+            began.elapsed()
+        };
+        (0..20).map(round).min().unwrap()
+    };
+    let (own, plain) = (sha256::fastest(), least(sha256::blocks));
+    if std::ptr::fn_addr_eq(own, sha256::blocks as fn(&mut [u32; 8], &[[u8; 64]])) {
+        return;
+    }
+    let own = least(own);
+    // Not `eprintln`, which the tests keep to themselves.
+    let _ = std::io::Write::write_fmt(
+        &mut std::io::stderr(),
+        format_args!("SHA-256 of 1 MB: {own:?} by the processor, {plain:?} without it\n"),
+    );
+}
+
 proptest! {
     /// However the bytes come in, and by either way to SHA-256.
     #[test]

@@ -10,6 +10,10 @@ pub fn fastest() -> fn(&mut [u32; 8], &[[u8; 64]]) {
     if *THERE.get_or_init(x86::there) {
         return x86::blocks;
     }
+    #[cfg(target_arch = "aarch64")]
+    if crate::sys::processor::sha256() {
+        return arm::blocks;
+    }
     blocks
 }
 
@@ -72,6 +76,54 @@ mod x86 {
         let two = |v: u64| [(v >> 32) as u32, v as u32];
         let ([a, b], [c, d], [e, f], [g, h]) = (two(hx), two(hy), two(lx), two(ly));
         *s = [a, b, c, d, e, f, g, h];
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(unsafe_code)]
+mod arm {
+    use super::K;
+    use core::arch::aarch64::*;
+
+    pub fn blocks(s: &mut [u32; 8], blocks: &[[u8; 64]]) {
+        // SAFETY: `fastest` hands this out only where the kernel says that the processor has them.
+        unsafe { with_sha(s, blocks) }
+    }
+
+    #[target_feature(enable = "neon,sha2")]
+    fn four(n: &[u32; 4]) -> uint32x4_t {
+        // SAFETY: four words, read where they are.
+        unsafe { vld1q_u32(n.as_ptr()) }
+    }
+
+    #[target_feature(enable = "neon,sha2")]
+    fn with_sha(s: &mut [u32; 8], blocks: &[[u8; 64]]) {
+        // As (a b c d) and (e f g h), the first one lowest.
+        let [mut x, mut y] = [0, 4].map(|i| four(&[s[i], s[i + 1], s[i + 2], s[i + 3]]));
+        let keys = K.as_chunks::<4>().0;
+        for block in blocks {
+            let (was_x, was_y) = (x, y);
+            let words = block.as_chunks::<4>().0.as_chunks::<4>().0;
+            let mut w = [vdupq_n_u32(0); 4];
+            w.iter_mut().zip(words).for_each(|(w, b)| *w = four(&b.map(u32::from_be_bytes)));
+            for (i, k) in keys.iter().enumerate() {
+                if i >= 4 {
+                    // The next four words, out of the sixteen before them.
+                    let [a, b, c, d] = [w[i % 4], w[(i + 1) % 4], w[(i + 2) % 4], w[(i + 3) % 4]];
+                    w[i % 4] = vsha256su1q_u32(vsha256su0q_u32(a, b), c, d);
+                }
+                let wk = vaddq_u32(w[i % 4], four(k));
+                (x, y) = (vsha256hq_u32(x, y, wk), vsha256h2q_u32(y, x, wk));
+            }
+            x = vaddq_u32(x, was_x);
+            y = vaddq_u32(y, was_y);
+        }
+        let (low, high) = s.split_at_mut(4);
+        // SAFETY: each half is four words long.
+        unsafe {
+            vst1q_u32(low.as_mut_ptr(), x);
+            vst1q_u32(high.as_mut_ptr(), y);
+        }
     }
 }
 

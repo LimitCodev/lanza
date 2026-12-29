@@ -5,6 +5,13 @@ pub use std::{
     sync, time,
 };
 
+#[cfg(target_arch = "aarch64")]
+pub mod processor {
+    pub fn sha256() -> bool {
+        std::arch::is_aarch64_feature_detected!("sha2")
+    }
+}
+
 pub mod thread {
     use rustix::process::{Resource, getrlimit};
     pub use std::thread::*;
