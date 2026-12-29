@@ -60,7 +60,10 @@ pub fn odd(query: &str) -> Option<String> {
 /// Where the link `path` of one package leads to a program of another, whose version is the one that runs: Arch's `java`
 /// belongs to `java-runtime-common`. Only what leaves its directory, as `sh` does not on its way to `bash`.
 pub fn leads(path: &str, package: &str) -> Option<String> {
-    fs::read_link(path).ok()?.to_str()?.contains('/').then_some(())?;
+    let to = fs::read_link(path).ok()?;
+    let to = to.to_str()?;
+    // Every program of every snap is a link to `snap`, which starts the one of that name: its version is of no use.
+    (to.contains('/') && !to.ends_with("/bin/snap")).then_some(())?;
     let real = fs::canonicalize(path).ok()?;
     let real = real.to_str()?;
     let (name, version) = pkg::owners(&[real]).pop().flatten().filter(|o| o.0 != package)?;
