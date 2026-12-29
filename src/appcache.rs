@@ -130,7 +130,7 @@ mod tests {
             ("brave.desktop", "brave %U", Some("/tmp"))
         );
         assert_eq!(e[0].app, scan().entries[0].app);
-        assert!(parse(&text, "k", |[name, ..]| name != "Brave", stamps).unwrap().is_empty(), "one not asked for");
+        assert!(parse(&text, "k", |[_, name, ..]| name != "Brave", stamps).unwrap().is_empty(), "one not asked for");
     }
 
     #[test]
