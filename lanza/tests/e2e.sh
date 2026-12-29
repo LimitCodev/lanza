@@ -12,14 +12,13 @@ tmp=$(mktemp -d)
 fails=0 xvfb=
 trap 'kill $xvfb 2> /dev/null; rm -rf "$tmp"' EXIT
 
+# shellcheck source=lanza/tests/xvfb.sh
+. "$here/xvfb.sh"
+
 # Starts Xvfb on a free display with the extra arguments given and exports DISPLAY.
 xstart() {
     [ -n "$xvfb" ] && kill $xvfb && wait $xvfb 2> /dev/null
-    Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp "$@" 3> "$tmp/display" 2> /dev/null &
-    xvfb=$!
-    for _ in $(seq 50); do [ -s "$tmp/display" ] && break; sleep 0.1; done
-    DISPLAY=:$(cat "$tmp/display")
-    export DISPLAY
+    xvfb "$tmp" "$@"
 }
 
 ok() { echo "ok   $1"; }

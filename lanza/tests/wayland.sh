@@ -41,6 +41,8 @@ start() {
 # open STDIN ARGS...: starts lanza and waits for its first frame. `ends` waits for its end: its code and its answer are $got.
 open() {
     printf '%b' "$1" > "$tmp/in"; shift
+    # Here, and not only by the process in the background: the frame of the one before is no frame of this one.
+    : > "$tmp/err"
     timeout 10 "$bin" "$@" < "$tmp/in" > "$tmp/out" 2> "$tmp/err" & pid=$!
     until_ grep -q '^T ' "$tmp/err"
     # Sway answers this after it has put the window up and given it the keyboard.
@@ -82,15 +84,17 @@ open 'uno\n' dmenu
 same second_lanza "$(echo dos | timeout 3 "$bin" dmenu 2>&1; echo $?)" "$(printf 'lanza: could not grab the keyboard (another program holds it)\n2')"
 wtype -k Return
 ends; same first_lanza "$got" '0 uno'
+: > "$tmp/err"
 same one_after_another "$(printf 'uno\n' | "$bin" dmenu 2> "$tmp/err" & until_ frames 1; wtype -k Return; wait)" uno
 
 # The same pixels as cpu on X11 (xrender rounds in its own way), for the first frame of a list and for the one after a key.
 open 'uno\ndos\n' dmenu
 until_ grim "$tmp/way1.png"; wtype -k Down; until_ frames 2; sleep 0.1; grim "$tmp/way2.png"
 wtype -k Escape; ends
-Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3> "$tmp/display" 2> /dev/null & x=$!
-until_ test -s "$tmp/display"
-DISPLAY=:$(cat "$tmp/display"); export DISPLAY
+# shellcheck source=lanza/tests/xvfb.sh
+. "$here/xvfb.sh"
+xvfb "$tmp"; x=$xvfb
+: > "$tmp/err"
 LANZA_BACKEND=cpu timeout 5 "$bin" dmenu < "$tmp/in" 2> "$tmp/err" & pid=$!
 until_ frames 1; sleep 0.2; import -window root "$tmp/x1.png"
 xdotool key Down; until_ frames 2; sleep 0.1; import -window root "$tmp/x2.png"
@@ -149,7 +153,7 @@ ends; same compositor_gone "$got" '2 '
 cat > "$tmp/plain.sh" <<'P'
 until_() { for _ in $(seq 250); do "$@" > /dev/null 2>&1 && return; sleep 0.02; done; return 1; }
 wtype -s 100000 & k=$!
-go() { "$bin" "$@" < "$tmp/in" > "$tmp/out" 2> "$tmp/err" & pid=$!; until_ grep -q '^T ' "$tmp/err"; sleep 0.2; }
+go() { : > "$tmp/err"; "$bin" "$@" < "$tmp/in" > "$tmp/out" 2> "$tmp/err" & pid=$!; until_ grep -q '^T ' "$tmp/err"; sleep 0.2; }
 go dmenu; wtype 'do' -k Return; wait $pid; echo "$? $(cat "$tmp/out")"
 go commands; wtype -k Tab; sleep 0.2; wtype -k Escape; wait $pid; echo "$?"
 kill $k
