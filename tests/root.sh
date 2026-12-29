@@ -1,6 +1,8 @@
 #!/bin/bash
 # --root: a made-up system whose links try to lead out of its directory, and this one seen as another. What the kernel is asked
 # tells whether anything outside was looked at. Usage: tests/root.sh [binary]   Needs strace.
+# `id` is the state asked about: some ask about another in a shell of their own.
+# shellcheck disable=SC2030,SC2031
 set -uo pipefail
 bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
