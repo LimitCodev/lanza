@@ -1,16 +1,18 @@
 //! What is different in a later state, as rows to print.
 
 use super::{
+    content,
     record::{Program, State, What},
     starts,
     take::Taken,
 };
 use crate::audit::{programs::beside, times::date};
 use crate::cmds::runnable;
-use crate::pkg;
+use crate::pkg::Owner;
 use crate::report::Row;
 use crate::sys::prelude::*;
 use crate::sys::{fs, path::Path};
+use crate::{out, pkg};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -22,39 +24,47 @@ pub enum Kind {
 pub const KINDS: [(Kind, &str); 3] = [(Kind::Added, "added"), (Kind::Changed, "changed"), (Kind::Removed, "removed")];
 
 pub fn rows(before: &State, now: &Taken) -> Vec<Row<Kind>> {
-    let mut rows = Vec::new();
+    let mut found = Vec::new();
     for (what, key, was, is) in before.differences(&now.state) {
         if let ([w], [i]) = (&was[..], &is[..]) {
-            rows.push(row(now, Kind::Changed, what, key, i, w));
+            found.push((Kind::Changed, what, key, *i, *w));
             continue;
         }
         // Several versions side by side, as rpm keeps kernels: each comes and goes by itself.
-        rows.extend(was.iter().map(|w| row(now, Kind::Removed, what, key, w, "")));
-        rows.extend(is.iter().map(|i| row(now, Kind::Added, what, key, i, "")));
+        found.extend(was.iter().map(|w| (Kind::Removed, what, key, *w, "")));
+        found.extend(is.iter().map(|i| (Kind::Added, what, key, *i, "")));
     }
-    rows
+    // Of whom a link is, is of whom what it leads to is: nobody's list has the link. Asked at once: without a cache, each time
+    // is a reading of every database.
+    let end = |&(_, what, key, value, _): &(Kind, What, &str, &str, &str)| match what {
+        What::Start => starts::leads(key, value).unwrap_or_else(|| key.into()),
+        _ => String::new(),
+    };
+    let ends: Vec<String> = found.iter().map(end).collect();
+    let owners = pkg::owners(&ends.iter().map(String::as_str).collect::<Vec<_>>());
+    found
+        .into_iter()
+        .zip(owners)
+        .map(|((kind, what, key, is, was), o)| row(now, kind, what, key, [is, was], o))
+        .collect()
 }
 
-fn row(now: &Taken, kind: Kind, what: What, key: &str, value: &str, was: &str) -> Row<Kind> {
-    let (mut path, mut package) = (key.to_owned(), None);
+/// `value` is what it has now, or had when it is gone; `was`, what one that changed had.
+fn row(now: &Taken, kind: Kind, what: What, key: &str, [value, was]: [&str; 2], mut package: Owner) -> Row<Kind> {
+    let mut path = key.to_owned();
     let note = match what {
         What::Package => {
             path = String::new();
             package = Some((key.into(), value.into()));
-            if kind == Kind::Changed { format!("was {was}") } else { String::new() }
+            if kind == Kind::Changed { format!("was {}", out::name(was)) } else { String::new() }
         }
         What::Directory if value == "shut" => "this user cannot list it any more".into(),
         What::Directory => "this user can list it now".into(),
         What::Home => String::new(),
-        What::Start => {
-            // Of whom a link is, is of whom what it leads to is: nobody's list has the link.
-            let end = starts::leads(key, value).unwrap_or_else(|| key.into());
-            package = pkg::owners(&[&end]).pop().flatten();
-            starts::note(key, value, was)
-        }
+        What::Start => starts::note(key, value, was),
         What::Program => {
             let p = Program::parse(value);
-            let note = if kind == Kind::Removed { left(now, key) } else { note(key, &p, was) };
+            let note = if kind == Kind::Removed { left(now, key) } else { note(key, &p, was, now.state.by_content) };
             package = p.package;
             note
         }
@@ -63,22 +73,24 @@ fn row(now: &Taken, kind: Kind, what: What, key: &str, value: &str, was: &str) -
 }
 
 /// What to know of a program that came or changed, `was` before.
-fn note(path: &str, p: &Program, was: &str) -> String {
+fn note(path: &str, p: &Program, was: &str, by_content: bool) -> String {
     let mut notes = Vec::new();
     let old = (!was.is_empty()).then(|| Program::parse(was));
     if let Some(old) = &old
         && let (Some((_, a)), Some((_, b))) = (&old.package, &p.package)
         && a != b
     {
-        notes.push(format!("was {a}"));
+        notes.push(format!("was {}", out::name(a)));
     }
-    let to = |t: &str| if t.is_empty() { "a file".into() } else { format!("a link to {t}") };
+    let to = |t: &str| if t.is_empty() { "a file".into() } else { format!("a link to {}", out::name(t)) };
     match &old {
         Some(o) if o.target != p.target => notes.push(format!("{}, was {}", to(&p.target), to(&o.target))),
         _ if !p.target.is_empty() => notes.push(to(&p.target)),
         _ => {}
     }
-    if let Some(when) = p.stamp.split('.').nth(1).and_then(|t| t.parse().ok()) {
+    if by_content {
+        notes.extend(content::note(&p.stamp, old.as_ref().map_or("", |o| &o.stamp)));
+    } else if let Some(when) = p.stamp.split('.').nth(1).and_then(|t| t.parse().ok()) {
         notes.push(format!("last changed {}", date(when)));
     }
     notes.push(beside(Path::new(path), path));
@@ -90,7 +102,7 @@ fn note(path: &str, p: &Program, was: &str) -> String {
 fn left(now: &Taken, path: &str) -> String {
     match now.owner(path) {
         _ if fs::symlink_metadata(path).is_err() => String::new(),
-        Some((name, version)) => format!("now of {name} {version}"),
+        Some((name, version)) => format!("now of {} {}", out::name(name), out::name(version)),
         None if runnable(Path::new(path)) => "still there: its directory leads to another one now".into(),
         None => "there, but no program this user can run".into(),
     }

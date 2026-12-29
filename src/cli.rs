@@ -51,8 +51,9 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
   lets someone in (units, cron, shells, groups, keys, agents' hooks). Not Flatpak's apps
   The states are kept in this user's cache, the last 64; files changed inside a package are for --audit
 
-  --root DIR  of the system in DIR, an image or a disk that is not running: with names, --search, --all or --audit. Paths are
-              as that system has them, and its PATH the usual one. No link of it leads out of DIR, and nothing is kept
+  --root DIR  of the system in DIR, an image or a disk that is not running: with all but --agents. Paths are as that system
+              has them, and its PATH the usual one. No link of it leads out of DIR, and nothing is written there. Its states
+              are by content: two images, or a copy, can be compared; an id taken without --root cannot be asked with it
   --need      exit 1 unless every NAME is installed and usable; with --audit, unless nothing is altered, gone or unread;
               with --since, unless nothing changed; with --agents, unless nothing starts or is allowed
   --json      one JSON object per line, null for an empty field
@@ -110,9 +111,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     let wrong = match (machine, search || !agents && !words.is_empty()) {
         (2.., _) => Some("one of --agents, --audit, --state and --since"),
         (1, true) => Some("--audit, --state and --since are of the whole machine: they take no names"),
-        _ if root.is_some() && machine > usize::from(audit) => {
-            Some("--root goes with names, --search, --all and --audit")
-        }
+        _ if root.is_some() && agents => Some("--root goes with names, --search, --all, --audit, --state and --since"),
         _ if deep && !audit => Some("--deep goes with --audit only"),
         _ => None,
     };
@@ -147,7 +146,6 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     }
     if state || since.is_some() {
         let same = state::run(&mut o, since.as_deref(), all, json)?;
-        let same = same.ok_or("no such state is kept here: take one with --state")?;
         o.flush()?;
         return Ok(i32::from(need && !same));
     }

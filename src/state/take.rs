@@ -1,6 +1,7 @@
 //! What is installed now: all packages from one reading of their databases, and what is in the directories of `PATH` beside them.
 
 use super::{
+    content::{self, Sums, by_content},
     record::{Program, Record, State, What},
     starts,
 };
@@ -9,7 +10,7 @@ use crate::sys::{fs, mem, path::Path, thread::sleep, time::Duration};
 use crate::{
     cache,
     cmds::{self, told},
-    pkg,
+    out, pkg,
 };
 
 /// A state, and what it was made from.
@@ -57,10 +58,11 @@ pub fn take(dirs: &[String], home: Option<&str>) -> Result<Taken, String> {
             .flat_map(|(n, v, files)| mem::take(files).into_iter().map(|f| (f, n.clone(), v.clone())))
             .collect();
         files.sort_unstable();
-        let mut taken = Taken { state: State { records: Vec::new() }, files };
+        let mut taken = Taken { state: State::new(Vec::new()), files };
         let mut records = programs(dirs, &taken)?;
         // A file changed again within a tick of the kernel's clock could keep its stamp: the state is of after that.
-        let fresh = records.iter().find(|r| r.what == What::Program && cache::fresh(&r.value, began));
+        let stamped = |r: &&Record| r.what == What::Program && !by_content();
+        let fresh = records.iter().filter(stamped).find(|r| cache::fresh(&r.value, began));
         let wait = fresh.map(|r| if r.value.contains(".0.") { 700 } else { 25 });
         let record = |(key, value, _)| Record { what: What::Package, key, value };
         records.extend(packages.into_iter().map(record));
@@ -84,7 +86,7 @@ fn programs(dirs: &[String], packages: &Taken) -> Result<Vec<Record>, String> {
     order.sort_by_key(|d| told(fs::canonicalize(d)).is_some_and(|r| *r != *Path::new(d)));
     let found = cmds::every(&order);
     if let Some(d) = found.cut {
-        return Err(format!("{d} could not be read"));
+        return Err(format!("{} could not be read", out::name(&d)));
     }
     let dir = |d: &String| Record {
         what: What::Directory,
@@ -95,22 +97,27 @@ fn programs(dirs: &[String], packages: &Taken) -> Result<Vec<Record>, String> {
     // As `/bin` when a system merges it into `/usr`.
     let moved = |d: &String| Some((format!("{d}/"), told(fs::canonicalize(d)).filter(|r| **r != *Path::new(d))?));
     let moved: Vec<_> = dirs.iter().filter_map(moved).collect();
+    let (mut own, mut sums) = (Vec::new(), Sums::default());
     for p in &found.paths {
         let key = p.display().to_string();
         let real = moved.iter().find_map(|(d, r)| Some(format!("{}/{}", r.display(), key.strip_prefix(&d[..])?)));
         // Nine in ten need no more.
         if packages.owner(real.as_ref().unwrap_or(&key)).is_none()
-            && let Some(value) = program(p, &key, packages)?
+            && let Some(value) = program(p, &key, packages, &mut sums)?
         {
-            all.push(Record { what: What::Program, key, value: value.text() });
+            own.push((key, value));
         }
     }
+    if by_content() {
+        content::origins(&mut own);
+    }
+    all.extend(own.into_iter().map(|(key, p)| Record { what: What::Program, key, value: p.text() }));
     Ok(all)
 }
 
 /// What identifies the program at `p`; `None` when it is not one.
-fn program(p: &Path, path: &str, packages: &Taken) -> Result<Option<Program>, String> {
-    let failed = |_| format!("{path} could not be looked at");
+fn program(p: &Path, path: &str, packages: &Taken, sums: &mut Sums) -> Result<Option<Program>, String> {
+    let failed = |_| format!("{} could not be looked at", out::name(path));
     // Asked once: a second answer could be another.
     let m = match fs::metadata(p) {
         Ok(m) if !cmds::runnable_as(p, &m) => return Ok(None),
@@ -120,10 +127,17 @@ fn program(p: &Path, path: &str, packages: &Taken) -> Result<Option<Program>, St
         Err(e) => return Err(failed(e)),
     };
     let link = fs::symlink_metadata(p).map_err(failed)?.is_symlink();
-    let target = if link { fs::canonicalize(p).map_err(failed)?.display().to_string() } else { String::new() };
+    let end = if link { Some(fs::canonicalize(p).map_err(failed)?) } else { None };
+    let target = end.as_ref().map(|e| e.display().to_string()).unwrap_or_default();
     // Of a snap, a keg or a store: its file may be the same in every version.
     let package = pkg::bypath::owner(path);
     // What a package has at the other end is told with the package.
-    let stamp = if packages.owner(&target).is_some() { "-".into() } else { cache::stamp_of(&m) };
+    let stamp = match packages.owner(&target) {
+        Some(_) => "-".into(),
+        None if by_content() => {
+            sums.of(end.as_deref().unwrap_or(p), &m).map_err(|_| format!("{} could not be read", out::name(path)))?
+        }
+        None => cache::stamp_of(&m),
+    };
     Ok(Some(Program { stamp, package, target }))
 }

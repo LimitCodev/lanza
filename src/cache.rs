@@ -30,6 +30,11 @@ pub fn path(name: &str) -> Option<PathBuf> {
     if root::dir().is_some() {
         return None;
     }
+    asker(name)
+}
+
+/// The same for whoever asks, with `--root` as well: to be used in `root::outside`.
+pub fn asker(name: &str) -> Option<PathBuf> {
     Some(base("XDG_CACHE_HOME", ".cache")?.join(name))
 }
 

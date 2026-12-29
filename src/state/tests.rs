@@ -2,7 +2,7 @@
 
 use super::{
     changes::Kind,
-    is_id,
+    content, is_id,
     record::{Program, Record, State, What},
     rows,
     take::Taken,
@@ -125,4 +125,40 @@ fn a_program_with_a_version_of_its_own_changes_with_it() {
         since(&[(F, "/no/zz-fox", &snap("1").text())], &[(F, "/no/zz-fox", &snap("2").text())]),
         ["Changed zz-fox 2 was 1; a link to /usr/bin/sn\nap; last changed 1970-01-02T00:00:00Z"]
     );
+}
+
+#[test]
+fn a_state_by_content_is_never_one_by_stamps() {
+    let of = |records| State { by_content: true, ..state(records) };
+    let s = of(&[(P, "zlib", "1.3"), (F, "/x/a", "ab 3 0755 npm package a 1\n\n\n")]);
+    assert_eq!(State::parse(&s.text()), Some(s.clone()));
+    assert_ne!(s.id(), state(&[(P, "zlib", "1.3"), (F, "/x/a", "ab 3 0755 npm package a 1\n\n\n")]).id());
+    // Kept, and copied to other machines, by it.
+    assert_eq!(of(&[(P, "zlib", "1.3")]).id(), "f056c7afb8922df2");
+}
+
+#[test]
+fn says_how_the_content_of_a_program_changed() {
+    let note = |is, was| content::note(is, was).into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join("; ");
+    for (was, is, said) in [
+        ("", "aa 54 0755", ""),
+        ("", "aa 54 0755 npm package npm 11.21.3", "npm package npm 11.21.3"),
+        ("", "-", ""),
+        ("", "unread 54 0711", "this user cannot read it"),
+        ("aa 54 0755", "bb 1700000000 0755", "1700000000 bytes, was 54"),
+        ("aa 54 0755", "bb 54 4755", "its content differs; mode 4755, was 0755"),
+        (
+            "aa 54 0755 npm package npm 10.9.7",
+            "aa 54 0755 npm package npm 11.21.3",
+            "npm package npm 11.21.3, was npm package npm 10.9.7",
+        ),
+        ("aa 54 0755 npm package npm 10.9.7", "bb 54 0755", "its content differs; was npm package npm 10.9.7"),
+        ("unread 54 0711", "aa 54 0711", "whoever took the other state could not read it"),
+        ("aa 54 0711", "unread 54 0711", "this user cannot read it"),
+        ("unread 54 0711", "unread 55 0711", "55 bytes, was 54; this user cannot read it"),
+        ("-", "aa 54 0755", ""),
+        ("aa 54 0755", "-", ""),
+    ] {
+        assert_eq!(note(is, was), said, "{was} -> {is}");
+    }
 }

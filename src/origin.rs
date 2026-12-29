@@ -4,7 +4,7 @@
 
 use crate::sys::prelude::*;
 use crate::sys::{fs, path::Path};
-use crate::{agents::json, cache::try_bytes, out};
+use crate::{agents::json, cache::try_bytes, cmds::told, out};
 
 /// The most read of a file that names a package. conda lists in it each file of the package.
 const MAX: u64 = 1 << 24;
@@ -23,11 +23,11 @@ pub fn of(paths: &[&str]) -> Vec<Option<String>> {
 }
 
 fn resolved(p: &str) -> Option<String> {
-    fs::canonicalize(p).ok()?.to_str().map(str::to_owned)
+    told(fs::canonicalize(p))?.to_str().map(str::to_owned)
 }
 
 fn text(p: &str, max: u64) -> Option<String> {
-    String::from_utf8(try_bytes(Path::new(p), max).ok()?).ok()
+    String::from_utf8(told(try_bytes(Path::new(p), max))?).ok()
 }
 
 fn said(what: &str, name: &str, version: &str) -> String {
@@ -126,9 +126,12 @@ fn of_conda(file: &str) -> Option<(&str, &str)> {
     file.rsplit_once('-')?.0.rsplit_once('-')
 }
 
+/// In order: a copy of the directory may give them in another, and the first that fits is the answer.
 fn list(dir: &str) -> Vec<String> {
-    let names = fs::read_dir(dir).into_iter().flatten().flatten();
-    names.filter_map(|e| e.file_name().into_string().ok()).collect()
+    let names = told(fs::read_dir(dir)).into_iter().flatten().filter_map(told);
+    let mut names: Vec<String> = names.filter_map(|e| e.file_name().into_string().ok()).collect();
+    names.sort_unstable();
+    names
 }
 
 #[cfg(test)]

@@ -11,11 +11,13 @@ mod notes;
 mod parts;
 pub mod places;
 
-use super::record::{Record, What};
+use super::{
+    content::{by_content, hex, large},
+    record::{Record, What},
+};
 use crate::audit::digest::{Algo, of};
 use crate::cache;
 use crate::cmds::{nowhere, told};
-use crate::sys::fmt::Write as _;
 use crate::sys::os::unix::fs::PermissionsExt as _;
 use crate::sys::prelude::*;
 use crate::sys::{call, fs, io::ErrorKind, path::Path};
@@ -117,16 +119,20 @@ impl Found<'_> {
             }
             return self.odd(tag, path);
         };
+        // Which every running system has, and an image does not.
+        let null = by_content() && *to == *Path::new("/dev/null");
         let there = match fs::metadata(path) {
+            _ if null => "there",
             Err(e) if nowhere(&e) => "gone",
             // What this user cannot look at is not told as gone.
             r => told(r).map_or("shut", |_| "there"),
         };
         // `systemctl link` starts a unit from anywhere, where nothing else tells that it changed.
-        let end = (tag != "boot-link" && there == "there").then(|| told(fs::canonicalize(path))).flatten();
+        let end = (tag != "boot-link" && there == "there" && !null).then(|| told(fs::canonicalize(path))).flatten();
         let end = end.filter(|e| !self.has(e)).map(|e| {
             let text = told(cache::try_bytes(&e, MAX)).map(|t| print(&t));
-            text.or_else(|| told(fs::metadata(&e)).map(|m| cache::stamp_of(&m)))
+            let m = || told(fs::metadata(&e));
+            text.or_else(|| if by_content() { large(&e, &m()?) } else { Some(cache::stamp_of(&m()?)) })
         });
         self.add(path, tag, &end.flatten().unwrap_or_else(|| there.into()), "", "", &to.to_string_lossy());
     }
@@ -179,10 +185,18 @@ impl Found<'_> {
                 if let Some(e) = why {
                     told::<()>(Err(e));
                 }
-                let print = format!("{}{}", if shut { "shut " } else { "" }, cache::stamp_of(&m));
+                let print = if by_content() {
+                    large(Path::new(path), &m).unwrap_or_else(|| "shut".into())
+                } else {
+                    format!("{}{}", if shut { "shut " } else { "" }, cache::stamp_of(&m))
+                };
                 return self.add(path, tag, &print, &mode, "", &to);
             }
         };
+        // What a container manager leaves where it mounted its own.
+        if tag == "hosts" && text.is_empty() && by_content() {
+            return;
+        }
         let (mut said, mut count) = (text, String::new());
         if tag == "agent" {
             count = parts::parts(path, &said);
@@ -220,7 +234,7 @@ pub fn paths(root: &str, home: Option<&str>, patterns: &str) -> Vec<String> {
                 Some(h) => (h.to_owned(), rest),
                 None => continue,
             },
-            (_, Some(rest)) => (format!("{}/run/user/{}", root, call::geteuid()), rest),
+            (_, Some(rest)) => (format!("{root}/run/user/{}", if by_content() { 0 } else { call::geteuid() }), rest),
             _ => (root.to_owned(), p),
         };
         let mut found = vec![start];
@@ -268,11 +282,14 @@ fn extension(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |n| n.1)
 }
 
+/// The start of the SHA-256 of `b`; by content all of it, as whoever makes both files can make two that start alike.
 fn print(b: &[u8]) -> String {
-    of(Algo::Sha256, b)[..8].iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
+    hex(&of(Algo::Sha256, b)[..if by_content() { 32 } else { 8 }])
+}
+
+/// Whether the value of a record says that this user could not read what is there.
+pub fn shut(value: &str) -> bool {
+    Start::parse(value).print.starts_with("shut")
 }
 
 #[cfg(test)]

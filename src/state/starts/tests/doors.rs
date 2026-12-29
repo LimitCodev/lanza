@@ -74,7 +74,7 @@ fn root_and_shells_by_what_they_are_and_not_how_they_are_written() {
         [
             "/etc/group: web is in group docker, which is as good as root",
             "/etc/group: web is in group sudo, which can lead to root",
-            "/etc/passwd: e can log in, user number -0",
+            "/etc/passwd: e can log in, user number '-0'",
             "/etc/passwd: a is root: its user number is 0",
             "/etc/passwd: d is root: its user number is 0, without a password",
             "/etc/passwd: c can log in, user number 6",
