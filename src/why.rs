@@ -59,7 +59,8 @@ pub fn inside(p: &str, script: &mut bool) -> Option<String> {
         let mut b = [0; HEAD];
         let n = f.read_at(&mut b, 0).ok()?;
         let head = &b[..n];
-        *script |= at == p && head.starts_with(b"#!");
+        // Or a text, which a shell takes for one.
+        *script |= at == p && !head.starts_with(ELF);
         // Said of the file it is true of: the one asked about, or the interpreter it leads to.
         let of = |why: String| {
             if at == p { why } else { format!("its interpreter does not start: {}: {why}", out::name(&at)) }

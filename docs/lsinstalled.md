@@ -46,7 +46,7 @@ A name is tried in this order, and the first that fits answers:
    and `/usr/bin` on a merged `/usr`) counts once.
 3. **A desktop app** of that name, in the user's language or as its file has it untranslated, case and accents aside: `app`. Of
    several, one whose program is there. When the program is gone, or is not on `PATH`, 4 and 5 are tried first; then `path` is
-   `-` and the note says which.
+   `-` and the note says which. Its desktop id (`org.gnome.Calculator`) finds it too, when nothing else has that name.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
 5. **An installed package**: `pkg`, of the four databases or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
    Where several versions are installed side by side, as rpm does with kernels, the newest is told and it ends with `also installed:` and the others.
@@ -110,7 +110,7 @@ that a package could have. With two package managers and one of them hidden, not
 `--search` and `--all` end with `# no package database was found` when that is so of something they list, before the line that says how
 many more there are; `--state` says it in its
 last line, and [`--since`](state.md) does not compare a state taken there with one taken outside. With `--json`, `--search` and `--all`
-do not say it: ask for a name.
+say it on stderr, since stdout has nothing but the objects.
 
 ## Versions
 

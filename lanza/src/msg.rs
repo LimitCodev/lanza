@@ -94,6 +94,7 @@ entorno: LANZA_FONT=ruta · LANZA_SCALE=1.5 (si no, la del monitor o Xft.dpi/96)
 };
 
 pub fn for_locale(loc: &str) -> &'static Msg {
+    let loc = loc.split(':').next().unwrap_or_default();
     if loc == "es" || loc.starts_with("es_") || loc.starts_with("es.") || loc.starts_with("es@") { &ES } else { &EN }
 }
 

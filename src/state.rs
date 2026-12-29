@@ -86,11 +86,15 @@ fn about(t: &Taken) -> String {
     let count = |w, f: &dyn Fn(&str) -> bool| t.state.records.iter().filter(|r| r.what == w && f(&r.value)).count();
     // A link to a package's program is no program more.
     let (own, links) = (count(What::Program, &|v| !v.starts_with('-')), count(What::Program, &|v| v.starts_with('-')));
-    let links = if links > 0 { format!(" and {links} links") } else { String::new() };
+    let many = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let links = if links > 0 { format!(" and {}", many(links, "link")) } else { String::new() };
+    let starts = count(What::Start, &|_| true);
     let mut s = format!(
-        "{} packages, {own} programs{links} of no package, {} files that start something",
-        count(What::Package, &|_| true),
-        count(What::Start, &|_| true)
+        "{}, {}{links} of no package, {} that start{} something",
+        many(count(What::Package, &|_| true), "package"),
+        many(own, "program"),
+        many(starts, "file"),
+        if starts == 1 { "s" } else { "" }
     );
     let shut = count(What::Directory, &|v| v == "shut");
     if shut > 0 {

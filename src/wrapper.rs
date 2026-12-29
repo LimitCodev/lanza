@@ -11,6 +11,13 @@ const MAX: u64 = 1 << 15;
 /// Says it of the script `p`, when it is such a one.
 pub fn note(p: &str) -> Option<String> {
     let b = try_bytes(Path::new(p), MAX).ok()?;
+    // What a download that failed leaves behind. A shell runs both all the same.
+    if b.is_empty() {
+        return Some("it is empty: starting it does nothing".into());
+    }
+    if b.trim_ascii_start().starts_with(b"<") {
+        return Some("it starts as a web page does, and not as a program".into());
+    }
     let to = target(str::from_utf8(&b).ok()?, env::var("HOME").ok().as_deref())?;
     let gone = to.starts_with('/') && matches!(Path::new(&to).try_exists(), Ok(false));
     Some(format!("a script that ends in exec {}{}", out::name(&to), if gone { ", which is not there" } else { "" }))

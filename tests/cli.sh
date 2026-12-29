@@ -194,6 +194,14 @@ check shape_is_no_package "$(asis {"$k","$x","$y"}/bin/zzshape "$tmp/x/snap/bin/
 app two "Zz Written" zzp; echo "Name[es]=Zz Traducido" >> "$tmp/applications/two.desktop"
 for i in C es_PE.UTF-8; do check "app_untranslated_$i" "$(LC_ALL=$i row "zz written")" "app	/a/zzp	desktop id two.desktop"; done
 check app_translated "$(LC_ALL=es_PE.UTF-8 row "zz traducido")" "app	/a/zzp	desktop id two.desktop"
+check app_language "$(LC_ALL=C LANGUAGE=pt:es row "zz traducido")" "app	/a/zzp	desktop id two.desktop"
+# Or by its id, as whoever starts it from another program writes it. A name goes first.
+app org.zz.Calc "Zz Sums" zzp
+check app_by_id "$(row org.zz.Calc)$(row org.zz.Calc.desktop)$(row org.zz.calc | cut -f1)" "app	/a/zzp	desktop id org.zz.Calc.desktopapp	/a/zzp	desktop id org.zz.Calc.desktopmissing"
+# What a download that failed leaves behind is said, and is a program all the same: a shell runs both.
+s zznone ''; s zzpage '\n<!DOCTYPE html>\n<title>404</title>\n'
+check download_failed "$(row zznone) $(row zzpage)" \
+    "cmd	/a/zznone	it is empty: starting it does nothing cmd	/a/zzpage	it starts as a web page does, and not as a program"
 # One left behind without its program hides neither one that works nor the package of that name.
 app zz "Zz Twice" zzp; app aa "Zz Twice" zz-gone; app left findutils zz-gone
 check app_that_works_first "$(row "zz twice")" "app	/a/zzp	desktop id zz.desktop"

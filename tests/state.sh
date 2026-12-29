@@ -42,7 +42,7 @@ sh=$(command -v sh) ls=$(command -v ls); id=$(state); ln -s "$ls" "$tmp/a/zlink"
 check link_added "$(rows --since "$id" | cut -f1,2)" "added	/a/zlink
 added	/b/own"
 packaged=$("$bin" "$ls" | awk -F'\t' 'NR == 2 { print $4 != "-" }')
-check link_to_a_packages "$(last --state | grep -c ' and 1 links of no package')" "$packaged"
+check link_to_a_packages "$(last --state | grep -c ' and 1 link of no package')" "$packaged"
 id=$(state); ln -sfn "$sh" "$tmp/a/zlink"; ln -sfn "$tmp/a/kept" "$tmp/b/own"
 check link_changed "$(rows --since "$id" | cut -d';' -f1)" "changed	/a/zlink	a link to $(realpath "$sh"), was a link to $(realpath "$ls")
 changed	/b/own	a link to /a/kept, was a link to /b/hides"

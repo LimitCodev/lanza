@@ -1,8 +1,8 @@
 //! Is each of these names installed: one answer per name, in the order asked, the missing ones included. A name is a
 //! file, a program on `PATH`, an app, or a package; the first that fits answers, and every path is checked on the spot.
 
+use crate::sys::fs;
 use crate::sys::prelude::*;
-use crate::sys::{fmt::Write as _, fs};
 use crate::{
     cmds, desktop,
     fold::fold,
@@ -11,6 +11,7 @@ use crate::{
 };
 
 mod notes;
+mod packages;
 pub use notes::some;
 use notes::{brings, closed, leads, odd, partial, shut, unowned, unread};
 
@@ -69,10 +70,12 @@ pub fn find(names: &[String]) -> Vec<Answer> {
             }
             if let Some(b) = found.or_else(other_case) {
                 *a = b;
+            } else if let Some(it) = apps.iter().find(|it| has_id(it, &a.query)) {
+                gone.extend(told(&a.query, &[it]).map(|b| (i, b)));
             }
         }
-        let whole = packages(&mut out);
-        // An app left behind without its program answers when nothing else has its name.
+        let whole = packages::find(&mut out);
+        // An app left behind without its program, or asked by its id, answers when nothing else has that name: a Flatpak app is a package first.
         for (i, b) in gone {
             if open(&out[i]) {
                 out[i] = b;
@@ -211,8 +214,19 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     if named.is_empty() {
         named = apps.iter().filter(|it| original(it)).collect();
     }
+    told(query, &named)
+}
+
+/// Whether `it` is the app with the id `query`, as flatpak, a launcher or a file manager writes it: `org.gnome.Calculator`, with its ending or
+/// without.
+fn has_id(it: &Item, query: &str) -> bool {
+    search::app_id(it).is_some_and(|id| id == query || id.strip_suffix(".desktop") == Some(query))
+}
+
+/// The answer about the first of the apps `named` whose program is there, or about the first.
+fn told(query: &str, named: &[&Item]) -> Option<Answer> {
     let first = *named.first()?;
-    let (it, path) = named.into_iter().find_map(|it| Some((it, Some(search::app_path(it)?)))).unwrap_or((first, None));
+    let (it, path) = named.iter().find_map(|&it| Some((it, Some(search::app_path(it)?)))).unwrap_or((first, None));
     let mut notes = vec![format!("desktop id {}", search::app_id(it).unwrap_or_default())];
     if path.is_none() {
         let name = search::app_program(it).unwrap_or_default();
@@ -223,48 +237,6 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
     }
     let files = search::owned_as(it, path.as_deref()).into();
     Some(Answer { files, ..Answer::new(query, "app", path, Some(notes.join("; "))) })
-}
-
-/// Answers the names still open that are installed packages, with the programs each one brings. Whether every package
-/// could be read.
-fn packages(out: &mut [Answer]) -> bool {
-    let names: Vec<&str> = out.iter().filter(|a| open(a)).map(|a| &a.query[..]).collect();
-    let (found, whole) = pkg::named(&names);
-    let mut found = found.into_iter();
-    for a in out.iter_mut().filter(|a| open(a)) {
-        let Some(p) = found.next().flatten().or_else(|| pkg::nix::named(&a.query)) else {
-            if let Some((what, mut versions)) = pkg::bypath::named(&a.query) {
-                let version = versions.remove(0);
-                let mut note =
-                    if versions.is_empty() { what } else { format!("{what}; also installed: {}", some(&versions, 12)) };
-                if let Some(Ok(there) | Err(there)) = offpath::find(&a.query, 1) {
-                    let _ = write!(note, "; {there}");
-                }
-                *a = Answer {
-                    package: Some((a.query.clone(), version)),
-                    ..Answer::new(&a.query, "pkg", None, Some(note))
-                };
-            }
-            continue;
-        };
-        let (path, mut note) = brings(&p.programs);
-        // It has a program of the name asked, and that name starts nothing.
-        let broken = p
-            .programs
-            .iter()
-            .filter_map(|f| f.rsplit('/').next())
-            .any(|f| f.eq_ignore_ascii_case(&a.query) && !cmds::exists(f));
-        if !p.others.is_empty() {
-            let _ = write!(note, "; also installed: {}", some(&p.others, 12));
-        }
-        *a = Answer {
-            package: Some((p.name, p.version)),
-            files: Vec::new(),
-            broken,
-            ..Answer::new(&a.query, "pkg", path, Some(note))
-        };
-    }
-    whole
 }
 
 #[cfg(test)]

@@ -29,16 +29,16 @@ pub fn key(dirs: &[PathBuf]) -> String {
     clean(&format!("{}{SEP}{desktop}{SEP}{}", crate::locale::locale(), dirs.join(":")))
 }
 
-/// The cached entries that `want` accepts by name, generic name and keywords, when the cache exists, matches `key` and
+/// The cached entries that `want` accepts by id, name, generic name and keywords, when the cache exists, matches `key` and
 /// every stamp still holds.
-pub fn load(key: &str, want: impl Fn([&str; 3]) -> bool) -> Option<Vec<Entry>> {
+pub fn load(key: &str, want: impl Fn([&str; 4]) -> bool) -> Option<Vec<Entry>> {
     parse(&cache::load("lsinstalled/apps")?, key, want, |p| cache::stamp(Path::new(p)))
 }
 
 fn parse(
     text: &str,
     key: &str,
-    want: impl Fn([&str; 3]) -> bool,
+    want: impl Fn([&str; 4]) -> bool,
     stamp: impl Fn(&str) -> String,
 ) -> Option<Vec<Entry>> {
     let mut lines = text.lines();
@@ -52,7 +52,7 @@ fn parse(
             // The last line: without it the file was cut short.
             ["E"] => return Some(out),
             ["S", p, s] if stamp(p) == s => {}
-            ["A", _, _, name, generic, keywords, _, _, _, _] if !want([name, generic, keywords]) => {}
+            ["A", id, _, name, generic, keywords, _, _, _, _] if !want([id, name, generic, keywords]) => {}
             ["A", id, file, name, generic, keywords, exec, try_exec, dir, terminal] => out.push(Entry {
                 id: id.into(),
                 file: file.into(),

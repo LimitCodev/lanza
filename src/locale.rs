@@ -3,16 +3,21 @@
 use crate::sys::env;
 use crate::sys::prelude::*;
 
-/// The locale for messages, as the first of `LC_ALL`, `LC_MESSAGES`, `LANG` that is set: `es_PE.UTF-8`, `C`, or empty.
+/// The locale for messages, as the first of these that is set: `es_PE.UTF-8`, `C`, or empty. `LANGUAGE` may be several, `es:en`, and
+/// goes first whatever the others say, as in `GLib`.
 pub fn locale() -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
+    ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
         .unwrap_or_default()
 }
 
-/// Locale keys to try, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: `lang_COUNTRY@MOD`, `lang_COUNTRY`, `lang@MOD`, `lang`).
+/// Locale keys to try for the languages of `var`, best first. `es_PE.UTF-8` gives `es_PE`, `es` (spec: `lang_COUNTRY@MOD`, `lang_COUNTRY`, `lang@MOD`, `lang`).
 pub fn locales(var: &str) -> Vec<String> {
+    var.split(':').flat_map(keys).collect()
+}
+
+fn keys(var: &str) -> Vec<String> {
     let (base, modi) = match var.split_once('@') {
         Some((b, m)) => (b, Some(m)),
         None => (var, None),
@@ -48,5 +53,6 @@ mod tests {
         assert_eq!(locales("es_PE.UTF-8"), ["es_PE", "es"]);
         assert_eq!(locales("sr_RS@latin"), ["sr_RS@latin", "sr_RS", "sr@latin", "sr"]);
         assert_eq!(locales("C.UTF-8"), Vec::<String>::new());
+        assert_eq!(locales("es_PE:C:pt"), ["es_PE", "es", "pt"]);
     }
 }

@@ -95,10 +95,12 @@ pub fn blind(root: &Path) -> Option<String> {
 }
 
 /// Where a package manager not read here keeps its database.
-const UNREAD: [(&str, &str); 4] = [
+const UNREAD: [(&str, &str); 6] = [
     ("usr/lib/sysimage/rpm", "rpm"),
     ("var/lib/rpm", "rpm"),
     ("usr/share/clear/bundles", "swupd"),
+    ("var/guix/db", "Guix"),
+    ("data/data/com.termux/files/usr/var/lib/dpkg", "Termux"),
     // The last: its packages are found by name all the same (`nix.rs`), and those of another would go unsaid.
     ("nix/var/nix/db", "Nix"),
 ];

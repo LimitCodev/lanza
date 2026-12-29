@@ -12,7 +12,7 @@ instead of the whole inventory again: about 100 bytes when nothing changed, agai
 ```text
 $ lsinstalled --state
 kind	path	package	version	note
-state	-	-	26588b108e01d478	88 packages, 1 programs and 5 links of no package, 41 files that start something
+state	-	-	26588b108e01d478	88 packages, 1 program and 5 links of no package, 41 files that start something
 $ apt-get install -y jq; dpkg -r hostname; install -m755 mine /usr/local/bin/
 $ lsinstalled --since 26588b108e01d478
 kind	path	package	version	note

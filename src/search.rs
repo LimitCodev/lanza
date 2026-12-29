@@ -109,8 +109,10 @@ pub fn run(o: &mut impl Write, words: &str, all: bool, json: bool) -> io::Result
         }
         writeln!(o, "{}", out::json(&f))?;
     }
-    if let Some(b) = Some(()).filter(|()| unowned && !json).and_then(|()| pkg::blind(Path::new("/"))) {
-        writeln!(o, "# {b}")?;
+    match Some(()).filter(|()| unowned).and_then(|()| pkg::blind(Path::new("/"))) {
+        Some(b) if json => _ = writeln!(io::stderr(), "lsinstalled: {b}"),
+        Some(b) => writeln!(o, "# {b}")?,
+        None => {}
     }
     // Said, not left to inference: an empty list or a cut one reads as "that is all" only to one who knows the rules.
     if !json && hits.is_empty() {

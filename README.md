@@ -62,7 +62,7 @@ install -Dm755 target/release/lsinstalled ~/.local/bin/lsinstalled
 Add this to `AGENTS.md`, or to `~/.claude/CLAUDE.md` for Claude Code, which does not read the first where a project has a `CLAUDE.md`:
 
 ```text
-To learn what this machine has, run `lsinstalled`:
+Before you install anything, when a command is not found, or to learn what this machine has, run `lsinstalled`:
 - `lsinstalled NAME...` tells whether programs, apps or packages are installed, with path, package and version.
 - `lsinstalled --audit` tells which files are not as their package installed them, and which programs no package brought.
 - `lsinstalled --state` gives an id, and `lsinstalled --since ID` what changed after it.
