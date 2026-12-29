@@ -84,6 +84,7 @@ impl Keyboard {
         }
         let sym = keytext::sym(&self.text, code, self.mods, self.layout);
         let key = keys::key(sym, self.mods as u16);
+        eprintln!("K code {code} sym {sym:x} mods {} text {}", self.mods, self.text.len());
         Ok(key.map_or(In::Nothing, In::Key))
     }
 }

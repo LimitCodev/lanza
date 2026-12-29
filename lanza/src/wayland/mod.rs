@@ -161,6 +161,7 @@ impl Way {
     }
 
     fn event(&mut self, e: &Event) -> Res<In> {
+        eprintln!("E {} op {} [{} {} {} {}] kb {} seat {}", e.obj, e.op, e.u(0), e.u(1), e.u(2), e.u(3), self.keyboard, self.seat);
         let (Role::Layer(shell) | Role::Window(shell, ..)) = self.role;
         match (e.obj, e.op) {
             (o, 0) if o == shell => {
