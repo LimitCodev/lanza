@@ -421,6 +421,12 @@ What is left of `zzz` is mostly the 87 `stat` calls that prove the app list is n
 of 3200 programs before naming it. Tried and left out, as they gained less than 10 us: packed relocations and no separate code
 segment in the linker.
 
+### A sum of each block
+
+A byte that a disk changed in the cache could make an installed program `missing`. Each block has a sum now, and the head has one: every byte of a small
+index was changed in two ways, and each change is noticed by whoever reads all of it. The guide grows from 1530 bytes to 2106. Medians
+of 1500 alternating rounds, twice: `git` 379 us before and 375 after, `zlib` 669 and 657, with the same page faults: no cost that shows.
+
 ## Fewer instructions
 
 With the page faults down, what was left was counted by stepping through each call one instruction at a time. A name that is

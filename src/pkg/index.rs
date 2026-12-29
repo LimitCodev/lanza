@@ -1,10 +1,11 @@
 //! The cache of owners as a sorted file that is searched where it lies: a name takes two reads, 12 KB, instead of the
 //! whole file, whose 260 KB would cost the kernel sixty pages of memory for one line.
 //!
-//! Text, in lines, fields separated by SEP: the format's name; the stamps it holds for; the directories indexed besides
+//! Text, in lines, fields separated by SEP: the format's name and the sum of the head; the stamps it holds for; the directories indexed besides
 //! `bin` and `sbin`; the guide; then, in order of their bytes, one line per program (path, package, version) and one per
 //! installed package (`p` and the name in lower case, name, version, its programs). The lines are in blocks, and
-//! the guide has the size and the first key of each; the sizes add up to the end of the file, or it was cut short.
+//! the guide has the size, the sum and the first key of each; the sizes add up to the end of the file, or it was cut short. The
+//! sums are for a disk that gives back other bytes than it was given: a line not found would say that there is none.
 
 use super::all::Installed;
 use super::{Owners, SEP, db::Db};
@@ -16,9 +17,23 @@ use crate::sys::{
     os::unix::fs::FileExt as _,
 };
 
-const MAGIC: &str = "lsinstalled-pkgs 6";
+const MAGIC: &str = "lsinstalled-pkgs 7";
 /// The size at which a block is full. A line takes 60 bytes; a longer one makes a longer block.
 const BLOCK: usize = 4096;
+
+/// A sum of `b` in which a changed bit moves half of the others: 16 bytes at a time, as a lookup waits for it. Not against
+/// who means to: they could write the sum too.
+fn sum(b: &[u8]) -> String {
+    let (pairs, rest) = b.as_chunks::<16>();
+    let mut last = [0; 16];
+    last[..rest.len()].copy_from_slice(rest);
+    let sum = pairs.iter().chain([&last]).fold(b.len() as u64, |h, p| {
+        let [x, y] = [0, 8].map(|i| p[i..i + 8].iter().rev().fold(0, |n, c| n << 8 | u64::from(*c)));
+        let m = u128::from(x ^ h ^ 0x9e37_79b9_7f4a_7c15) * u128::from(y ^ 0xc2b2_ae3d_27d4_eb4f);
+        m as u64 ^ (m >> 64) as u64
+    });
+    format!("{:08x}", sum as u32 ^ (sum >> 32) as u32)
+}
 
 /// What an index is read from: the file, or the text just made.
 pub enum Source<'a> {
@@ -58,8 +73,8 @@ pub struct Index<'a> {
     /// The stamps it holds for.
     pub stamps: String,
     pub dirs: Vec<String>,
-    /// Where each block starts and the first key in it.
-    guide: Vec<(usize, String)>,
+    /// Where each block starts, the first key in it and its sum.
+    guide: Vec<(usize, String, String)>,
     /// The block read last, and which one it is: names asked together are often near.
     block: (usize, Vec<u8>),
 }
@@ -80,29 +95,29 @@ impl<'a> Index<'a> {
             }
             size *= 2;
         };
-        let mut f = lines.split('\n');
-        if f.next()? != MAGIC {
+        let (first, rest) = lines.split_once('\n')?;
+        if first.strip_prefix(MAGIC)?.strip_prefix(SEP)? != sum(rest.as_bytes()) {
             return None;
         }
+        let mut f = rest.split('\n');
         let (stamps, dirs) = (f.next()?.to_owned(), f.next()?.split(':'));
         let dirs = dirs.filter(|d| !d.is_empty()).map(str::to_owned).collect();
         let (mut at, mut guide, mut g) = (lines.len() + 1, Vec::new(), f.next()?.split(SEP));
-        while let (Some(n), Some(key)) = (g.next(), g.next()) {
-            guide.push((at, key.to_owned()));
+        while let (Some(n), Some(sum), Some(key)) = (g.next(), g.next(), g.next()) {
+            guide.push((at, key.to_owned(), sum.to_owned()));
             at = at.checked_add(n.parse().ok()?)?;
         }
         (at == len).then_some(Index { src, stamps, dirs, guide, block: (usize::MAX, Vec::new()) })
     }
 
-    /// Reads block `n`, unless it is the one read last. `None` when it is not all there, or a power cut left zeros in it:
-    /// a line not found would then say that there is none.
+    /// Reads block `n`, unless it is the one read last. `None` when it is not all there, or not as it was written.
     fn load(&mut self, n: usize) -> Option<()> {
         if self.block.0 != n {
             self.block.0 = usize::MAX;
             let from = self.guide[n].0;
             let to = self.guide.get(n + 1).map_or(self.src.len(), |g| g.0);
             let b = &mut self.block.1;
-            if !self.src.read(from, to, b) || b.contains(&0) {
+            if !self.src.read(from, to, b) || sum(b) != self.guide[n].2 {
                 return None;
             }
             self.block.0 = n;
@@ -117,7 +132,7 @@ impl<'a> Index<'a> {
             return Some(Vec::new());
         }
         // From the last block that starts before `key`: lines of one key may go on in the next block, or start there.
-        let first = self.guide.partition_point(|(_, k)| &k[..] < key).saturating_sub(1);
+        let first = self.guide.partition_point(|g| &g.1[..] < key).saturating_sub(1);
         let field = format!("{key}{SEP}");
         let mut found = Vec::new();
         for n in first..self.guide.len() {
@@ -198,7 +213,7 @@ impl<'a> Index<'a> {
 
 /// The text of the index of `db`, which holds for the stamps `st` and has the directories `extra` besides.
 pub fn render(st: &str, extra: &[String], db: &Db) -> String {
-    // No zeros either, which `load` takes for a damaged file: a file list may have them after a power cut.
+    // No zeros either, which a file list may have after a power cut.
     let plain = |s: &&str| !s.contains([SEP, '\n', '\r', '\0']);
     let mut pkgs: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
     for (n, v) in &db.bare {
@@ -225,18 +240,16 @@ pub fn render(st: &str, extra: &[String], db: &Db) -> String {
     }
     // By field, as `rows` compares: SEP itself sorts after a tab.
     lines.sort_unstable_by(|a, b| a.split(SEP).cmp(b.split(SEP)));
-    let (mut guide, mut full) = (Vec::new(), BLOCK);
-    for l in &lines {
-        if full >= BLOCK {
-            guide.push((0, l.split(SEP).next().unwrap_or_default()));
-            full = 0;
-        }
-        full += l.len();
-        if let Some(g) = guide.last_mut() {
-            g.0 = full;
+    let mut blocks: Vec<String> = Vec::new();
+    for l in lines {
+        match blocks.last_mut().filter(|b| b.len() < BLOCK) {
+            Some(b) => *b += &l,
+            None => blocks.push(l),
         }
     }
-    let guide: Vec<String> = guide.iter().map(|(n, k)| format!("{n}{SEP}{k}")).collect();
-    let (dirs, guide) = (extra.join(":"), guide.join(&SEP.to_string()));
-    format!("{MAGIC}\n{st}\n{dirs}\n{guide}\n{}", lines.concat())
+    let told =
+        |b: &String| format!("{}{SEP}{}{SEP}{}", b.len(), sum(b.as_bytes()), b.split(SEP).next().unwrap_or_default());
+    let guide: Vec<String> = blocks.iter().map(told).collect();
+    let head = format!("{st}\n{}\n{}", extra.join(":"), guide.join(&SEP.to_string()));
+    format!("{MAGIC}{SEP}{}\n{head}\n{}", sum(head.as_bytes()), blocks.concat())
 }
