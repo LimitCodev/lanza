@@ -6,6 +6,13 @@ mod sha1;
 mod sha256;
 
 use crate::sys::prelude::*;
+use crate::sys::{
+    call, fs,
+    io::{self, ErrorKind, Read as _},
+    os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
+    path::Path,
+    root,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Algo {
@@ -113,6 +120,28 @@ pub fn of(algo: Algo, b: &[u8]) -> Vec<u8> {
     let mut h = Hasher::new(algo);
     h.update(b);
     h.finish()
+}
+
+/// The digest of what the file `p` holds, read into `buffer` piece by piece.
+pub fn of_file(algo: Algo, p: &Path, buffer: &mut Vec<u8>) -> io::Result<Vec<u8>> {
+    // It may have become a FIFO or a link since it was looked at.
+    let flags = call::NONBLOCK | call::NOFOLLOW;
+    let mut f = fs::File::options().read(true).custom_flags(flags).open(p)?;
+    // Of nothing but holes, it would be read for years: no disk packs a thousand times.
+    if root::dir().is_some() && f.metadata().is_ok_and(|m| m.len() >> 10 > (m.blocks() << 9).max(1 << 20)) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    buffer.resize(256 << 10, 0);
+    let mut h = Hasher::new(algo);
+    loop {
+        match f.read(buffer) {
+            Ok(0) => break,
+            Ok(n) => h.update(&buffer[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(h.finish())
 }
 
 #[cfg(test)]

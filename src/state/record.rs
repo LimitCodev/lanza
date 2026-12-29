@@ -1,11 +1,13 @@
 //! A state as a sorted list of records, its text and its name, and what is different in another.
 
+use super::content::{by_content, hex, kept};
 use crate::audit::digest::{Algo, of};
-use crate::sys::fmt::Write as _;
 use crate::sys::prelude::*;
 
 /// Part of what is named: another format gives other names, and no old one is read.
 const MAGIC: &str = "lsinstalled-state 4\n";
+/// The same for a state by content (`content.rs`): no id of one kind is ever one of the other.
+const FILES: &str = "lsinstalled-files 1\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum What {
@@ -35,7 +37,8 @@ pub struct Record {
 /// The value of a program.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Program {
-    /// Of the file, through links; `-` when that is a package's.
+    /// Of the file, through links; `-` when that is a package's. By content, its SHA-256, size, mode and what brought it, with spaces
+    /// between.
     pub stamp: String,
     /// The one of Flatpak, Nix, snap or Homebrew it belongs to, and its version.
     pub package: Option<(String, String)>,
@@ -60,6 +63,8 @@ impl Program {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
+    /// Whether its files are known by what they hold and not by their stamps.
+    pub by_content: bool,
     pub records: Vec<Record>,
 }
 
@@ -67,21 +72,31 @@ pub struct State {
 pub type Difference<'a> = (What, &'a str, Vec<&'a str>, Vec<&'a str>);
 
 impl State {
+    /// Of the kind that is taken now.
     pub fn new(mut records: Vec<Record>) -> Self {
+        let by_content = by_content();
+        for r in &mut records {
+            let strange = by_content && matches!(r.what, What::Program | What::Start);
+            for t in [&mut r.key, &mut r.value] {
+                // Here, and not in its text: what is read back from there has to be the same state.
+                if t.contains(['\0', '\u{fffd}']) {
+                    *t = kept(t, strange);
+                }
+            }
+        }
         // One package for two architectures is one, of one version.
         records.sort();
         records.dedup();
-        State { records }
+        State { by_content, records }
     }
 
     /// Three fields a record, each ended by a zero: the only byte that no path has.
     pub fn text(&self) -> String {
-        let mut t = String::from(MAGIC);
+        let mut t = String::from(if self.by_content { FILES } else { MAGIC });
         for r in &self.records {
             let (_, w) = What::ALL[r.what as usize];
             for f in [w, &r.key, &r.value] {
-                // Nor can a version have one: two states would be told by one text.
-                t.extend(f.chars().map(|c| if c == '\0' { '\u{fffd}' } else { c }));
+                t.push_str(f);
                 t.push('\0');
             }
         }
@@ -89,21 +104,20 @@ impl State {
     }
 
     pub fn parse(t: &str) -> Option<Self> {
-        let mut f = t.strip_prefix(MAGIC)?.strip_suffix('\0').unwrap_or_default().split('\0');
+        let by_content = t.starts_with(FILES);
+        let t = t.strip_prefix(if by_content { FILES } else { MAGIC })?;
+        let mut f = t.strip_suffix('\0').unwrap_or_default().split('\0');
         let mut records = Vec::new();
         while let Some(w) = f.next().filter(|w| !w.is_empty()) {
             let what = What::ALL.iter().find(|a| a.1 == w)?.0;
             records.push(Record { what, key: f.next()?.into(), value: f.next()?.into() });
         }
-        Some(State { records })
+        Some(State { by_content, records })
     }
 
     /// 16 digits: enough that no two states of anyone meet, and few to carry around.
     pub fn id(&self) -> String {
-        of(Algo::Sha256, self.text().as_bytes())[..8].iter().fold(String::new(), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        })
+        hex(&of(Algo::Sha256, self.text().as_bytes())[..8])
     }
 
     pub fn has_packages(&self) -> bool {

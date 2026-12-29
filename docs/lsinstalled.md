@@ -183,8 +183,8 @@ starts by itself since then: [state.md](state.md).
 
 ## A system that is not running
 
-`--root DIR` asks the same of the system in DIR, an image or a mounted disk, with names, `--search`, `--all` and `--audit`:
-[root.md](root.md).
+`--root DIR` asks the same of the system in DIR, an image or a mounted disk, with names, `--search`, `--all`, `--audit`,
+`--state` and `--since`, by which two images can be compared: [root.md](root.md).
 
 ## Escapes and JSON
 

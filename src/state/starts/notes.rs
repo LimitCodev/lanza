@@ -1,10 +1,11 @@
 //! What to say of something that starts by itself, from what a state has of it.
 
 use super::{
-    Start, extension, parts,
+    Start, by_content, extension, parts,
     places::{GROUPS, PLACES},
 };
 use crate::cmds::told;
+use crate::out;
 use crate::sys::fmt::Write as _;
 use crate::sys::fs;
 use crate::sys::prelude::*;
@@ -25,10 +26,12 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
     let (s, old) = (Start::parse(value), Start::parse(was));
     let mut up = path.rsplit('/');
     let (name, dir) = (up.next().unwrap_or_default(), up.next().unwrap_or_default());
-    let unit = dir.rsplit_once('.').map_or(dir, |d| d.0);
+    let unit = out::name(dir.rsplit_once('.').map_or(dir, |d| d.0));
+    let (target, blind, before) = (out::name(s.target), s.print.starts_with("shut"), old.print.starts_with("shut"));
     // The same link: it is the unit that is another.
     let again = if !was.is_empty()
         && s.target == old.target
+        && blind == before
         && !["gone", "shut"].iter().any(|p| [s.print, old.print].contains(p))
     {
         "; the unit changed"
@@ -47,14 +50,16 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
             let until = if path.contains("/run/") { "; until the next boot" } else { "" };
             return format!("starts by itself, with {unit}{until}{again}");
         }
-        "boot-link" => return format!("starts at boot: {dir}"),
+        "boot-link" => return format!("starts at boot: {}", out::name(dir)),
         "unit-link" if s.target == "/dev/null" => return "masked: it cannot start".into(),
-        "unit-link" => return format!("another name of {}{again}", s.target.rsplit('/').next().unwrap_or(name)),
-        "account" if s.print == "0" => return format!("{} is root: its user number is 0{open}{rest}", s.target),
-        "account" => return format!("{} can log in, user number {}{open}{rest}", s.target, s.print),
+        "unit-link" => {
+            return format!("another name of {}{again}", out::name(s.target.rsplit('/').next().unwrap_or(name)));
+        }
+        "account" if s.print == "0" => return format!("{target} is root: its user number is 0{open}{rest}"),
+        "account" => return format!("{target} can log in, user number {}{open}{rest}", out::name(s.print)),
         "group" => {
             let can = GROUPS.iter().find(|g| g.0 == s.print).map_or("", |g| g.1);
-            return format!("{} is in group {}, {can}", s.target, s.print);
+            return format!("{target} is in group {}, {can}", s.print);
         }
         _ => {}
     }
@@ -69,6 +74,7 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         // Such as what a unit reads its settings from.
         "unit" => "beside the units of systemd, and not one".into(),
         "units" => "units of systemd".into(),
+        "accounts" => "who can log in, or is in which group".into(),
         "unit.d" => format!("changes how {unit} runs"),
         _ => place.map_or("", |p| p.says).to_owned(),
     };
@@ -92,10 +98,15 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         n += &parts::note(path, s.count, old.count, !was.is_empty());
     }
     if s.target != old.target && !s.target.is_empty() {
-        let _ = write!(n, "; a link to {}", s.target);
+        let _ = write!(n, "; a link to {target}");
     }
-    if s.print.starts_with("shut") {
-        n += if was.is_empty() { "; this user cannot read it" } else { "; changed, and this user cannot read it" };
-    }
+    // By its stamp it changed all the same; by content that cannot be told.
+    n += match (blind, before || was.is_empty()) {
+        (true, false) if by_content() => "; this user cannot read it, and whoever took the other state could",
+        (true, _) if was.is_empty() => "; this user cannot read it",
+        (true, _) => "; changed, and this user cannot read it",
+        (false, _) if before && by_content() => "; whoever took the other state could not read it",
+        _ => "",
+    };
     n
 }

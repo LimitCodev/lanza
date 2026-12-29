@@ -8,6 +8,9 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
   A program marked with setuid whose owner this container does not know is no longer said to run as user 65534: the kernel does not do it.
 - `--root DIR`: names, `--search`, `--all` and `--audit` of a system that is not running, such as a container image or a mounted disk
   ([docs/root.md](docs/root.md)).
+- `--root OLD --state` and `--root NEW --since ID`: what two images, or two servers, have different, without starting them. These states go by
+  what the files hold and not by inodes and times; ids of the running machine are as they were
+  ([docs/root.md](docs/root.md#what-an-agent-left-in-its-container)).
 - The note of a program that no system package has says what brought it, with its version: npm (also through pnpm, yarn and bun), pipx, uv,
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
 - The note of a shell script that ends in `exec PROGRAM` says which program: a `docker` that runs podman, for one

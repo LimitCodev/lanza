@@ -58,7 +58,7 @@ fn quoted(s: &str) -> String {
 /// A name from a file on disk, as a note says it: between quotes when it could pass for more of the note, or for a command to run.
 pub fn name(s: &str) -> Cow<'_, str> {
     // What `tsv` escapes cannot be taken for a part of the note either.
-    let plain = |c: char| c.is_alphanumeric() || " ._+@%/:=()&!~[]-\\".contains(c) || c.is_control();
+    let plain = |c: char| c.is_alphanumeric() || " ._+@%/:=()&!~^[]-\\".contains(c) || c.is_control();
     let option = |w: &str| w.len() > 1 && w.starts_with('-');
     if s.chars().all(plain) && !s.split(' ').any(option) { s.into() } else { quoted(s).into() }
 }

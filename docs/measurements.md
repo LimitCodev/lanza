@@ -650,6 +650,12 @@ The binary is 19 KB bigger, and the calls to the kernel are the same 55. With th
 has no cache, 2.6 ms; of an image mounted in the container, 2.9. Each path costs the kernel several calls and not one. `--root / --audit`
 reads every file and took 76 ms, where `--audit` takes 65 and `--audit --deep` 107.
 
+### States of an image
+
+`--root DIR --state` reads what no package has: 8 ms for `debian:12` and `node:24` with their files in memory, and 51 ms of processor for the desktop itself
+with `--root /`, 7 ms more than one name takes there. The rest is as before: `lsinstalled sh` 331 us and 332, and the plain `--state`, which goes by
+stamps, 7.96 ms and 7.99 (medians of 1000 and of 300 alternating rounds).
+
 ## Capabilities that are withheld
 
 One attribute more is read of each program that runs. `bench/cost.c`, medians of 400 alternating rounds, three times; the middle one, in

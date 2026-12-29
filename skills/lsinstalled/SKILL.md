@@ -17,6 +17,7 @@ It writes nothing but its own cache, needs no root, and answers in milliseconds.
 | what is not as it was installed, and programs of no package | `lsinstalled --audit` |
 | what agents start and may do unasked, here or in a project | `lsinstalled --agents`, `lsinstalled --agents DIR` |
 | what a container image or a mounted disk holds, without starting it (not in 0.1.0) | `lsinstalled --root DIR NAME...`, also with `--search`, `--all`, `--audit` |
+| what two images or containers have different, without starting them (not in 0.1.0) | `lsinstalled --root OLD --state`, then `lsinstalled --root NEW --since ID` |
 
 ```text
 query	kind	path	package	version	note

@@ -12,7 +12,7 @@ use crate::sys::{
     os::unix::fs::{FileExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _},
     path::Path,
 };
-use crate::{cmds, pkg, why};
+use crate::{cmds, out, pkg, why};
 
 pub fn audit(a: &mut Audit) {
     let cmds::Files { mut paths, shut, cut } = cmds::every(cmds::path_dirs());
@@ -89,9 +89,10 @@ pub fn beside(file: &Path, path: &str) -> String {
     // The same directory under another name, as Fedora's `/usr/local/sbin`, hides nothing.
     let dir = |p: &str| fs::metadata(p.rsplit_once('/')?.0).ok().map(|m| (m.dev(), m.ino()));
     let own = |first: &str| first == path || dir(first).is_some_and(|d| dir(path) == Some(d));
+    let names = |all: &[String]| all.iter().map(|c| out::name(c)).collect::<Vec<_>>().join(" ");
     match copies.split_first() {
-        Some((first, rest)) if own(first) && !rest.is_empty() => notes.push(format!("hides {}", rest.join(" "))),
-        Some((first, _)) if !own(first) => notes.push(format!("hidden by {first}")),
+        Some((first, rest)) if own(first) && !rest.is_empty() => notes.push(format!("hides {}", names(rest))),
+        Some((first, _)) if !own(first) => notes.push(format!("hidden by {}", out::name(first))),
         _ => {}
     }
     notes.join("; ")
