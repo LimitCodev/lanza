@@ -11,7 +11,13 @@ use super::{
     ldcache::Cache,
 };
 use crate::sys::prelude::*;
-use crate::sys::{collections::HashMap, env, fs, os::unix::fs::PermissionsExt as _, path::Path};
+use crate::sys::{
+    call,
+    collections::HashMap,
+    env, fs,
+    os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _},
+    path::Path,
+};
 use crate::{audit::caps, cache, cmds, out};
 
 /// The loaders known here: the machine of their programs, whether of 64 bits, and the directory of Debian's libraries.
@@ -20,8 +26,6 @@ const LOADERS: [(&str, u64, bool, &str); 3] = [
     ("ld-linux-aarch64.so.1", 183, true, "aarch64-linux-gnu"),
     ("ld-linux.so.2", 3, false, "i386-linux-gnu"),
 ];
-/// What the kernel puts in every program, by name.
-const KERNEL: [&str; 2] = ["linux-vdso.so.1", "linux-gate.so.1"];
 /// What musl takes for itself, after `lib`.
 const MUSL: [&str; 7] = ["c.", "pthread.", "rt.", "m.", "dl.", "util.", "xnet."];
 /// The most files looked for, and the most libraries loaded, for one program: 280 is the most known.
@@ -166,7 +170,12 @@ impl Walk<'_> {
         if self.musl {
             return name.strip_prefix("lib").is_some_and(|n| MUSL.iter().any(|m| n.starts_with(m)));
         }
-        self.loader.rsplit('/').next() == Some(name) || KERNEL.contains(&name)
+        self.loader.rsplit('/').next() == Some(name) || self.kernels(name)
+    }
+
+    /// Whether it is what the kernel puts in every program.
+    fn kernels(&self, name: &str) -> bool {
+        name == if self.built.0 == 3 { "linux-gate.so.1" } else { "linux-vdso.so.1" }
     }
 
     /// The first version that one of those loaded asks of another in vain. musl does not look.
@@ -178,7 +187,7 @@ impl Walk<'_> {
             let by = self.loaded[i].0;
             for k in 0..self.libs.files[by].needs.wants.len() {
                 let name = &self.libs.files[by].needs.wants[k].0;
-                if KERNEL.contains(&&name[..]) {
+                if self.kernels(name) {
                     continue;
                 }
                 // libc comes with its loader: they are made for each other, and one file less is read for nearly every program.
@@ -239,11 +248,10 @@ impl Walk<'_> {
 impl Libs {
     /// Reads what is at `path`, and remembers it.
     fn look(&mut self, path: String) -> Found {
-        // Asked first: opening a device can do something.
+        // Asked first: opening a device can do something. If it is another by the time it is opened, nobody waits for it.
+        let open = |p: &str| fs::File::options().read(true).custom_flags(call::NONBLOCK).open(p).ok();
         let found = match fs::metadata(&path) {
-            Ok(m) if m.is_file() => {
-                cache::open(Path::new(&path), u64::MAX).ok().and_then(|(f, _)| self.read(&f, &path))
-            }
+            Ok(m) if m.is_file() => open(&path).and_then(|f| self.read(&f, &path)),
             Err(e) if cmds::nowhere(&e) => {
                 self.paths.insert(path, Found::Nothing);
                 return Found::Nothing;

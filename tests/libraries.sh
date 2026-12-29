@@ -42,15 +42,19 @@ cp new/libv.so new/libv.so.1
 gcc two.c -o bin/zz-version -Lnew -lv $L "$new$PWD/d"
 gcc two.c -o bin/zz-has -Lnew -lv $L "$new$PWD/new"
 gcc weak.c -o bin/zz-weak -Lnew -lv $L "$new$PWD/d"
-# One of glibc's variants for some processors lacks nothing, and the plain one beside it, or in the next directory, does.
-mkdir -p hw/glibc-hwcaps/x86-64-v2 hw2; cp a/libmid.so hw/; gcc -shared -fPIC -Wl,-soname,libmid.so deep.c -o hw/glibc-hwcaps/x86-64-v2/libmid.so
-echo 'int mid(void) { return 0; }' > alone.c; gcc -shared -fPIC alone.c -o hw/glibc-hwcaps/x86-64-v2/libmid.so
-gcc main.c -o bin/zz-variant -La -lmid $L "$old$PWD/hw"
-mkdir -p hv/glibc-hwcaps/x86-64-v2; cp new/libv.so hv/glibc-hwcaps/x86-64-v2/libv.so.1
-gcc two.c -o bin/zz-variant-version -Lnew -lv $L "$new$PWD/hv:$PWD/d"
+echo 'int mid(void) { return 0; }' > alone.c
+# One of glibc's variants for some processors lacks nothing, and the plain one beside it, or in the next directory, does. Those of 32 bits have others.
+if [ -z "$bits" ]; then
+    mkdir -p hw/glibc-hwcaps/x86-64-v2 hw2; cp a/libmid.so hw/; gcc -shared -fPIC -Wl,-soname,libmid.so deep.c -o hw/glibc-hwcaps/x86-64-v2/libmid.so
+    gcc -shared -fPIC alone.c -o hw/glibc-hwcaps/x86-64-v2/libmid.so
+    gcc main.c -o bin/zz-variant -La -lmid $L "$old$PWD/hw"
+    mkdir -p hv/glibc-hwcaps/x86-64-v2; cp new/libv.so hv/glibc-hwcaps/x86-64-v2/libv.so.1
+    gcc two.c -o bin/zz-variant-version -Lnew -lv $L "$new$PWD/hv:$PWD/d"
+fi
+kernel=linux-vdso.so.1; [ -z "$bits" ] || kernel=linux-gate.so.1
 # A program with the name of a library, which another library asks for; and the one that the kernel brings.
 gcc main.c -o bin/zz-itself -Wl,-soname,libdeep.so.1 -Wl,--export-dynamic deep.c -La -lmid $L "$old$PWD/a"
-gcc -shared -fPIC -Wl,-soname,linux-vdso.so.1 alone.c -o linux-vdso.so.1; gcc main.c -o bin/zz-kernel -Lc linux-vdso.so.1 $L; rm linux-vdso.so.1
+gcc -shared -fPIC -Wl,-soname,$kernel alone.c -o $kernel; echo "int main(void) { return 0; }" > none.c; gcc none.c -o bin/zz-kernel $L ./$kernel; rm $kernel
 mkdir far; ln -s ../bin/zz-rpath far/zz-link; ln -s ../bin/zz-runpath far/zz-link-not
 asked=0 refused=0 wrong=0; : > broken
 for with in "" LD_LIBRARY_PATH=/w/a:/w/b LD_LIBRARY_PATH=/w/new:/w/a LD_LIBRARY_PATH=/w/b: LD_LIBRARY_PATH=/w/d LD_PRELOAD=/w/b/libdeep.so.1; do
@@ -62,8 +66,8 @@ for with in "" LD_LIBRARY_PATH=/w/a:/w/b LD_LIBRARY_PATH=/w/new:/w/a LD_LIBRARY_
         case $with$runs$p in nobin/*) echo "/w/$p" >> broken ;; esac
         case $runs$kind in
             yescmd | nonoexec) ;;
-            # Whatever comes with it may have what is missing.
-            nocmd) case $with in LD_PRELOAD*) ;; *) wrong=$((wrong + 1)); echo "$with $p does not start: $said" ;; esac ;;
+            # Whatever comes with it may have what is missing, and so may a variant for this processor.
+            nocmd) case $with$p in LD_PRELOAD* | *variant*) ;; *) wrong=$((wrong + 1)); echo "$with $p does not start: $said" ;; esac ;;
             *) wrong=$((wrong + 1)); echo "$with $p starts: $said" ;;
         esac
     done
@@ -75,7 +79,7 @@ is "$(note zz-runpath)" "there, but a library it needs is not there: libdeep.so.
 is "$(note zz-version)" "there, but it needs V_2, which /w/d/libv.so.1 does not have"
 # An app that says where its libraries are.
 mkdir -p share/applications; printf '[Desktop Entry]\nType=Application\nName=Zz Own\nExec=env LD_LIBRARY_PATH=/w/a:/w/b /w/bin/zz-nowhere\n' > share/applications/zz.desktop
-is "$(XDG_DATA_DIRS=/w/share /b/lsinstalled --need 'zz own' | tail -n 1 | cut -f 2,6)" "app	desktop id zz"
+is "$(XDG_DATA_DIRS=/w/share /b/lsinstalled --need 'zz own' | tail -n 1 | cut -f 2,6)" "app	desktop id zz.desktop; no system package has it"
 # What is loaded before all others may have it.
 if [ ! -e /etc/ld.so.preload ]; then echo /w/b/libdeep.so.1 > /etc/ld.so.preload; is "$(/b/lsinstalled zz-runpath | tail -n 1 | cut -f 2)" cmd; rm /etc/ld.so.preload; fi
 # The same through a script, and in the audit.
