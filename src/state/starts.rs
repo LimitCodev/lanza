@@ -151,6 +151,10 @@ impl Found<'_> {
 
     /// One whose name is not text cannot be asked about by the name it has here: that it is there is known, and no more.
     fn odd(&mut self, tag: &str, path: &str) {
+        // In a directory that this user can list and not go into.
+        if by_content() && fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+            return self.add(path, tag, "shut", "", "", "");
+        }
         if path.contains(['\u{fffd}', '\0']) {
             self.add(path, tag, "odd", "", "", "");
         }

@@ -170,6 +170,8 @@ if [ "$(id -u)" != 0 ]; then
     again; mkdir -p "$new/opt/x"; tool "$new/opt/x/evil"; ln -s /opt/x/evil "$new/usr/local/bin/evil"; blind link "echo two >> opt/x/evil" opt/x
     again; mkdir -p "$new/opt/x"; mv "$new/root/.bashrc" "$new/opt/x/rc"; ln -s /opt/x/rc "$new/root/.bashrc"; blind start "echo two >> opt/x/rc" opt/x
     again; echo 'a:x:1:1::/:/bin/sh' > "$new/etc/passwd"; blind account "echo b::0:0::/:/bin/sh >> etc/passwd" etc/passwd
+    again; mkdir -p "$new/etc/systemd/system/a.wants"; ln -s /x "$new/etc/systemd/system/a.wants/b.service"
+    chmod 444 "$new/etc/systemd/system/a.wants"; id=$(state "$new"); check blind_unit "$(need "$new")" 1; chmod 755 "$new/etc/systemd/system/a.wants"
     again; blind origin "sed -i 's/10.9.7/11.21.3/' $npm/package.json" "$npm/package.json"
 fi
 # Names that are not text: neither one like another, nor one that hides what is in it.

@@ -4,7 +4,8 @@
 
 use crate::sys::prelude::*;
 use crate::sys::{
-    fs, io,
+    fs,
+    io::{self, ErrorKind},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -26,7 +27,7 @@ pub const SHUT: &str = "what brought it is in files that this user cannot read";
 static MET: AtomicBool = AtomicBool::new(false);
 
 fn seen<T>(r: io::Result<T>) -> Option<T> {
-    if r.as_ref().is_err_and(|e| !nowhere(e)) {
+    if r.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
         MET.store(true, Ordering::Relaxed);
     }
     told(r)
