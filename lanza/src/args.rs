@@ -6,13 +6,15 @@ use crate::{msg::Msg, state::Mode};
 pub enum Asked {
     Help,
     Version,
-    Open { mode: Mode, prompt: Option<String>, font: Option<String> },
+    /// `secret`: a password is typed, and no list is shown.
+    Open { mode: Mode, prompt: Option<String>, secret: bool, font: Option<String> },
 }
 
 /// Reads the arguments, the first of which is the name the program was started by: scripts call `dmenu`, which may be a link.
 pub fn parse(mut args: impl Iterator<Item = String>, m: &Msg) -> Result<Asked, String> {
     let dmenu = args.next().is_some_and(|name| name.rsplit('/').next() == Some("dmenu"));
-    let (mut mode, mut prompt, mut font) = (if dmenu { Mode::Dmenu } else { Mode::Apps }, None, None);
+    let mut mode = if dmenu { Mode::Dmenu } else { Mode::Apps };
+    let (mut prompt, mut secret, mut font) = (None, false, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "dmenu" | "-dmenu" => mode = Mode::Dmenu,
@@ -20,8 +22,7 @@ pub fn parse(mut args: impl Iterator<Item = String>, m: &Msg) -> Result<Asked, S
             "--font" | "--fuente" => font = Some(args.next().ok_or(m.font_needs_path)?),
             "-h" | "--help" => return Ok(Asked::Help),
             "-V" | "--version" => return Ok(Asked::Version),
-            // Ignored as the rest are, it would show the password on the screen.
-            "-P" | "-password" | "--password" if mode == Mode::Dmenu => return Err(m.no_password.into()),
+            "-P" | "-password" | "--password" if mode == Mode::Dmenu => secret = true,
             // rofi's `-format s` is the text of the line, as always. Any other, and what follows, would give the script that waits
             // for a number or for several lines something else.
             "-format" if mode == Mode::Dmenu && args.next().as_deref() == Some("s") => {}
@@ -36,7 +37,7 @@ pub fn parse(mut args: impl Iterator<Item = String>, m: &Msg) -> Result<Asked, S
             _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help)),
         }
     }
-    Ok(Asked::Open { mode, prompt, font })
+    Ok(Asked::Open { mode, prompt, secret, font })
 }
 
 #[cfg(test)]
@@ -49,7 +50,7 @@ mod tests {
     }
 
     fn open(mode: Mode, prompt: Option<&str>) -> Result<Asked, String> {
-        Ok(Asked::Open { mode, prompt: prompt.map(str::to_owned), font: None })
+        Ok(Asked::Open { mode, prompt: prompt.map(str::to_owned), secret: false, font: None })
     }
 
     #[test]
@@ -67,6 +68,14 @@ mod tests {
         assert_eq!(asked("dmenu -mesg windows"), open(Mode::Dmenu, None), "a value is no mode");
         assert_eq!(asked("commands"), open(Mode::Cmds, None));
         assert!(asked("-l 10").is_err() && asked("apps -format i").is_err());
+    }
+
+    #[test]
+    fn a_password_is_asked_for_in_dmenu_only() {
+        for o in ["-P", "-password", "-i -P -l 3"] {
+            assert!(matches!(asked(&format!("dmenu {o}")), Ok(Asked::Open { secret: true, .. })), "{o}");
+        }
+        assert!(asked("-P").is_err());
     }
 
     #[test]

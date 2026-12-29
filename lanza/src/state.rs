@@ -52,6 +52,8 @@ pub struct State {
     pub mode: Mode,
     pub query: String,
     pub prompt: Option<String>,
+    /// The query is a password: shown as dots, and what Enter gives whatever it is. The binary sets it.
+    pub secret: bool,
     /// One list per mode, filled when the mode is first shown.
     pub lists: [Option<Vec<Item>>; 4],
     pub shown: Vec<u32>,
@@ -76,6 +78,7 @@ impl State {
             mode,
             query: String::new(),
             prompt,
+            secret: false,
             lists: Default::default(),
             shown: Vec::new(),
             hits: Vec::new(),
@@ -184,6 +187,7 @@ impl State {
             Key::End => self.step(self.shown.len() as isize),
             Key::NextMode => self.tab(1),
             Key::PrevMode => self.tab(-1),
+            Key::Enter { .. } if self.secret => Out::Raw(self.query.clone()),
             Key::Enter { shift: true, .. } if raw_ok => Out::Raw(self.query.clone()),
             Key::Enter { ctrl, .. } => match self.shown.get(self.sel) {
                 Some(&i) => Out::Pick { idx: i as usize, term: ctrl },

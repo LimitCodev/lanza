@@ -90,7 +90,7 @@ fn input(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     cv.round_rect(inn, inn, g.inner_w, h, l.radius, PANEL);
     let base = f.baseline(l.text_px, inn, h);
     let right = inn + g.inner_w - l.pad;
-    let count = format!("{} / {}", st.shown.len(), st.list().len());
+    let count = if st.secret { String::new() } else { format!("{} / {}", st.shown.len(), st.list().len()) };
     let count_x = right - f.width(l.small_px, &count);
     f.draw(cv, count_x, base, l.small_px, &count, DIM, &[], DIM, right);
     let search_icon = if f.has(SEARCH_ICON) { SEARCH_ICON.to_string() } else { String::new() };
@@ -103,11 +103,13 @@ fn input(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
     };
     let end = count_x - px(l, 16);
     let x = if st.query.is_empty() {
-        f.draw(cv, x, base, l.text_px, st.msg.search, DIM, &[], DIM, end);
+        let hint = if st.secret { st.msg.password } else { st.msg.search };
+        f.draw(cv, x, base, l.text_px, hint, DIM, &[], DIM, end);
         x
     } else {
         // Of a long query, the end: where one types.
-        let query = f.end(l.text_px, &st.query, end - x);
+        let dots = st.secret.then(|| "•".repeat(st.query.chars().count()));
+        let query = f.end(l.text_px, dots.as_ref().unwrap_or(&st.query), end - x);
         f.draw(cv, x, base, l.text_px, &query, TEXT, &[], TEXT, end)
     };
     let (a, d) = f.metrics(l.text_px);
@@ -115,6 +117,9 @@ fn input(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
 }
 
 fn row(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G, r: usize) {
+    if st.secret {
+        return;
+    }
     let (inn, right) = (g.inn, g.inn + g.inner_w - l.pad);
     let y = g.list_y + r as i32 * g.step;
     if st.shown.is_empty() || st.error.is_some() {

@@ -74,6 +74,19 @@ fn long_text_stays_inside() {
 }
 
 #[test]
+fn a_password_is_dots() {
+    let mut f = common::fonts();
+    let mut frame = |q: &str, secret| {
+        let mut st = common::state(q);
+        st.secret = secret;
+        common::frame(1.0, &mut st, &mut f).0.px
+    };
+    assert!(frame("na", true) == frame("zñ", true), "the frame tells two passwords of one length apart");
+    assert!(frame("na", true) != frame("nav", true), "nobody sees that a key was taken");
+    assert!(frame("••", true) != frame("••", false), "a list is shown");
+}
+
+#[test]
 fn a_long_query_shows_its_end() {
     let mut f = common::fonts();
     let mut frame = |q: String| common::frame(1.0, &mut common::state(&q), &mut f).0.px;

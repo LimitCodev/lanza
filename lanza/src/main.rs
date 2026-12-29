@@ -42,8 +42,8 @@ extern "C" fn main(count: i32, given: *const *const std::ffi::c_char) -> i32 {
 
 fn run(args: impl Iterator<Item = String>) -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
-    let (mode, prompt, font_arg) = match args::parse(args, m)? {
-        Asked::Open { mode, prompt, font } => (mode, prompt, font),
+    let (mode, prompt, secret, font_arg) = match args::parse(args, m)? {
+        Asked::Open { mode, prompt, secret, font } => (mode, prompt, secret, font),
         Asked::Help => {
             println!("{}", m.help);
             return Ok(0);
@@ -56,11 +56,12 @@ fn run(args: impl Iterator<Item = String>) -> Result<i32, Box<dyn Error>> {
 
     // All of stdin before the window: lanza takes the keyboard with the window, and a slow producer would leave the
     // whole desktop without one until it ended.
-    let lines = if mode == Mode::Dmenu { Some(lines(m)?) } else { None };
+    // A password is not picked from any: nothing is read.
+    let lines = if mode == Mode::Dmenu && !secret { Some(lines(m)?) } else { None };
 
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
-    let start = Start { mode, prompt, lines, font };
+    let start = Start { mode, prompt, secret, lines, font };
     let (backend, scale) = (env("LANZA_BACKEND"), env("LANZA_SCALE"));
     // Under Wayland an X11 window would open too, but without the keyboard.
     if matches!(backend.as_deref(), None | Some("wayland"))
@@ -83,6 +84,7 @@ fn run(args: impl Iterator<Item = String>) -> Result<i32, Box<dyn Error>> {
 struct Start {
     mode: Mode,
     prompt: Option<String>,
+    secret: bool,
     lines: Option<Vec<Item>>,
     font: PathBuf,
 }
@@ -100,7 +102,7 @@ fn serve(screen: &mut dyn Screen, start: Start) -> Result<i32, Box<dyn Error>> {
     };
     let mut st = State::new(start.mode, items, start.prompt);
     let l = screen.layout()?;
-    st.msg = msg::get();
+    (st.msg, st.secret) = (msg::get(), start.secret);
     st.rows = l.rows;
 
     let mut failed = false;
