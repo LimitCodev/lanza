@@ -97,9 +97,9 @@ pub fn find(name: &str, asked: usize) -> Option<Result<String, String>> {
         let (all, shut) = NAMES.get_or_init(|| names(dirs));
         dirs = if all.contains(name) { dirs } else { shut };
     }
-    let (mut good, mut bad) = (Vec::new(), None);
+    let (mut good, mut bad, mut libs) = (Vec::new(), None, why::Libs::default());
     for (p, runs) in cmds::copies(name, dirs) {
-        let why = if runs { why::broken(&p) } else { Some(why::denied(&p)) };
+        let why = if runs { why::broken(&p, &mut libs) } else { Some(why::denied(&p)) };
         match why {
             None => good.push(p),
             // A text beside the programs, as in `/opt/*`, is none of them.

@@ -1,6 +1,6 @@
 # Caches
 
-`lsinstalled` keeps three caches under `$XDG_CACHE_HOME/lsinstalled` (`~/.cache/lsinstalled`), which the `lanza` launcher
+`lsinstalled` keeps four caches under `$XDG_CACHE_HOME/lsinstalled` (`~/.cache/lsinstalled`), which the `lanza` launcher
 shares, and `lanza` one more, `glyphs`, in its own directory. They exist only to skip work at startup. The rule for all: **a cache is used only when nothing it was built from changed**. Any doubt means scanning
 again, never showing something stale. Deleting them is always safe.
 `states/`, beside them, is no cache but what [`--state`](state.md) was asked to remember: deleted, `--since` does not know the old names.
@@ -103,6 +103,16 @@ Nothing is written on a machine without any of them, while pacman's `db.lck` exi
 rpm's log holds changes,
 or when a database cannot be read to its end or, with pacman, a file list is missing. In that last case a name not found says so in its note. A lock or a journal left by a killed package manager means
 a scan on every call until it is repaired; the answers stay right.
+
+## `libs`: where the loader finds libraries
+
+To say whether a program lacks a library, its libraries are looked for where glibc's loader does, and that is mostly in `/etc/ld.so.cache`.
+A desktop's has 170 KB and 3100 libraries, and reading it costs a tenth of a millisecond, nearly all of it page faults. All but 34 names lead
+to a file of that name in `/usr/lib`. So what is stored is that directory and the lines of the other names, 3 KB.
+
+Stamped: `/etc/ld.so.cache`, which ldconfig replaces by a new file. Only what the list says is kept, not what is in the directories: every library is
+opened and read each time. A list of less than 32 KB, as a container has, is read whole and nothing is stored; so is one with more than 256
+libraries out of the one directory.
 
 ## `glyphs`: rasterized glyphs
 

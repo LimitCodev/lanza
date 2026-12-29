@@ -136,12 +136,19 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 | `its interpreter does not start: PATH: REASON` | the interpreter, which fails for one of these reasons |
 | `its interpreter does not run: PATH`, `its #! lines lead from script to script without end` | the interpreter |
 | `its loader is not there: /lib/ld-musl-x86_64.so.1` | a program built for another C library |
+| `a library it needs is not there: libgd.so.3`, or `libX11.so.6, which /opt/conda/lib/libtk8.6.so needs` | the package that brings it |
+| `it needs GLIBC_2.38, which /lib/x86_64-linux-gnu/libc.so.6 does not have`, or `its library PATH needs ...` | a program built for a newer system: another build of it |
 | `built for aarch64, not for x86_64` | the wrong download |
 | `its file is cut short or damaged`, `it is neither a program nor a script` | an interrupted download |
 
 An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
 
-Not looked at: shared libraries and security policies (AppArmor, SELinux, Landlock). Not guessed: a file this user may run but not read, and another
+Shared libraries are looked for as the loader would, those that a library needs too, with the `LD_LIBRARY_PATH` of who asks. It is told of programs that glibc's or musl's own
+loader starts, for `x86_64`, `aarch64` and 32-bit `x86` (musl: any). Nothing is said, and the program is a `cmd`, where the answer may be another: a
+program that starts as another user or with capabilities, `LD_PRELOAD`, a loader of another path (Nix, Homebrew), a search that starts at the current directory, a file or directory on the
+way that cannot be read. Nor of what a program loads later by itself, as plugins: a `cmd` is one that nothing found speaks against.
+
+Not looked at: security policies (AppArmor, SELinux, Landlock). Not guessed: a file this user may run but not read, and another
 machine's program where an emulator (qemu) is registered or, as in a container, that cannot be seen; a script that names its interpreter by a relative path. A script without `#!` is a `cmd`: a shell runs it, though a direct
 `execve` does not. `--search` and `--all` list programs by their permissions alone: they do not look inside, nor at how the disk is mounted.
 

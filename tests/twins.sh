@@ -68,7 +68,7 @@ with=(PATH= HOME= XDG_DATA_DIRS=); round
 with=(-u PATH -u HOME LC_ALL=C); round
 # A last quiet moment, so that nothing is too recent to keep: then the caches must be the same too.
 sleep 0.1; both zzqq
-for f in cmds apps pkgs; do
+for f in cmds apps pkgs libs; do
     [ ! -e "$tmp/cache-std/lsinstalled/$f" ] || cmp "$tmp/cache-bare/lsinstalled/$f" "$tmp/cache-std/lsinstalled/$f"
 done
 echo "twins: $calls calls, all the same"

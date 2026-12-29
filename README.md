@@ -117,7 +117,7 @@ An invented project, and some columns left out. It reads the settings that codin
 |---|---|---|---|
 | which package owns it, which version | no | one more call each | same line |
 | a copy hidden by an earlier `PATH` entry | `which -a` | no | yes |
-| there, but this user cannot run it, or its interpreter is gone | no | no | yes, and [why](docs/lsinstalled.md#why-it-does-not-run) |
+| there, but this user cannot run it, or its interpreter or a library it needs is gone | no | no | yes, and [why](docs/lsinstalled.md#why-it-does-not-run) |
 | there, but not on `PATH` (nvm, rustup, conda, `/usr/sbin`) | no | no | yes |
 | what was installed or removed since last time | no | in its log, if at all | one short id: [how](docs/state.md) |
 | which files changed since they were installed | no | yes, reading every file | yes, reading those that may have changed: [how, how fast and what it cannot see](docs/audit.md) |

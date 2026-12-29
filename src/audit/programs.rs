@@ -20,8 +20,9 @@ pub fn audit(a: &mut Audit) {
     }
     let texts: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
     let owners = pkg::owners(&texts.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut libs = why::Libs::default();
     for ((file, path), owner) in paths.iter().zip(&texts).zip(owners) {
-        if let Some(why) = why::broken(path) {
+        if let Some(why) = why::broken(path, &mut libs) {
             let note = format!("there, but {why}");
             a.rows.push(Row { kind: Kind::Noexec, path: path.clone(), package: owner.clone(), note });
         }
