@@ -1,6 +1,8 @@
 #!/bin/bash
 # --root: a made-up system whose links try to lead out of its directory, and this one seen as another. What the kernel is asked
 # tells whether anything outside was looked at. Usage: tests/root.sh [binary]   Needs strace.
+# `id` is the state asked about: some ask about another in a shell of their own.
+# shellcheck disable=SC2030,SC2031
 set -uo pipefail
 bin=$(realpath "${1:-target/release/lsinstalled}") fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; fails=$((fails + 1)); fi; }
@@ -36,7 +38,7 @@ says() { { "$bin" "$@" > /dev/null; } 2>&1; echo $?; }
 check no_directory "$(says --root /nope sh)" "$(printf 'lsinstalled: no such directory: /nope\n2')"
 check is_a_file "$(says --root /etc/passwd sh)" "$(printf 'lsinstalled: no such directory: /etc/passwd\n2')"
 check needs_one "$(says --root)" "$(printf 'lsinstalled: --root needs a directory (see --help)\n2')"
-check not_with_state "$(says --root / --state)" "$(printf 'lsinstalled: --root goes with names, --search, --all and --audit (see --help)\n2')"
+check not_with_agents "$(says --root / --agents)" "$(printf 'lsinstalled: --root goes with names, --search, --all, --audit, --state and --since (see --help)\n2')"
 
 # By a path: only the directory itself, where the output may go, and what the kernel says of this process and its processors.
 outside() {
@@ -100,6 +102,89 @@ check forged_in_total "$("$bin" --root "$s" --audit --deep | tail -1 | grep -oF 
 check forged_name "$("$bin" --root "$s" nosuch | tail -1 | cut -f6)" "partial matches: 'nosuch$bad'"
 mkdir "$tmp/back\\slash"; cp -a "$r/." "$tmp/back\\slash/"
 check backslash "$("$bin" --root "$tmp/back\\slash" --search many | tail -1)" "# 10 more: lsinstalled --root DIR --search --all many"
+
+# States by content. What somebody did in a copy: a program, a version, a line for the shell, a unit and the link that starts it.
+old="$tmp/an old" new=$tmp/new npm=usr/lib/node_modules/npm; cp -a "$r" "$old"; mkdir -p "$old/$npm/bin" "$old/etc/systemd/system" "$old/usr/local/bin"
+printf 'alias a=b\n' > "$old/root/.bashrc"; printf 'hunter2 one' > "$old/usr/local/bin/mine"; chmod 755 "$old/usr/local/bin/mine"
+echo '{"name":"npm","version":"10.9.7"}' > "$old/$npm/package.json"; tool "$old/$npm/bin/npm-cli.js"; ln -s ../lib/node_modules/npm/bin/npm-cli.js "$old/usr/bin/npm"
+state() { "$bin" --root "$1" --state | tail -1 | cut -f"${2:-4}"; }
+since() { "$bin" --root "$1" --since "$id" | sed '1d;$d' | cut -f1,2,4,5 | tr '\t' ' '; }
+last() { "$bin" --root "$1" --since "$id" | tail -1 | cut -f5; }
+need() { "$bin" --root "$1" --need --since "$id" > /dev/null 2>&1; echo $?; }
+again() { rm -rf "$new"; cp -a "$old" "$new"; }
+id=$(state "$old"); again
+check state_id "$(grep -cE '^[0-9a-f]{16}$' <<< "$id")" 1
+check copy_is_the_same "$(state "$new") $(last "$new" | grep -o '^same;') $(need "$new")" "$id same; 0"
+# Podman's place to mount its own on. One that says something is told.
+install -m 700 /dev/null "$new/etc/hosts"; check empty_hosts "$(state "$new")" "$id"
+echo '127.0.0.1 a' > "$new/etc/hosts"; check hosts "$(since "$new")" "added /etc/hosts - says where names of machines lead: 1 lines"
+again; cp "$bin" "$new/usr/local/bin/mytool"; echo 'export FOO=hunter2' >> "$new/root/.bashrc"; sed -i 's/^Version: .*/Version: 9.99/' "$new/var/lib/dpkg/status"
+mkdir "$new/etc/systemd/system/multi-user.target.wants"; printf '[Service]\nExecStart=/usr/local/bin/mytool --key hunter2\n' > "$new/etc/systemd/system/agent.service"
+ln -s /etc/systemd/system/agent.service "$new/etc/systemd/system/multi-user.target.wants/"
+five="added /etc/systemd/system/agent.service - a unit: a link to it in a .wants directory says whether it starts by itself
+added /etc/systemd/system/multi-user.target.wants/agent.service - starts by itself, with multi-user.target
+added /usr/local/bin/mytool - -
+changed - 9.99 was 1.2-3
+changed /root/.bashrc - read when a shell starts: 2 lines, was 1"
+check five_changes "$(since "$new" | LC_ALL=C sort)" "$five"
+check changes_need "$(need "$new")" 1
+check no_text_kept "$(grep -rl hunter2 "$tmp/cache" | wc -l)" 0
+# The other way round, from the one to the other, with the state of the second.
+check backwards "$(id=$(state "$new"); since "$old" | cut -d' ' -f1 | sort | uniq -c | tr -s ' \n' ' ')" " 2 changed 3 removed "
+again; f=usr/local/bin/mine; printf 'hunter2 two' > "$new/$f"; touch -r "$old/$f" "$new/$f"
+check same_size_and_date "$(since "$new")" "changed /$f - its content differs"
+chmod 4755 "$new/$f"; check mode "$(since "$new" | grep -o 'its.*0755')" "its content differs; mode 4755, was 0755"
+again; sed -i 's/10.9.7/11.21.3/' "$new/$npm/package.json"
+check upgraded_by_npm "$(since "$new")" "changed /usr/bin/npm - a link to /$npm/bin/npm-cli.js; npm package npm 11.21.3, was npm package npm 10.9.7"
+# Nothing there is written, and nothing beside the states kept for whoever asks.
+seen() { find "$old" -printf '%p %C@\n' | sort | cksum; }
+r=$old; before=$(seen); touch "$tmp/mark"; asked="$(outside --state; outside --since "$id")"
+check states_stay_in "$(grep -vF "\"$tmp/cache/" <<< "$asked") $(grep -c RESOLVE_IN_ROOT "$tmp/trace" | grep -vc '^0$')" " 1"
+check states_write_nothing_there "$(seen) $(ls "$tmp/cache/lsinstalled")" "$before states"
+# The two kinds, and an id of which the state is not here: by its digits alone it is never the same.
+stamps=$(HOME=$tmp "$bin" --state | tail -1 | cut -f4)
+check stamps_asked_with_root "$(says --root "$old" --since "$stamps")" \
+    "$(printf "lsinstalled: that state was taken without --root: ask without it, or take one with lsinstalled --root '%s' --state\n2" "$old")"
+check content_asked_without "$(says --since "$id")" "$(printf 'lsinstalled: that state was taken with --root: ask with lsinstalled --root DIR --since ID\n2')"
+check not_by_its_digits "$(XDG_CACHE_HOME=$tmp/none says --root "$old" --since "$id")" \
+    "$(printf "lsinstalled: no such state is kept here: take one with lsinstalled --root '%s' --state\n2" "$old")"
+# From another machine.
+mkdir -p "$tmp/there/lsinstalled/states"; cp "$tmp/cache/lsinstalled/states/$id" "$tmp/there/lsinstalled/states/"
+check copied_state "$(XDG_CACHE_HOME=$tmp/there need "$old")" 0
+again; for i in $(seq 101); do tool "$new/usr/local/bin/t$i"; done
+check offered_since "$(last "$new" | grep -o 'see .*')" "see lsinstalled --root $new --since $id --all"
+# More than is kept, a program without end, one with many names, and one that cannot be read.
+again; mkdir "$new/etc/profile.d"; long=$(printf 'x%.0s' $(seq 150)); (cd "$new/etc/profile.d" && seq -f "$long%g.sh" 6000 | xargs touch)
+check too_large "$(state "$new" 5 | grep -o 'not kept: .*') $(find "$tmp/cache/lsinstalled/states" -size +999k | wc -l)" "not kept: it takes more than 1 MB 0"
+check too_large_is_not_known "$(id=$(state "$new") need "$new")" 2
+again; truncate -s 1T "$new/$f"; check endless "$(state "$new" 4,5)" "-	not known: /$f could not be read"
+again; truncate -s 200M "$new/$f"; for i in $(seq 200); do ln -s mine "$new/usr/local/bin/n$i"; done
+check read_once "$(state "$new" | grep -cE '^[0-9a-f]{16}$')" 1
+if [ "$(id -u)" != 0 ]; then
+    again; chmod 111 "$new/$f"; id=$(state "$new"); check unread_state "$("$bin" --root "$new" --state --need > /dev/null; echo $?)" 0; chmod 755 "$new/$f"; printf 'hunter2 two' > "$new/$f"; chmod 111 "$new/$f"
+    check unread_is_not_the_same "$(last "$new" | grep -o '^no change seen;\|; 1 files.*') $(need "$new")" "no change seen;
+; 1 files or directories this user cannot read: what they hold is not compared 1"
+    # What is behind a door closed to this user, and what changes there: never the same.
+    blind() { # NAME CHANGE CLOSED: the state before and after CHANGE, with CLOSED closed in both
+        chmod 000 "$new/$3"; id=$(state "$new"); chmod 755 "$new/$3"; (cd "$new" && eval "$2"); chmod 000 "$new/$3"
+        check "blind_$1" "$(last "$new" | grep -oE '^(same|no change seen);|; [1-9] files or dir' | tr '\n' ' ')$(need "$new")" "no change seen; ; 1 files or dir 1"; chmod 755 "$new/$3"
+    }
+    again; mkdir -p "$new/opt/x"; tool "$new/opt/x/evil"; ln -s /opt/x/evil "$new/usr/local/bin/evil"; blind link "echo two >> opt/x/evil" opt/x
+    again; mkdir -p "$new/opt/x"; mv "$new/root/.bashrc" "$new/opt/x/rc"; ln -s /opt/x/rc "$new/root/.bashrc"; blind start "echo two >> opt/x/rc" opt/x
+    again; echo 'a:x:1:1::/:/bin/sh' > "$new/etc/passwd"; blind account "echo b::0:0::/:/bin/sh >> etc/passwd" etc/passwd
+    again; mkdir -p "$new/etc/systemd/system/a.wants"; ln -s /x "$new/etc/systemd/system/a.wants/b.service"
+    chmod 444 "$new/etc/systemd/system/a.wants"; id=$(state "$new"); check blind_unit "$(need "$new")" 1; chmod 755 "$new/etc/systemd/system/a.wants"
+    again; blind origin "sed -i 's/10.9.7/11.21.3/' $npm/package.json" "$npm/package.json"
+fi
+# Names that are not text: neither one like another, nor one that hides what is in it.
+again; mkdir -p "$new/etc/profile.d"; odd=$'\xff' mark=$'\xef\xbf\xbd'; echo one > "$new/etc/profile.d/$odd.sh"; id=$(state "$new"); echo two > "$new/etc/profile.d/$odd.sh"
+check odd_name "$(last "$new" | grep -o '^[a-z ]*;') $(need "$new")" "no change seen; 1"
+again; tool "$new/usr/local/bin/$mark"; id=$(state "$new"); cp -p "$new/usr/local/bin/$mark" "$new/usr/local/bin/$odd"
+check odd_twin "$(since "$new" | cut -d' ' -f1) $(need "$new")" "added 1"
+again; mkdir -p "$new/etc/profile.d"; echo one > "$new/etc/profile.d/$mark.sh"; id=$(state "$new"); check named_as_the_mark "$(last "$new" | grep -o '^same;')" "same;"
+cp "$new/etc/profile.d/$mark.sh" "$new/etc/profile.d/$odd.sh"; check odd_twin_that_starts "$(since "$new" | cut -d' ' -f1) $(need "$new")" "added 1"
+# A version with a zero in it is told as one without, and is the same the second time.
+again; printf '{"name":"npm","version":"1\\u0000y"}' > "$new/$npm/package.json"; id=$(state "$new"); check zero "$(state "$new" 5 | grep -c 'not kept') $(last "$new" | grep -o '^same;')" "0 same;"
 
 # This system as another one, against itself with the same environment.
 P=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

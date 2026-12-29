@@ -11,8 +11,7 @@ grab.
 | `measure.c` | what `startup.sh` runs: one launcher, one line of numbers | libX11, libXdamage |
 | `vs-terminal.sh <bin> [terminal=alacritty] [runs=7]` | lanza's commands mode against typing into bash in a new terminal: open to drawn, and Return to the picked program running | xdotool, libXtst |
 | `enter.c` | what `vs-terminal.sh` runs: sends Return through XTest and waits for a stamp program to write the time | libX11, libXtst |
-| `agents/run.py --agent claude:MODEL <bin>` | whether agents answer ten questions about a machine right, and do two tasks on it without installing again what is there, with how many commands, seconds and tokens: without lsinstalled, with the README's line, and with `skills/lsinstalled`. No model grades another. It spends the tokens of whoever runs it | podman; Claude Code or opencode, signed in |
-| `agents/run.py --agent script:shell --agent script:tool --runs 1 <bin>` | the same without a model, in a minute: a command with lsinstalled for each, and a usual one without it. It shows that each has an answer and which ones have a trap, not that an agent falls in it | podman |
+| `agents/run.py --agent claude:MODEL <bin>` | whether agents answer nine questions about a machine right, with how many commands, seconds and tokens: without lsinstalled, with the README's line, and with `skills/lsinstalled`. No model grades another. It spends the tokens of whoever runs it | podman; Claude Code or opencode, signed in |
 | `cost.c` | what one run of a command costs the machine: wall time, CPU time, page faults; several commands in alternating rounds | a C compiler |
 | `../lanza/tests/parity.sh <bin> <backend> [scale]` | a backend's window against cpu's, pixel by pixel | xdotool, ImageMagick |
 

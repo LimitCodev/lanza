@@ -48,8 +48,12 @@ changed. A name that is not kept here is an error, exit status 2, unless it is t
   order. `--since` looks in the directories of the state, and in the home directory of the state; when
   `PATH` or `HOME` lead elsewhere by then it says so and never `same`.
 
+That is a state of the running machine. With `--root DIR`, of a system that is not running, it has what each program holds in place of the stamp of its
+file, and can be compared with that of another one: [root.md](root.md#what-an-agent-left-in-its-container). Neither kind can be asked about with the id
+of the other: exit status 2, and the command to use.
+
 The name is the first 16 digits of the SHA-256 of that, as text. The text is kept in `states/` in this user's cache, the last 64 of
-them, about 40 KB each. Where the home directory cannot be written to, as in some sandboxes, the last line says that the state was not
+both kinds, about 40 KB each. Where the home directory cannot be written to, as in some sandboxes, the last line says that the state was not
 kept: set `XDG_CACHE_HOME` to a directory that can, for this call and for the `--since` after it. No name is given (`-`), and the note says why, when something could not be read to its end, a package
 manager is at work, or files go on changing: a package missing from a list cut short would be told as removed. An error that does
 not say "there is nothing here", as a failing disk's, counts as not read wherever it is met (`told` in `src/cmds.rs`).
@@ -107,5 +111,6 @@ start of the kernel; and what runs on request, as D-Bus services and browser ext
 - **A directory of `PATH` whose name is not UTF-8**: it is left out without a word. A program with such a name is told.
 - **That a package manager is at work, when it cannot be seen**: pacman's and dpkg's own files say so, and the kernel's list of
   locks (`/proc/locks`) for apk, rpm and xbps. One in another container on the same files is not in that list.
-- **Anything about another machine.** Stamps have inodes in them, so two equal machines have two names.
+- **Anything about another machine.** Stamps have inodes in them, so two equal machines have two names. For that there is
+  [`--root / --state`](root.md#what-an-agent-left-in-its-container) on both.
 - It is no proof against root, who can rewrite the package database and this cache.

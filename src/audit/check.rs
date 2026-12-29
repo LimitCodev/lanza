@@ -9,7 +9,7 @@
 
 use super::{
     Kind, Row,
-    digest::{Algo, Digest, Hasher, of},
+    digest::{Digest, of, of_file},
     dirs::{directory, nobody, other},
     times::{Installed, date},
 };
@@ -18,8 +18,8 @@ use crate::sys::{
     borrow::Cow,
     call,
     fs::{self, Metadata},
-    io::{self, ErrorKind, Read as _},
-    os::unix::fs::{MetadataExt as _, OpenOptionsExt as _},
+    io::ErrorKind,
+    os::unix::fs::MetadataExt as _,
     path::Path,
     root,
 };
@@ -242,7 +242,7 @@ impl<'r> Audit<'r> {
                 notes.push(format!("{} bytes, was {}", m.len(), f.size.unwrap_or_default()));
             }
             Is::Plain => {}
-            Is::File(d) | Is::Either(d) => match self.sum(d.algo(), p) {
+            Is::File(d) | Is::Either(d) => match of_file(d.algo(), p, &mut self.buffer) {
                 Ok(s) if d.is(&s) => {}
                 Ok(_) => notes.push("its content differs".into()),
                 Err(e) if e.kind() == ErrorKind::PermissionDenied => unread = Some("this user cannot read it"),
@@ -271,27 +271,5 @@ impl<'r> Audit<'r> {
             (true, Some(u)) => Verdict::Unread(u),
             _ => Verdict::Same,
         }
-    }
-
-    /// The digest of what the file `p` holds.
-    fn sum(&mut self, algo: Algo, p: &Path) -> io::Result<Vec<u8>> {
-        // It may have become a FIFO or a link since it was looked at.
-        let flags = call::NONBLOCK | call::NOFOLLOW;
-        let mut f = fs::File::options().read(true).custom_flags(flags).open(p)?;
-        // Of nothing but holes, it would be read for years: no disk packs a thousand times.
-        if root::dir().is_some() && f.metadata().is_ok_and(|m| m.len() >> 10 > (m.blocks() << 9).max(1 << 20)) {
-            return Err(ErrorKind::InvalidData.into());
-        }
-        self.buffer.resize(256 << 10, 0);
-        let mut h = Hasher::new(algo);
-        loop {
-            match f.read(&mut self.buffer) {
-                Ok(0) => break,
-                Ok(n) => h.update(&self.buffer[..n]),
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(h.finish())
     }
 }
