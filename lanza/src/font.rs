@@ -6,6 +6,7 @@ use crate::{
 };
 use ab_glyph::{Font as _, ScaleFont as _};
 use std::{
+    borrow::Cow,
     collections::HashMap,
     io,
     path::{Path, PathBuf},
@@ -151,6 +152,20 @@ impl Fonts {
             w += self.glyph(c, em).adv;
             w.round() as i32 <= room
         })
+    }
+
+    /// `text`, or when it takes more than `room` pixels, an ellipsis and as much of its end as fits.
+    pub fn end<'a>(&mut self, em: f32, text: &'a str, room: i32) -> Cow<'a, str> {
+        if self.fits(em, text, room) {
+            return text.into();
+        }
+        let mut w = self.glyph('…', em).adv;
+        let whole = |c: &char| {
+            w += self.glyph(*c, em).adv;
+            w.round() as i32 <= room
+        };
+        let end: usize = text.chars().rev().take_while(whole).map(char::len_utf8).sum();
+        format!("…{}", &text[text.len() - end..]).into()
     }
 
     /// Draws `text` from `x` on `base`, never past `max_x`: a line too long ends in `…`. Chars whose `lit` flag is set

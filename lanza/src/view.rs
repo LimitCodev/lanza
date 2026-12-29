@@ -106,8 +106,9 @@ fn input(cv: &mut impl Brush, f: &mut Fonts, st: &State, l: &Layout, g: &G) {
         f.draw(cv, x, base, l.text_px, st.msg.search, DIM, &[], DIM, end);
         x
     } else {
-        // shortcut: a long query shows its start and an ellipsis; scroll it to show the end if that ever matters.
-        f.draw(cv, x, base, l.text_px, &st.query, TEXT, &[], TEXT, end)
+        // Of a long query, the end: where one types.
+        let query = f.end(l.text_px, &st.query, end - x);
+        f.draw(cv, x, base, l.text_px, &query, TEXT, &[], TEXT, end)
     };
     let (a, d) = f.metrics(l.text_px);
     cv.round_rect(x + 1, base - a.round() as i32, px(l, 2).max(1), (a - d).round() as i32, 0.0, NEON);

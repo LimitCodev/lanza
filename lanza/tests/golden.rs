@@ -10,9 +10,9 @@ fn fnv(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| (h ^ u64::from(x)).wrapping_mul(0x100_0000_01b3))
 }
 
-fn check(name: &str, scale: f32) {
+fn check(name: &str, scale: f32, query: &str) {
     let mut f = common::fonts();
-    let mut st = common::state("na");
+    let mut st = common::state(query);
     st.key(Key::Down);
     let (cv, _) = common::frame(scale, &mut st, &mut f);
     let ppm = cv.ppm();
@@ -38,12 +38,17 @@ fn check(name: &str, scale: f32) {
 
 #[test]
 fn golden_scale_1() {
-    check("scale-1", 1.0);
+    check("scale-1", 1.0, "na");
 }
 
 #[test]
 fn golden_scale_2() {
-    check("scale-2", 2.0);
+    check("scale-2", 2.0, "na");
+}
+
+#[test]
+fn golden_long_query() {
+    check("long-query", 1.0, &"the end is where one types ".repeat(4));
 }
 
 #[test]
@@ -66,4 +71,13 @@ fn long_text_stays_inside() {
             .collect()
     };
     assert!(right(&a) == right(&b), "the long query drew over the counter or the border");
+}
+
+#[test]
+fn a_long_query_shows_its_end() {
+    let mut f = common::fonts();
+    let mut frame = |q: String| common::frame(1.0, &mut common::state(&q), &mut f).0.px;
+    let z = "z".repeat(200);
+    assert!(frame(format!("{z}a")) != frame(format!("{z}b")), "the last letter is not seen");
+    assert!(frame(format!("a{z}")) == frame(format!("b{z}")), "the first letter is still there");
 }
