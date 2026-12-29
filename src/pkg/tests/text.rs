@@ -65,36 +65,8 @@ fn an_index_cut_short_is_not_used() {
     for end in 0..text.len() {
         assert!(Index::open(Source::Text(&text[..end])).is_none(), "cut at {end}");
     }
-    let old = text.replacen(" 7", " 6", 1);
+    let old = text.replacen("pkgs ", "pkgs 0", 1);
     assert!(Index::open(Source::Text(&old)).is_none(), "another format");
-}
-
-/// As a failing disk leaves it: every byte in turn, and every answer is the right one or none.
-#[test]
-fn an_index_with_another_byte_in_it_never_answers_otherwise() {
-    let text = made(60, 0);
-    let ask = |b: &[u8]| {
-        let Some(mut i) = str::from_utf8(b).ok().and_then(|t| Index::open(Source::Text(t))) else { return [None; 4] };
-        let own = i
-            .owners(&HashSet::from(["/usr/bin/p7"]))
-            .map(|o| o.get("/usr/bin/p7").is_some_and(|o| *o == ("P7".to_owned(), "1.".to_owned())));
-        let named = i.named("p7").map(|n| n.len() == 1 && n[0].2 == ["/usr/bin/p7"]);
-        let head = (i.stamps == "st" && i.dirs == ["/opt/x"]).then_some(true).or(Some(false));
-        [own, named, i.packages().map(|p| p.len() == 120), head]
-    };
-    assert_eq!(ask(text.as_bytes()), [Some(true); 4]);
-    let mut b = text.into_bytes();
-    let mut none = 0;
-    for at in 0..b.len() {
-        for bit in [1, 16] {
-            b[at] ^= bit;
-            let said = ask(&b);
-            assert!(!said.contains(&Some(false)), "byte {at}, bit {bit}: {said:?}");
-            none += usize::from(said.contains(&None));
-            b[at] ^= bit;
-        }
-    }
-    assert_eq!(none, 2 * b.len(), "every change is noticed by whoever reads all of it");
 }
 
 /// It would say of a program that no package owns it, and of a package that it is not installed.
@@ -128,4 +100,32 @@ fn an_index_that_cannot_be_read_any_more_is_made_again() {
         assert!(lost > 0 || i.named("lib0").is_none() || i.named("lib99").is_none(), "nothing noticed at {at}");
     }
     fs::remove_file(&file).unwrap();
+}
+
+/// As a failing disk leaves it: every byte in turn, and every answer is the right one or none.
+#[test]
+fn an_index_with_another_byte_in_it_never_answers_otherwise() {
+    let text = made(60, 0);
+    let ask = |b: &[u8]| {
+        let Some(mut i) = str::from_utf8(b).ok().and_then(|t| Index::open(Source::Text(t))) else { return [None; 4] };
+        let own = i
+            .owners(&HashSet::from(["/usr/bin/p7"]))
+            .map(|o| o.get("/usr/bin/p7").is_some_and(|o| *o == ("P7".to_owned(), "1.".to_owned())));
+        let named = i.named("p7").map(|n| n.len() == 1 && n[0].2 == ["/usr/bin/p7"]);
+        let head = (i.stamps == "st" && i.dirs == ["/opt/x"]).then_some(true).or(Some(false));
+        [own, named, i.packages().map(|p| p.len() == 120), head]
+    };
+    assert_eq!(ask(text.as_bytes()), [Some(true); 4]);
+    let mut b = text.into_bytes();
+    let mut none = 0;
+    for at in 0..b.len() {
+        for bit in [1, 16] {
+            b[at] ^= bit;
+            let said = ask(&b);
+            assert!(!said.contains(&Some(false)), "byte {at}, bit {bit}: {said:?}");
+            none += usize::from(said.contains(&None));
+            b[at] ^= bit;
+        }
+    }
+    assert_eq!(none, 2 * b.len(), "every change is noticed by whoever reads all of it");
 }
