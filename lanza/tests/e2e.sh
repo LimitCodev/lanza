@@ -131,5 +131,8 @@ run xrender_without_extension 'uno\n' uno 0 dmenu -- Return
 if grep -q 'using cpu' "$tmp/err"; then ok "xrender_without_extension_warns"
 else fail "xrender_without_extension_warns" "no warning: $(cat "$tmp/err")"; fi
 
+xstart -extension RANDR
+run randr_missing 'uno\ndos\n' dos 0 dmenu -- type:do Return
+
 [ $fails = 0 ] && echo "e2e: all passed" || echo "e2e: $fails failed"
 exit $((fails > 0))

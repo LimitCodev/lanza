@@ -122,7 +122,8 @@ pub fn connect(render: bool) -> Res<Display> {
     )?;
     let grab = Some((Later::new(grab_keyboard(&conn, root)?), Later::new(ptr)));
     let pointer = conn.query_pointer(root)?;
-    let monitors = conn.randr_get_monitors(root, true)?;
+    // A server without RANDR has one monitor: the whole screen.
+    let monitors = conn.randr_get_monitors(root, true).ok();
     let kb = keyboard(&conn, first, codes)?;
     let rm = conn.get_property(false, root, AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING, 0, 1 << 16)?;
     let ask = |c: &RustConnection| -> RenderAsk {
@@ -144,8 +145,7 @@ pub fn connect(render: bool) -> Res<Display> {
             && (m.y..m.y.saturating_add(m.height as i16)).contains(&p.root_y)
     };
     let mon = monitors
-        .reply()
-        .ok()
+        .and_then(|m| m.reply().ok())
         .and_then(|r| r.monitors.iter().find(|m| inside(m)).map(|m| (m.x, m.y, m.width, m.height)));
     let keymap = Keymap(kb.raw_reply()?);
     // Resources are a nicety: a failed read means 96 dpi, never a failed start.
