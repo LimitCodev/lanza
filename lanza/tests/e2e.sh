@@ -69,6 +69,10 @@ run dmenu_moves 'uno\ndos\ntres\n' tres 0 dmenu -- Down Down Return
 run dmenu_no_match 'uno\ndos\n' zzz 0 dmenu -- type:zzz Return
 run dmenu_shift_enter 'uno\ndos\n' un 0 dmenu -- type:un shift+Return
 run dmenu_not_utf8 'uno\n\0351\ntres\n' tres 0 dmenu -- End Return
+ln -s "$bin" "$tmp/dmenu"
+lanza=$bin bin=$tmp/dmenu
+run dmenu_by_its_name 'uno\ndos\n' dos 0 -i -l 10 -- type:do Return
+bin=$lanza
 # A slow producer: no window, and so no keyboard taken, until the last line is in.
 (sleep 1.2; echo uno) | timeout 10 "$bin" dmenu > "$tmp/out" 2> "$tmp/err" & pid=$!
 sleep 0.6

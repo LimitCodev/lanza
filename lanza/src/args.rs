@@ -9,9 +9,10 @@ pub enum Asked {
     Open { mode: Mode, prompt: Option<String>, font: Option<String> },
 }
 
-/// Reads the arguments that follow the program's name.
+/// Reads the arguments, the first of which is the name the program was started by: scripts call `dmenu`, which may be a link.
 pub fn parse(mut args: impl Iterator<Item = String>, m: &Msg) -> Result<Asked, String> {
-    let (mut mode, mut prompt, mut font) = (Mode::Apps, None, None);
+    let dmenu = args.next().is_some_and(|name| name.rsplit('/').next() == Some("dmenu"));
+    let (mut mode, mut prompt, mut font) = (if dmenu { Mode::Dmenu } else { Mode::Apps }, None, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "dmenu" | "-dmenu" => mode = Mode::Dmenu,
@@ -44,7 +45,7 @@ mod tests {
     use crate::msg::EN;
 
     fn asked(line: &str) -> Result<Asked, String> {
-        parse(line.split_whitespace().map(str::to_owned), &EN)
+        parse(["/usr/bin/lanza"].into_iter().chain(line.split_whitespace()).map(str::to_owned), &EN)
     }
 
     fn open(mode: Mode, prompt: Option<&str>) -> Result<Asked, String> {
@@ -66,5 +67,15 @@ mod tests {
         assert_eq!(asked("dmenu -mesg windows"), open(Mode::Dmenu, None), "a value is no mode");
         assert_eq!(asked("commands"), open(Mode::Cmds, None));
         assert!(asked("-l 10").is_err() && asked("apps -format i").is_err());
+    }
+
+    #[test]
+    fn a_link_called_dmenu_is_dmenu() {
+        let mode = |name: &str| match parse(name.split(' ').map(str::to_owned), &EN) {
+            Ok(Asked::Open { mode, .. }) => mode,
+            other => panic!("{name}: {other:?}"),
+        };
+        assert_eq!(["dmenu", "/usr/bin/dmenu", "dmenu -l 10"].map(mode), [Mode::Dmenu; 3]);
+        assert_eq!(["lanza", "/opt/dmenu/lanza", "dmenu_run", ""].map(mode), [Mode::Apps; 4]);
     }
 }

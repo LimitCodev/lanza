@@ -38,7 +38,7 @@ extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
 fn run() -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
     // `args()` would panic on an argument that is not UTF-8.
-    let args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
+    let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     let (mode, prompt, font_arg) = match args::parse(args, m)? {
         Asked::Open { mode, prompt, font } => (mode, prompt, font),
         Asked::Help => {
