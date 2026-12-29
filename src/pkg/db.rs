@@ -13,7 +13,7 @@ use crate::cmds::told;
 use crate::sys::prelude::*;
 use crate::sys::{
     collections::{HashMap, HashSet},
-    fs, io,
+    fs, io, mem,
     path::{Path, PathBuf},
 };
 
@@ -212,12 +212,32 @@ impl Scan<'_> {
             self.whole &= !rpm::there(self.root);
             return;
         };
+        // What packages name and do not bring, with the one that does; `None` when several do.
+        let mut named = HashMap::new();
         let whole = rpm::packages(&db, |name, ver, files| {
-            for (dir, file) in files {
-                self.own(dir.trim_matches('/'), file, name, ver);
+            for &(dir, file, only_named) in files {
+                let dir = dir.trim_matches('/');
+                if !only_named {
+                    self.own(dir, file, name, ver);
+                } else if self.wanted(dir) {
+                    let of = Some((name.to_owned(), ver.to_owned()));
+                    let first = named.entry((dir.to_owned(), file.to_owned())).or_insert_with(|| of.clone());
+                    if *first != of {
+                        *first = None;
+                    }
+                }
             }
             self.all.push((name.into(), ver.into()));
         });
+        // Each Java names `/usr/bin/java`, a link that `alternatives` makes: left to the package that it leads to. Told from the
+        // database alone, as the index is kept for as long as that does not change.
+        let brought = mem::take(&mut self.owners);
+        for ((dir, file), of) in named {
+            if let Some((name, ver)) = of {
+                self.own(&dir, &file, &name, &ver);
+            }
+        }
+        self.owners.extend(brought);
         let work = db.at_work(self.root);
         self.busy |= work;
         self.whole &= whole.is_some() && (db.steady() || !work);

@@ -65,7 +65,7 @@ fn an_index_cut_short_is_not_used() {
     for end in 0..text.len() {
         assert!(Index::open(Source::Text(&text[..end])).is_none(), "cut at {end}");
     }
-    let old = text.replacen(" 6", " 5", 1);
+    let old = text.replacen("pkgs ", "pkgs 0", 1);
     assert!(Index::open(Source::Text(&old)).is_none(), "another format");
 }
 

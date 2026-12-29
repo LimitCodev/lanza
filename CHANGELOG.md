@@ -10,6 +10,11 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
   conda or mise ([docs/lsinstalled.md](docs/lsinstalled.md#programs-of-no-system-package)).
 - The note of a shell script that ends in `exec PROGRAM` says which program: a `docker` that runs podman, for one
   ([docs/lsinstalled.md](docs/lsinstalled.md#scripts-that-start-another-program)).
+- A missing name says more: a link on `PATH` that leads to nothing, with where it led; `libc6:amd64`, `zlib.x86_64` and `extra/ripgrep`, copied from a
+  package manager, with how to ask for them.
+- On rpm a link that several packages name without bringing it, as `/usr/bin/java`, is told as of the package that it leads to, and not of the last that names it.
+- `--since` reads `Hidden=1` in an autostart entry as GLib does.
+- An empty name, or one that is not UTF-8, says which argument it was.
 - A Nix package is found by its own name, `pkg` with its programs; one that is only in the store is `missing`, and the note says that it is there.
   Before, every missing name on a machine with Nix said `Nix packages are not read: it may be one`.
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
