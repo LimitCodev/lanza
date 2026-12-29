@@ -52,6 +52,7 @@ A
 want=$(printf '%s\n' 'as it is: ' \
     $'altered\t/usr/bin/newgidmap\thas cap_kill, which its package did not record' \
     $'altered\t/usr/bin/tty\thas cap_net_admin,cap_net_raw, which its package did not record')
+"$engine" pull -q docker.io/library/fedora:latest > /dev/null
 got=$("$engine" run --rm --init --network none -v "$bin:/b/lsinstalled:ro" -v "$tmp:/t:ro" docker.io/library/fedora:latest sh /t/rpm.sh 2>&1) || true
 if [ "$got" = "$want" ]; then echo "what rpm recorded: ok"; else printf 'powers: rpm: got\n%s\n' "$got" >&2; failed=1; fi
 # Where the kernel refuses nothing, nothing was compared.
