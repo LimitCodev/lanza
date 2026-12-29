@@ -7,7 +7,12 @@ pub enum Asked {
     Help,
     Version,
     /// `secret`: a password is typed, and no list is shown.
-    Open { mode: Mode, prompt: Option<String>, secret: bool, font: Option<String> },
+    Open {
+        mode: Mode,
+        prompt: Option<String>,
+        secret: bool,
+        font: Option<String>,
+    },
 }
 
 /// Reads the arguments, the first of which is the name the program was started by: scripts call `dmenu`, which may be a link.
@@ -49,8 +54,8 @@ mod tests {
         parse(["/usr/bin/lanza"].into_iter().chain(line.split_whitespace()).map(str::to_owned), &EN)
     }
 
-    fn open(mode: Mode, prompt: Option<&str>) -> Result<Asked, String> {
-        Ok(Asked::Open { mode, prompt: prompt.map(str::to_owned), secret: false, font: None })
+    fn open(mode: Mode, prompt: Option<&str>) -> Asked {
+        Asked::Open { mode, prompt: prompt.map(str::to_owned), secret: false, font: None }
     }
 
     #[test]
@@ -59,14 +64,14 @@ mod tests {
             let e = asked(&format!("dmenu {o}")).unwrap_err();
             assert!(e.starts_with(EN.only_text), "{o}: {e}");
         }
-        assert_eq!(asked("-dmenu -format s -p pick"), open(Mode::Dmenu, Some("pick")));
+        assert_eq!(asked("-dmenu -format s -p pick"), Ok(open(Mode::Dmenu, Some("pick"))));
     }
 
     #[test]
     fn what_dmenu_has_and_lanza_does_not_is_ignored() {
-        assert_eq!(asked("dmenu -i -l 10 -fn mono -p run"), open(Mode::Dmenu, Some("run")));
-        assert_eq!(asked("dmenu -mesg windows"), open(Mode::Dmenu, None), "a value is no mode");
-        assert_eq!(asked("commands"), open(Mode::Cmds, None));
+        assert_eq!(asked("dmenu -i -l 10 -fn mono -p run"), Ok(open(Mode::Dmenu, Some("run"))));
+        assert_eq!(asked("dmenu -mesg windows"), Ok(open(Mode::Dmenu, None)), "a value is no mode");
+        assert_eq!(asked("commands"), Ok(open(Mode::Cmds, None)));
         assert!(asked("-l 10").is_err() && asked("apps -format i").is_err());
     }
 

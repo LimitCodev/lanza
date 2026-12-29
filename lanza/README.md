@@ -10,6 +10,7 @@ lanza                 # apps (.desktop files)
 lanza commands        # programs on PATH
 lanza windows         # open windows
 lanza dmenu -p run    # dmenu: lines on stdin, the one picked on stdout
+lanza dmenu -P        # a password: typed as dots, on stdout
 ```
 
 ## Why lanza
@@ -63,6 +64,8 @@ fade-exclude = [ "class_g = 'Lanza'" ];
 | type | filter: every word must appear; case and accents ignored |
 | ↑ ↓, Ctrl+k/j, Ctrl+p/n | move |
 | Ctrl+w, Ctrl+u | delete a word, clear the query |
+| Ctrl+v | paste the first line of the clipboard, up to 4 KB (X11 only) |
+| Shift+Insert, Ctrl+y | the same with what is selected in some window; Ctrl+Shift+y is the clipboard, as in dmenu |
 | Enter | open |
 | Ctrl+Enter | open in a [terminal](#terminal) |
 | Shift+Enter | run what was typed (commands, dmenu) |
@@ -78,8 +81,13 @@ favorite makes room; no dates are kept.
 
 What does not start says why in the window, which stays open: a missing program, directory or terminal.
 
-`lanza dmenu` opens once stdin ends, so a slow command before the pipe never holds the keyboard. dmenu's other flags are
-accepted and ignored, except `-P`: lanza cannot hide a password, and says so.
+`lanza dmenu` opens once stdin ends, so a slow command before the pipe never holds the keyboard. Started by the name `dmenu`, it is that:
+`ln -s lanza ~/.local/bin/dmenu` serves the scripts that call it. dmenu's and rofi's other flags are accepted and ignored, except those
+that ask for something else than the text of one line, which are refused with exit code 2: `-format` (but for `s`, the text), `-multi-select`,
+`-dump` and `-ix`.
+
+With `-P` a password is typed: a dot for each character, no list, and stdin is not read. Enter prints it, whatever it is. It goes to no cache,
+history or message.
 
 | environment | |
 |---|---|
