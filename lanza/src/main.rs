@@ -26,19 +26,22 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// The C `main`, called by glibc's start code; `std::env::args` still works, as std reads them in `.init_array`.
+/// The C `main`, called by the C library's start code. The arguments are the ones it is given: std finds them by itself only
+/// with glibc.
 // SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 #[cfg(not(test))]
-extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
-    lsinstalled::entry::start("lanza", run)
+extern "C" fn main(count: i32, given: *const *const std::ffi::c_char) -> i32 {
+    // SAFETY: the C library gives `count` texts ended by a NUL, which stay as long as the process.
+    let arg = |i| unsafe { std::ffi::CStr::from_ptr(*given.add(i)) };
+    // One that is not UTF-8 loses only its odd bytes.
+    let args = (0..usize::try_from(count).unwrap_or(0)).map(|i| arg(i).to_string_lossy().into_owned());
+    lsinstalled::entry::start("lanza", || run(args))
 }
 
-fn run() -> Result<i32, Box<dyn Error>> {
+fn run(args: impl Iterator<Item = String>) -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
-    // `args()` would panic on an argument that is not UTF-8.
-    let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     let (mode, prompt, font_arg) = match args::parse(args, m)? {
         Asked::Open { mode, prompt, font } => (mode, prompt, font),
         Asked::Help => {
