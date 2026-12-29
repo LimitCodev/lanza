@@ -4,6 +4,7 @@
 press.py 24 37+25        presses keys by their code: q, then Ctrl+W. xdotool cannot be used where a layout matters: before each
                          key it goes back to the first one.
 press.py window TITLE    is a window with no title but WM_NAME, and the only one that the root tells of. Until killed.
+press.py own TEXT TEXT   has the primary selection and the clipboard, and gives those texts to whoever asks. Until killed.
 """
 import os
 import socket
@@ -60,6 +61,21 @@ if sys.argv[1] == "window":
     print("ready", flush=True)
     time.sleep(60)
     sys.exit()
+
+if sys.argv[1] == "own":
+    s.sendall(struct.pack("=BBHIIhhHHHHII", 1, 0, 8, mine, root, 0, 0, 9, 9, 0, 0, 0, 0))
+    has = dict(zip((1, atom(b"CLIPBOARD")), map(os.fsencode, sys.argv[2:])))
+    for selection in has:
+        s.sendall(struct.pack("=BxHIII", 22, 4, mine, selection, 0))
+    utf8 = atom(b"UTF8_STRING")
+    print("ready", flush=True)
+    while True:
+        event = read(32)
+        if event[0] == 30:
+            when, _, to, selection, target, name = struct.unpack("=6I", event[4:28])
+            prop(to, name, utf8, 8, has[selection])
+            answer = struct.pack("=BxH5I8x", 31, 0, when, to, selection, target, name)
+            s.sendall(struct.pack("=BBHII", 25, 0, 11, to, 0) + answer)
 
 s.sendall(struct.pack("=BxHHxx5s3x", 98, 4, 5, b"XTEST"))
 xtest = read(32)[9]

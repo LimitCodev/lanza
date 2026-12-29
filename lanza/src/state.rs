@@ -35,6 +35,10 @@ pub enum Key {
         ctrl: bool,
         shift: bool,
     },
+    /// The primary selection, what is selected in some window, or else the clipboard. The screen answers later, with the text.
+    Paste {
+        primary: bool,
+    },
     Quit,
 }
 
@@ -158,6 +162,14 @@ impl State {
         }
     }
 
+    /// Types the first line of `text`, but for its control characters.
+    pub fn paste(&mut self, text: &str) -> Out {
+        self.error = None;
+        let line = text.lines().next().unwrap_or_default();
+        self.query.extend(line.chars().filter(|c| *c == '\t' || !c.is_control()));
+        self.edited()
+    }
+
     fn press(&mut self, k: Key) -> Out {
         let raw_ok = matches!(self.mode, Mode::Cmds | Mode::Dmenu) && !self.query.trim().is_empty();
         match k {
@@ -194,6 +206,7 @@ impl State {
                 None if raw_ok => Out::Raw(self.query.clone()),
                 None => Out::Same,
             },
+            Key::Paste { .. } => Out::Same,
             Key::Quit => Out::Quit,
         }
     }
@@ -220,6 +233,16 @@ mod tests {
         assert_eq!((s.shown.len(), s.sel), (10, 0));
         s.key(Key::DelWord);
         assert_eq!((s.query.as_str(), s.shown.len()), ("", 20));
+    }
+
+    #[test]
+    fn of_what_is_pasted_the_first_line_is_typed() {
+        let mut s = st(Mode::Dmenu, 20);
+        s.key(Key::Char('i'));
+        assert_eq!(s.paste("te\u{1b}m1\t\r\nitem2\n"), Out::Redraw);
+        assert_eq!((s.query.as_str(), s.shown.len()), ("item1\t", 10));
+        s.paste("");
+        assert_eq!(s.query, "item1\t");
     }
 
     #[test]

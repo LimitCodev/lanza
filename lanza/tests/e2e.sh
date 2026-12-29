@@ -44,6 +44,7 @@ run() {
     for k in "$@"; do
         case $k in
             type:*) xdotool type --delay 20 "${k#type:}" ;;
+            wait) sleep 0.2 ;; # Another program answers.
             codes:*) read -ra codes <<< "${k#codes:}"; "$here/press.py" "${codes[@]}" ;;
             *) xdotool key "$k" ;;
         esac
@@ -108,6 +109,19 @@ client() {
 # Not picked, it would stay open, and `run` would end it: 124.
 client window $'caf\xe9 without its new name'
 run windows_older_title '' '' 0 windows -- type:cafe Return
+kill $other; wait $other 2> /dev/null
+
+client own $'dos\nuno' $'tres\nuno'
+run paste_clipboard 'uno\ndos\ntres\n' tres 0 dmenu -- ctrl+v wait Return
+run paste_primary 'uno\ndos\ntres\n' dos 0 dmenu -- shift+Insert wait Return
+run paste_as_in_dmenu 'uno\n' 'x dostres' 0 dmenu -- type:'x ' ctrl+y wait ctrl+shift+y wait Return
+run paste_password '' tres 0 dmenu -P -- ctrl+v wait Return
+kill $other; wait $other 2> /dev/null
+run paste_of_nobody 'uno\n' uno 0 dmenu -- ctrl+v wait Return
+# 4 KB at most, and no half of a letter.
+many() { printf 'a'; printf 'é%.0s' $(seq "$1"); }
+client own '' "$(many 3000)"
+run paste_cut '' "$(many 2047)" 0 dmenu -- ctrl+v wait Return
 kill $other; wait $other 2> /dev/null
 
 # Fake terminals that write down what they are given, on a PATH with nothing else, and picks that do not start: the window

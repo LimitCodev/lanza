@@ -113,6 +113,7 @@ fn serve(screen: &mut dyn Screen, start: Start) -> Result<i32, Box<dyn Error>> {
                 Out::Same
             }
             In::Key(key) => st.key(key),
+            In::Paste(text) => st.paste(&text),
             In::Click(button, x, y) => click(&mut st, &l, button, x, y),
             In::Gone => Out::Quit,
             In::Nothing => Out::Same,
