@@ -105,8 +105,8 @@ check unreadable_then_readable "$(fake --search zzhidden | tail -1 | cut -f2)" z
 fpath=$'/\xff':$fpath; check path_not_utf8 "$(row zzp)" "cmd	/a/zzp	also /b/zzp (shadowed)"
 ln -s ../gone/zz "$tmp/b/zzdangling"
 check dangling "$(row zzdangling)" "missing	-	/b/zzdangling is a link to ../gone/zz, which is not there"
-ln -s . "$tmp/b/zzdir"; ln -s zzself "$tmp/b/zzself"
-check not_dangling "$(row zzdir) $(row zzself)" "missing	-	- missing	-	-"
+ln -s . "$tmp/b/zz-no-dir"; ln -s zz-itself "$tmp/b/zz-itself"
+check not_dangling "$(row zz-no-dir) $(row zz-itself)" "missing	-	- missing	-	-"
 check dangling_by_path "$(row "$tmp/b/zzdangling")" "missing	-	/b/zzdangling is a link to ../gone/zz, which is not there"
 # There, but where a shell that read no startup file does not look: the newest version first, no copy twice.
 home=$tmp/home; at() { install -Dm755 "$tmp/a/zzp" "$home/$1"; }
