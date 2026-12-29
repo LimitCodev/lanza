@@ -43,7 +43,8 @@ jobs:
             sway cage wtype grim foot libxkbcommon-dev libxkbcommon-tools
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          toolchain: stable
+          # By number: the lints of a new one are for a commit of its own.
+          toolchain: 1.101.0
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -60,6 +61,24 @@ jobs:
           name: arches-${{ matrix.on }}
           path: target/arches-*
           if-no-files-found: error
+  oldest:
+    # The Rust that the README asks for.
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-24.04, ubuntu-24.04-arm]
+    name: Rust 1.88${{ matrix.on == 'ubuntu-24.04-arm' && ', aarch64' || '' }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.88.0
+      - run: cargo build --locked --release -p lsinstalled
+      - run: LSINSTALLED_STD=1 cargo build --locked --release -p lsinstalled
   same:
     name: x86_64 and aarch64 say the same
     needs: check

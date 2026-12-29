@@ -9,11 +9,16 @@ export XDG_CACHE_HOME=$tmp/cache
 # How the kernel is asked for a process: `aarch64` has no fork.
 fork=fork; [ "$(uname -m)" = x86_64 ] || fork=clone
 check() { if [ -z "$2" ]; then echo "ok   $1"; else printf 'FAIL %s:\n%s\n' "$1" "$2"; fails=$((fails + 1)); fi; }
-# How "$@" differs from the answer of a quiet run.
-differs() { "$@" 2>&1 | diff "$tmp/truth" - | head -5; }
+truth() { taskset -c "$one" "$bin" --audit --all 2>&1; }
+# How "$@" differs from the answer of a quiet run; from a new one when the machine changed meanwhile.
+differs() {
+    "$@" > "$tmp/said" 2>&1; cmp -s "$tmp/truth" "$tmp/said" && return
+    truth > "$tmp/now"; cmp -s "$tmp/truth" "$tmp/now" || { echo "audit: the machine changed: again" >&2; mv "$tmp/now" "$tmp/truth"; "$@" > "$tmp/said" 2>&1; }
+    diff "$tmp/truth" "$tmp/said" | head -5
+}
 
 one=$(taskset -cp $$ | sed 's/.*[ ,-]//')
-taskset -c "$one" "$bin" --audit --all > "$tmp/truth" 2>&1
+truth > "$tmp/truth"
 grep -q '^total' "$tmp/truth" || { cat "$tmp/truth"; echo "audit: no answer"; exit 1; }
 here=$(nproc) most=$((here < 8 ? here : 8))
 check audit_as_one_processor_answers "$(differs "$bin" --audit --all)"

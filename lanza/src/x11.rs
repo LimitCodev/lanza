@@ -6,12 +6,18 @@ use crate::{
     keys,
     layout::Layout,
     screen::{In, Res, Screen},
-    state::State,
+    state::{Key, State},
     wm,
     xwin::{Grab, RenderAsk, Xwin},
 };
 use lsinstalled::item::Item;
-use x11rb::{connection::Connection as _, protocol::Event};
+use x11rb::{
+    connection::Connection as _,
+    protocol::{
+        Event,
+        xproto::{AtomEnum, ConnectionExt as _, SelectionNotifyEvent, Timestamp},
+    },
+};
 
 pub struct X11<'a> {
     x: &'a Xwin,
@@ -30,6 +36,32 @@ impl<'a> X11<'a> {
     }
 }
 
+/// How much of a text is pasted: 4 KB, in the units of four bytes that the server counts.
+const PASTED: u32 = 1024;
+
+impl X11<'_> {
+    /// Asks whoever has the selection for its text. The answer comes as an event, or never: nothing waits for it.
+    fn ask(&self, primary: bool, time: Timestamp) -> Res<In> {
+        let (c, win) = (&self.x.conn, self.x.win);
+        let atom = |name: &[u8]| Res::Ok(c.intern_atom(false, name)?.reply()?.atom);
+        let from = if primary { AtomEnum::PRIMARY.into() } else { atom(b"CLIPBOARD")? };
+        // Any property of this window does to put it in.
+        c.convert_selection(win, from, atom(b"UTF8_STRING")?, AtomEnum::CUT_BUFFE_R0, time)?;
+        c.flush()?;
+        Ok(In::Nothing)
+    }
+
+    /// The text that came. None without an owner, or from one that has no text or sends it piece by piece, as a very long one.
+    fn pasted(&self, e: &SelectionNotifyEvent) -> Res<In> {
+        if e.property != u32::from(AtomEnum::CUT_BUFFE_R0) {
+            return Ok(In::Nothing);
+        }
+        let r = self.x.conn.get_property(true, self.x.win, e.property, e.target, 0, PASTED)?.reply()?;
+        // Up to the first bytes that are no text: the last ones, when it was cut.
+        Ok(In::Paste(r.value.utf8_chunks().next().map_or("", |c| c.valid()).to_owned()))
+    }
+}
+
 impl Screen for X11<'_> {
     fn layout(&mut self) -> Res<Layout> {
         Ok(self.l.clone())
@@ -45,8 +77,12 @@ impl Screen for X11<'_> {
             Event::Expose(e) if e.count == 0 => In::Expose,
             Event::KeyPress(k) => {
                 let state = k.state.into();
-                keys::key(self.x.keymap.sym(k.detail, state), state).map_or(In::Nothing, In::Key)
+                match keys::key(self.x.keymap.sym(k.detail, state), state) {
+                    Some(Key::Paste { primary }) => self.ask(primary, k.time)?,
+                    key => key.map_or(In::Nothing, In::Key),
+                }
             }
+            Event::SelectionNotify(e) => self.pasted(&e)?,
             Event::ButtonPress(b) => In::Click(b.detail, (b.root_x - self.x.x).into(), (b.root_y - self.x.y).into()),
             _ => In::Nothing,
         })

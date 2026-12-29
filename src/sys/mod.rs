@@ -64,6 +64,16 @@ pub mod process {
     pub use super::call::{exit, getpid as id};
 }
 
+/// What the kernel says that the processor has.
+#[cfg(target_arch = "aarch64")]
+pub mod processor {
+    pub fn sha256() -> bool {
+        const HWCAP: usize = 16;
+        const SHA2: usize = 1 << 6;
+        super::env::told(HWCAP).is_some_and(|has| has & SHA2 != 0)
+    }
+}
+
 pub mod thread {
     pub use super::{call::sleep, split::split};
 }

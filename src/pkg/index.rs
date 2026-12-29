@@ -16,7 +16,7 @@ use crate::sys::{
     os::unix::fs::FileExt as _,
 };
 
-const MAGIC: &str = "lsinstalled-pkgs 6";
+const MAGIC: &str = "lsinstalled-pkgs 7";
 /// The size at which a block is full. A line takes 60 bytes; a longer one makes a longer block.
 const BLOCK: usize = 4096;
 

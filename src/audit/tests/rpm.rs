@@ -145,6 +145,7 @@ fn one(name: &[u8], sum: &str, algo: u32, verify: u32) -> Vec<u8> {
         numbers(1116, &[0]),
         (1117, 8, 1, [name, b"\0"].concat()),
         words(1118, &["/usr/bin/"]),
+        words(5010, &["cap_net_raw=ep"]),
         numbers(5011, &[algo]),
     ])
 }
@@ -178,6 +179,8 @@ fn owners_digests_not_known_and_names_that_are_not_text() {
     assert_eq!(told(one(b"n\xff", &good, 8, 64)), ("mode 0600, was 0644".into(), 0));
     assert_eq!(told(one(b"n\xff", &good, 8, 2)), ("6 bytes, was 4".into(), 0));
     assert_eq!(told(one(b"n\xff", &good, 8, 1)), ("its content differs".into(), 0));
+    // It lacks what was recorded, which is not told. What it has besides takes root to try: `tests/powers.sh` does.
+    assert_eq!(told(one(b"n\xff", &good, 8, 256)), (String::new(), 0));
 }
 
 const DB: &[u8] = include_bytes!("../../../tests/data/rpmaudit.sqlite");

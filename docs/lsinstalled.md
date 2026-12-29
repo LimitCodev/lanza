@@ -48,7 +48,7 @@ A name is tried in this order, and the first that fits answers:
    several, one whose program is there. When the program is gone, or is not on `PATH`, 4 and 5 are tried first; then `path` is
    `-` and the note says which.
 4. **A program** of that name in another case: `cmd`, with `runs as Xorg` in the note.
-5. **An installed package**: `pkg`, of the four databases or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
+5. **An installed package**: `pkg`, of the system's database or, by its exact name, a Flatpak app or runtime, a snap or a Homebrew formula. The note lists the programs it brings, `runs as rg`, or `no programs`.
    Where several versions are installed side by side, as rpm does with kernels, the newest is told and it ends with `also installed:` and the others.
 6. Otherwise `missing`. When the program is where nvm, rustup, cargo, pyenv, conda, Go, Homebrew and their like keep theirs, in
    `/usr/local`, `/opt` or `/usr/lib/jvm`, or in a system directory that `PATH` leaves out, the note says so: `there, but not on PATH:
@@ -58,7 +58,8 @@ A name is tried in this order, and the first that fits answers:
    with the reason: `there, but not on PATH, and does not run: PATH: its loader is not there: ...`. The same is said of a
    Homebrew formula or a snap, which are `pkg` all the same, and beside a program on `PATH` that is `noexec`. The list of places is in
    `src/offpath.rs`. If a search would show something, the note names up to three, `partial matches: codium, vscodium`, or says how many:
-   `partial matches: 9, see lsinstalled --search code`, quoted where a shell needs it. A name with spaces or with a version (`python>=3.10`, `git@2`) is told to be one, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine
+   `partial matches: 9, see lsinstalled --search code`, quoted where a shell needs it. A name with spaces, with a version (`python>=3.10`, `git@2`), with an architecture as dpkg and dnf list it (`libc6:amd64`, `zlib.x86_64`) or with the repository of
+   pacman or the category of Portage (`extra/ripgrep`) is told to be one, a link on `PATH` that leads to nothing is told with where it led, and a directory of `PATH` that this user cannot look into is named: the program may be there. With `-` there, no program or app has it in its name. On a machine
    whose packages are not read, as Clear Linux, one with an rpm database in an older format, or one whose Nix store this user cannot list, the note adds `swupd
    packages are not read: it may be one`: there, `missing` is about programs and apps only.
    A database that is damaged, half written or not readable by this user says `the package database could not be read whole: it may be a package`.
@@ -222,6 +223,8 @@ answer follows its journal and nothing is cached.
 - rpm's packages are read in the three forms its database has had: SQLite (Fedora, RHEL 9 and later), its own (openSUSE) and
   Berkeley DB (RHEL 7 and 8, Amazon Linux 2). In the last two only rpm's lock tells that it is
   writing, and an answer says then that they could not be read whole: where the lock cannot be seen, as from another container, a package can be missed meanwhile.
+- On rpm a file that one package names without bringing it (`%ghost`) is that package's. One that several name, as each Java does `java`, a link that
+  `alternatives` makes, is of the package that the link leads to, as on Debian; `rpm -qf` names them all.
 - A Gentoo package is told and found without its category: `bash`, not `app-shells/bash`. Those of `acct-user`, `acct-group`,
   `app-alternatives` and `virtual` keep it where they own a file and in `--state`, and are not found by name: `acct-user/man` is not `man`.
 - The packages of Clear Linux (swupd) are not read, and a missing name says so.

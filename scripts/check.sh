@@ -63,6 +63,7 @@ command_() {
     step "contract, built with other flags"
     RUSTFLAGS="-C force-frame-pointers=yes" $nice cargo build --locked --release -p lsinstalled --target-dir target/packager
     if command -v strace > /dev/null; then tests/contract.sh target/packager/release/lsinstalled; else skip "strace"; fi
+    step "noise"; $nice python3 tests/noise.py target/release/lsinstalled 40
     # Told, not judged: another program on the machine would fail it. The second of each pair is on std, which has no --root.
     step "times"
     cc -O2 -Wall -Wextra -Werror -o target/cost bench/cost.c
@@ -83,6 +84,7 @@ audit() {
 std() {
     export LSINSTALLED_STD=1 CARGO_TARGET_DIR=target/std
     step "tests on std"; $nice cargo test --locked --release -p lsinstalled
+    $nice cargo test --locked --release -p lsinstalled --lib how_fast -- --ignored
     build -p lsinstalled
     bin=target/std/release/lsinstalled
     step "cli";      tests/cli.sh $bin; tests/state.sh $bin

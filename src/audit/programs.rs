@@ -1,7 +1,11 @@
 //! The programs in the directories of `PATH`: those no package owns, and those that do not run. Every file that can be run
 //! is looked at.
 
-use super::{Kind, Row, caps, check::Audit};
+use super::{
+    Kind, Row, caps,
+    check::Audit,
+    dirs::{NOBODY, strangers},
+};
 use crate::sys::prelude::*;
 use crate::sys::{
     call, fs,
@@ -43,6 +47,15 @@ fn refused(file: &Path) -> Option<&'static str> {
     call::mounted(file, call::NOSUID).then_some("its mount does not allow")
 }
 
+/// What the mark of setuid or setgid does: nothing for a user that has no number in this container.
+fn marked(who: &str, id: u32, known: bool, refused: Option<&str>) -> String {
+    match refused {
+        _ if !known => format!("marked to run as a {who} that is not known here, which the kernel does not do"),
+        None => format!("runs as {who} {id} whoever starts it"),
+        Some(why) => format!("marked to run as {who} {id}, which {why}"),
+    }
+}
+
 /// What `file` gives to whoever starts it, or lets anyone do to it.
 pub fn rights(file: &Path) -> Vec<String> {
     let mut notes = Vec::new();
@@ -50,10 +63,8 @@ pub fn rights(file: &Path) -> Vec<String> {
         let mode = m.permissions().mode();
         for (bit, who, id) in [(0o4000, "user", m.uid()), (0o2000, "group", m.gid())] {
             if mode & bit != 0 {
-                notes.push(match refused(file) {
-                    None => format!("runs as {who} {id} whoever starts it"),
-                    Some(why) => format!("marked to run as {who} {id}, which {why}"),
-                });
+                let known = id != NOBODY || strangers(Path::new("/")).is_none();
+                notes.push(marked(who, id, known, refused(file)));
             }
         }
         if let Some((powers, whose)) = caps::of(file) {
@@ -85,4 +96,13 @@ pub fn beside(file: &Path, path: &str) -> String {
         _ => {}
     }
     notes.join("; ")
+}
+
+#[cfg(test)]
+#[test]
+fn whom_a_marked_program_runs_as() {
+    assert_eq!(marked("user", 0, true, None), "runs as user 0 whoever starts it");
+    assert_eq!(marked("group", 5, true, Some("x")), "marked to run as group 5, which x");
+    let unknown = "marked to run as a user that is not known here, which the kernel does not do";
+    assert_eq!(marked("user", 65534, false, None), unknown);
 }

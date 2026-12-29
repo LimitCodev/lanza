@@ -8,9 +8,9 @@
 //! database kept on the same disk; `deep` leaves the times aside.
 
 use super::{
-    Kind, Row,
+    Kind, Row, caps,
     digest::{Digest, of, of_file},
-    dirs::{directory, nobody, other},
+    dirs::{directory, leads, other, strangers, text},
     times::{Installed, date},
 };
 use crate::sys::prelude::*;
@@ -46,6 +46,8 @@ pub struct File<'a> {
     /// User and group.
     pub owner: (Option<u32>, Option<u32>),
     pub size: Option<u64>,
+    /// The powers of root recorded for it, a bit each.
+    pub powers: Option<u64>,
     /// Whether it is configuration, meant to be edited.
     pub config: bool,
 }
@@ -89,21 +91,9 @@ enum Verdict {
     Unread(&'static str),
 }
 
-pub fn text(b: &[u8]) -> Cow<'_, str> {
-    String::from_utf8_lossy(b)
-}
-
-/// Where a link leads.
-pub fn leads(p: &Path) -> Vec<u8> {
-    fs::read_link(p).map(|t| call::as_bytes(&t).to_vec()).unwrap_or_default()
-}
-
 impl<'r> Audit<'r> {
     pub fn new(root: &'r Path, deep: bool) -> Self {
-        let here = |p| root::outside(|| fs::read_to_string(p).unwrap_or_default());
-        let (users, kernel) = (here("/proc/self/uid_map"), here("/proc/sys/kernel/osrelease"));
-        let usr = fs::metadata(root.join("usr")).map(|m| m.uid());
-        Audit::empty(root, deep, nobody(&users, &kernel, usr.ok()))
+        Audit::empty(root, deep, strangers(root))
     }
 
     /// One that has found nothing yet, of the same machine.
@@ -253,6 +243,10 @@ impl<'r> Audit<'r> {
         if let Some(was) = f.mode.filter(|was| file && !matches!(f.is, Is::Link(_)) && *was != mode) {
             edited &= mode & !was == 0;
             notes.push(format!("mode {mode:04o}, was {was:04o}"));
+        }
+        if let Some(n) = f.powers.filter(|_| file).and_then(|was| caps::added(p, was)) {
+            edited = false;
+            notes.push(n);
         }
         for (what, now, was) in [("owner", m.uid(), f.owner.0), ("group", m.gid(), f.owner.1)] {
             if let Some((now, was)) = other(now, was, self.nobody) {

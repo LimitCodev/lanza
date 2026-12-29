@@ -15,8 +15,6 @@ command they still ran.
 3. **Another round with agents** on the present command line.
 4. **Read-only system images.** Where a file system gives every file the same ctime (some erofs and squashfs images), a new
    image could leave a stamp as it was. To be seen on Fedora Atomic before anything is changed.
-5. **SHA-256 with the instructions of `aarch64`.** An audit there reads files with the plain code; on `x86_64` the processor's own are five
-   times as fast.
 6. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
@@ -28,7 +26,7 @@ command they still ran.
 8. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
 9. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
-   click outside closes lanza on X11 only.
+   click outside closes lanza on X11 only, and paste works there only.
 10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer

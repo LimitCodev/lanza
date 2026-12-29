@@ -26,7 +26,7 @@ printf '[Desktop Entry]\nName=\xff\xfe\nType=Application\nExec=x\n' > "$d/share/
 "$std" --all 2> /dev/null | tail -n +2 | cut -f2,3 | tr '\t' '\n' | sort -u | grep -v '^-$' > "$tmp/names" || true
 mapfile -t some < <(shuf -n 60 --random-source="$std" "$tmp/names")
 long=$(printf 'x%.0s' $(seq 3000))
-calls=0 with=()
+calls=0 moved=0 with=()
 # Runs both with "$@", in the environment `with`; twice, so that the second finds caches.
 both() {
     local b
@@ -35,6 +35,11 @@ both() {
         [ $b = std ] || continue
         # Each time, not only the last: the first is the one without caches.
         if ! cmp "$tmp/bare" "$tmp/std" || ! cmp "$tmp/bare.err" "$tmp/std.err"; then
+            # The machine may have changed between the two, as a network that writes /etc/resolv.conf: then the first says it now too.
+            # Without what the one that failed left in its cache, which could put it right.
+            rm -rf "$tmp"/cache-*
+            env "${with[@]}" XDG_CACHE_HOME="$tmp/cache-bare" "$bare" "$@" > "$tmp/later" 2> /dev/null < /dev/null || echo "exit $?" >> "$tmp/later"
+            if [ $((moved += 1)) -le 5 ] && ! cmp -s "$tmp/bare" "$tmp/later"; then echo "twins: the machine changed: again"; both "$@"; return; fi
             echo "twins: they differ on: $*" | head -c 300; diff "$tmp/bare" "$tmp/std" | head -5; exit 1
         fi
     done

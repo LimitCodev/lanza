@@ -559,8 +559,11 @@ By how many processes share it, on 16 processors, medians of 9 alternating round
 Hence eight at most. What sharing costs the other answers: `git` 348 -> 350 us, a missing name 909 -> 916 us, `--state` 9.09 -> 9.14 ms. The
 binary is 1009 -> 1044 KB. Beside debsums, paccheck and paketkoll: [audit.md](audit.md#against-the-other-tools).
 
-`--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
+`--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the `unsafe` calls outside
 `src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.
+
+The same on `aarch64`, on GitHub's `ubuntu-24.04-arm` runner, the least of 20 rounds: 1 MB takes 0.63 ms with the processor's instructions and
+3.66 ms without them. `scripts/check.sh std` prints both times wherever it runs.
 
 What it costs the other answers, medians of 1500 alternating rounds against the binary before it: the binary is 617 KB -> 771 KB.
 
@@ -659,6 +662,9 @@ One attribute more is read of each program that runs. `bench/cost.c`, medians of
 microseconds, on an idle Ryzen 7 5825U, December 2026: `sh` 365 before and 371 after, eight programs 557 and 566. Without it the answer was
 wrong: in a container as podman makes it, the kernel refused 16 of the 40 programs marked in different ways, and all were `cmd`.
 
+The audit compares them with what rpm recorded: one `getxattr` for each file that can have them, 4 747 of the 34 003 recorded in Fedora's image. There
+`--audit` takes 54.2 ms instead of 52.7, and 53.3 instead of 51.3 when asked again (medians of 30 alternating rounds, a laptop with other work).
+
 ## Without std on `aarch64` too
 
 On GitHub's ARM runner (Ubuntu 24.04), the command against the same source on std and a static C library. Medians of 500 alternating
@@ -722,6 +728,24 @@ fuzzel 16.6. At rest lanza takes 3.0 MB and no processor time. The binary is 79 
 
 What each key types is read from the keymap text without libxkbcommon. Over 603 layouts and variants of xkeyboard-config, 212 answers of
 1,504,230 differ, 198 of them in two Tamil layouts and two for Braille.
+
+## Long lines, passwords and paste in lanza
+
+Before and after long lines were measured only as far as the window is wide, `-P`, paste and the rest of that day, on Xvfb at 1280x800 in one
+container on 4 processors. The long lines are as those of a clipboard's history: 300, a third of them of 20 KB, and one of 1 MB. Two rounds,
+medians of 150 starts of each binary in alternation (60 with the long lines), to the first frame handed over; a key is processor time of lanza,
+the mean of 40, three times:
+
+| | before | after |
+|---|---|---|
+| start, `lanza commands` | 1.97, 2.04 ms | 1.97, 2.02 ms |
+| start, 300 short lines | 1.96, 1.92 ms | 1.98, 1.92 ms |
+| start, long lines | 9.1, 9.0 ms | 7.7, 8.0 ms |
+| a key, short lines | 124, 105, 117 us | 119, 111, 120 us |
+| a key, long lines | 708, 717, 694 us | 174, 177, 193 us |
+| memory, `lanza commands` | 2272 KB | 2180, 2188 KB |
+
+The laptop was at 80 to 88 °C with other work, the same for both. The binary is 9 KB bigger, 2039 KB.
 
 ## Where programs of no package come from
 

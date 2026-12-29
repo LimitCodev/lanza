@@ -2,8 +2,9 @@
 //! Nothing says when a file came into its place: every one is read.
 
 use super::{
-    check::{Audit, File, Is, leads},
+    check::{Audit, File, Is},
     digest::{Algo, Digest, of},
+    dirs::leads,
     globs::Globs,
 };
 use crate::pkg::db::xbps::{entries, files_of, packages, whole};
@@ -44,7 +45,15 @@ pub fn audit(a: &mut Audit) {
                     };
                     let size = e.size.filter(|_| !e.moving);
                     let config = e.part == "conf_files";
-                    File { path: path.into_bytes().into(), is, mode: None, owner: (None, None), size, config }
+                    File {
+                        path: path.into_bytes().into(),
+                        is,
+                        mode: None,
+                        owner: (None, None),
+                        size,
+                        powers: None,
+                        config,
+                    }
                 })
                 .collect();
             a.package((p.name, p.version), None, &files, |f| left_out.fits(f));

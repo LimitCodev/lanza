@@ -113,6 +113,8 @@ fn a_desktop_file_is_hidden_by_its_own_group_alone() {
     is("");
     m.put("/home/me/.config/autostart/x.desktop", "[Desktop Entry]\nExec=x\n[A]\n[Desktop Entry]\nHidden = true\n");
     is(": not this one, it is Hidden");
+    m.put("/home/me/.config/autostart/x.desktop", "[Desktop Entry]\nExec=x\nHidden=1\n");
+    is(": not this one, it is Hidden");
 }
 
 #[test]

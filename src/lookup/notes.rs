@@ -50,11 +50,57 @@ pub fn partial(query: &str, apps: &[Item], progs: &[(String, usize)]) -> Option<
 pub fn odd(query: &str) -> Option<String> {
     // As npm and Homebrew write it.
     let at = query.rfind('@').filter(|i| query[i + 1..].starts_with(|c: char| c.is_ascii_digit()));
-    if let Some(i) = query.find(['<', '>', '=']).or(at).filter(|i| *i > 0) {
-        let name = query[..i].trim_end_matches(['~', '!', ' ']);
-        return Some(format!("names are asked without a version: lsinstalled {}", out::shell(name)));
+    let version = query.find(['<', '>', '=']).or(at).filter(|i| *i > 0);
+    let mut name = version.map_or(query, |i| query[..i].trim_end_matches(['~', '!', ' ']));
+    let mut without = if version.is_some() { "a version" } else { "" };
+    // `libc6:amd64` as dpkg lists it, `zlib.x86_64` as dnf does. No package has a space in its name.
+    let plain = |n: &str| !n.is_empty() && !n.contains(char::is_whitespace);
+    if let Some((n, _)) = name.rsplit_once([':', '.']).filter(|(n, arch)| plain(n) && ARCHES.contains(arch)) {
+        name = n;
+        without = if version.is_some() { "a version or an architecture" } else { "an architecture" };
+        // `bash-5.2.26-3.fc40.x86_64`, as rpm lists it.
+        let mut parts = n.rsplitn(3, '-');
+        let digit = |p: Option<&str>| p.is_some_and(|p| p.starts_with(|c: char| c.is_ascii_digit()));
+        if let (true, true, Some(n)) = (digit(parts.next()), digit(parts.next()), parts.next()) {
+            (name, without) = (n, "a version or an architecture");
+        }
+    }
+    if !without.is_empty() {
+        // Whoever asks for one of i386 must not take the answer for it.
+        let which = if without.ends_with("architecture") { ", and the answer does not tell which it is" } else { "" };
+        return Some(format!("names are asked without {without}{which}: lsinstalled {}", out::shell(name)));
     }
     query.contains(char::is_whitespace).then(|| "asked as one name, with its spaces".into())
+}
+
+/// As dpkg, rpm and pacman call them; `all`, `any` and `noarch` are packages for every one.
+const ARCHES: [&str; 18] = [
+    "amd64", "x86_64", "arm64", "aarch64", "i386", "i486", "i586", "i686", "armhf", "armel", "armv7hl", "ppc64el",
+    "ppc64le", "riscv64", "s390x", "all", "any", "noarch",
+];
+
+/// For a file that is not there: `extra/ripgrep`, as pacman lists a package with its repository, or `app-shells/bash`, with its category.
+pub fn listed(query: &str) -> Option<String> {
+    let (repository, name) = query.split_once('/').filter(|(_, n)| !n.is_empty() && !n.contains('/'))?;
+    // Those of Gentoo whose packages are not found by name: `acct-user/man` is not `man`.
+    let apart = ["acct-user", "acct-group", "app-alternatives", "virtual"].contains(&repository);
+    let known = ["core", "extra", "multilib", "aur", "local"].contains(&repository)
+        || !repository.starts_with('.') && !apart && Path::new("/var/db/pkg").join(repository).is_dir();
+    // `core/main.c` where there is a `core` is a file that is not there.
+    let known = known && !Path::new(repository).is_dir();
+    known.then(|| format!("asked as a file; a package is asked by its name alone: lsinstalled {}", out::shell(name)))
+}
+
+/// For a missing name, the link of that name that leads to nothing: the first in `dirs`, or `query` itself when it is a path.
+pub fn dangling(query: &str, dirs: &[String]) -> Option<String> {
+    let paths =
+        if query.contains('/') { vec![query.into()] } else { dirs.iter().map(|d| format!("{d}/{query}")).collect() };
+    let nowhere = |p: &String| fs::metadata(p).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+    let (link, to) = paths
+        .into_iter()
+        .filter(nowhere)
+        .find_map(|p: String| Some((fs::read_link(&p).ok()?, p)).map(|(to, p)| (p, to)))?;
+    Some(format!("{} is a link to {}, which is not there", out::name(&link), out::name(&to.display().to_string())))
 }
 
 /// Where the link `path` of one package leads to a program of another, whose version is the one that runs: Arch's `java`
@@ -109,5 +155,31 @@ pub fn unowned(out: &mut [Answer]) {
         };
         let notes: Vec<String> = a.note.take().into_iter().chain(origin).chain(why.map(str::to_owned)).collect();
         a.note = (!notes.is_empty()).then(|| notes.join("; "));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_that_no_program_has() {
+        let odd = |q| odd(q).unwrap_or_default();
+        let say = |what: &str, n: &str| {
+            format!("names are asked without {what}, and the answer does not tell which it is: lsinstalled {n}")
+        };
+        let (arch, both) = (|n| say("an architecture", n), |n| say("a version or an architecture", n));
+        assert_eq!(odd("libc6:amd64"), arch("libc6"));
+        assert_eq!(odd("libc6:amd64=2.36"), both("libc6"));
+        assert_eq!(odd("bash-5.2.26-3.fc40.x86_64"), both("bash"));
+        assert_eq!(odd("java-21-openjdk.x86_64"), arch("java-21-openjdk"));
+        assert_eq!(odd("a b.x86_64"), "asked as one name, with its spaces");
+        assert_eq!(odd("git@2"), "names are asked without a version: lsinstalled git");
+        for q in [":amd64", ".all", "python3.12", "app.desktop", "é:x", "install.sh", "@scope"] {
+            assert_eq!(odd(q), "", "{q}");
+        }
+        for q in ["extra/", "extra/a/b", "src/main.rs", "/usr/bin/git", "./extra", "../x", "virtual/man"] {
+            assert_eq!(listed(q), None, "{q}");
+        }
     }
 }

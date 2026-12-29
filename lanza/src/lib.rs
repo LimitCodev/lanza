@@ -1,6 +1,7 @@
 //! lanza as a library: every module, so the binary and the tests in `tests/` see the same code. The lists of apps and
 //! programs, and the matching, come from `lsinstalled`.
 
+pub mod args;
 pub mod canvas;
 pub mod draw;
 pub mod face;

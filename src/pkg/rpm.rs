@@ -27,6 +27,9 @@ const NAME: u32 = 1000;
 const VERSION: u32 = 1001;
 const RELEASE: u32 = 1002;
 const EPOCH: u32 = 1003;
+/// What each file is to its package, and the mark of one that it names and does not bring.
+pub const FLAGS: u32 = 1037;
+pub const GHOST: u32 = 64;
 const DIR_INDEXES: u32 = 1116;
 const BASE_NAMES: u32 = 1117;
 const DIR_NAMES: u32 = 1118;
@@ -129,13 +132,15 @@ pub fn header(db: &Rpm, at: Cell, package: impl FnOnce(&Header) -> Option<()>) -
     }
 }
 
-/// Calls `package` with each installed package: name, version, and its files as (directory, name).
-pub fn packages(db: &Rpm, mut package: impl FnMut(&str, &str, &[(&str, &str)])) -> Option<()> {
+/// Calls `package` with each installed package: name, version, and its files as (directory, name, whether it only names it).
+pub fn packages(db: &Rpm, mut package: impl FnMut(&str, &str, &[(&str, &str, bool)])) -> Option<()> {
     headers(db, |h| {
         let (name, ver) = name(h)?;
         let files = files(h)?;
         let text = |s| str::from_utf8(s).unwrap_or_default();
-        package(name, &ver, &files.iter().map(|(d, f)| (text(d), text(f))).collect::<Vec<_>>());
+        let flags = h.numbers(FLAGS).into_iter().flatten().chain(core::iter::repeat(0));
+        let files = files.iter().zip(flags).map(|((d, f), flag)| (text(d), text(f), flag & GHOST != 0));
+        package(name, &ver, &files.collect::<Vec<_>>());
         Some(())
     })
 }

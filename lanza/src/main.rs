@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 use lanza::{
+    args::{self, Asked},
     font, history, layout, msg,
     screen::{In, Screen},
     state, term, view, wayland, x11, xwin,
@@ -25,51 +26,42 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// The C `main`, called by glibc's start code; `std::env::args` still works, as std reads them in `.init_array`.
+/// The C `main`, called by the C library's start code. The arguments are the ones it is given: std finds them by itself only
+/// with glibc.
 // SAFETY: `no_mangle` is unsafe because a second symbol of the same name would clash; this is the binary's only `main`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 #[cfg(not(test))]
-extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
-    lsinstalled::entry::start("lanza", run)
+extern "C" fn main(count: i32, given: *const *const std::ffi::c_char) -> i32 {
+    // SAFETY: the C library gives `count` texts ended by a NUL, which stay as long as the process.
+    let arg = |i| unsafe { std::ffi::CStr::from_ptr(*given.add(i)) };
+    // One that is not UTF-8 loses only its odd bytes.
+    let args = (0..usize::try_from(count).unwrap_or(0)).map(|i| arg(i).to_string_lossy().into_owned());
+    lsinstalled::entry::start("lanza", || run(args))
 }
 
-fn run() -> Result<i32, Box<dyn Error>> {
+fn run(args: impl Iterator<Item = String>) -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
-    let (mut mode, mut prompt, mut font_arg) = (Mode::Apps, None, None);
-    // `args()` would panic on an argument that is not UTF-8.
-    let mut args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "apps" | "drun" => mode = Mode::Apps,
-            "commands" | "comandos" | "run" => mode = Mode::Cmds,
-            "windows" | "ventanas" | "window" => mode = Mode::Wins,
-            "dmenu" | "-dmenu" => mode = Mode::Dmenu,
-            "-p" => prompt = args.next(),
-            "--font" | "--fuente" => font_arg = Some(args.next().ok_or(m.font_needs_path)?),
-            "-h" | "--help" => {
-                println!("{}", m.help);
-                return Ok(0);
-            }
-            "-V" | "--version" => {
-                println!("lanza {}", env!("CARGO_PKG_VERSION"));
-                return Ok(0);
-            }
-            // Ignored as the rest are, it would show the password on the screen.
-            "-P" | "-password" | "--password" if mode == Mode::Dmenu => return Err(m.no_password.into()),
-            // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
-            _ if mode == Mode::Dmenu => {}
-            _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help).into()),
+    let (mode, prompt, secret, font_arg) = match args::parse(args, m)? {
+        Asked::Open { mode, prompt, secret, font } => (mode, prompt, secret, font),
+        Asked::Help => {
+            println!("{}", m.help);
+            return Ok(0);
         }
-    }
+        Asked::Version => {
+            println!("lanza {}", env!("CARGO_PKG_VERSION"));
+            return Ok(0);
+        }
+    };
 
     // All of stdin before the window: lanza takes the keyboard with the window, and a slow producer would leave the
     // whole desktop without one until it ended.
-    let lines = if mode == Mode::Dmenu { Some(lines(m)?) } else { None };
+    // A password is not picked from any: nothing is read.
+    let lines = if mode == Mode::Dmenu && !secret { Some(lines(m)?) } else { None };
 
     // The font is found before the window opens, so a missing one never flashes an empty window.
     let font = font::find(font_arg.as_deref(), env("LANZA_FONT").as_deref())?;
-    let start = Start { mode, prompt, lines, font };
+    let start = Start { mode, prompt, secret, lines, font };
     let (backend, scale) = (env("LANZA_BACKEND"), env("LANZA_SCALE"));
     // Under Wayland an X11 window would open too, but without the keyboard.
     if matches!(backend.as_deref(), None | Some("wayland"))
@@ -92,6 +84,7 @@ fn run() -> Result<i32, Box<dyn Error>> {
 struct Start {
     mode: Mode,
     prompt: Option<String>,
+    secret: bool,
     lines: Option<Vec<Item>>,
     font: PathBuf,
 }
@@ -109,7 +102,7 @@ fn serve(screen: &mut dyn Screen, start: Start) -> Result<i32, Box<dyn Error>> {
     };
     let mut st = State::new(start.mode, items, start.prompt);
     let l = screen.layout()?;
-    st.msg = msg::get();
+    (st.msg, st.secret) = (msg::get(), start.secret);
     st.rows = l.rows;
 
     let mut failed = false;
@@ -120,6 +113,7 @@ fn serve(screen: &mut dyn Screen, start: Start) -> Result<i32, Box<dyn Error>> {
                 Out::Same
             }
             In::Key(key) => st.key(key),
+            In::Paste(text) => st.paste(&text),
             In::Click(button, x, y) => click(&mut st, &l, button, x, y),
             In::Gone => Out::Quit,
             In::Nothing => Out::Same,

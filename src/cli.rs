@@ -40,8 +40,8 @@ name, in the order asked, under a header; fields separated by tabs, '-' when emp
 
 --agents prints: kind path package version note    and always ends with a line of kind total
   Of this user and the system, or of the projects in DIR...: look at one before opening it. Nothing is started or judged
-  kind: hook (run at some moment) | task (run when an editor opens the folder) | server (of MCP) | plugin | allowed (needs no
-        question) | text (read as instructions) | unread (it could not be read)
+  kind: hook (run at some moment) | task (run when an editor opens the folder) | server (of MCP) | plugin | env (variables set
+        for what it starts) | allowed (needs no question) | text (read as instructions) | unread (it could not be read)
   path is the settings file; package and version are of the program started. A command can have a password in it: its
   program and the files it names are shown, and that there is more. An agent may ask before it trusts a project
 
@@ -70,10 +70,11 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
     let (mut agents, mut audit, mut deep, mut state, mut since) = (false, false, false, false, None);
     let mut root = None;
     let mut words = Vec::new();
-    let mut args = args;
-    while let Some(a) = args.next() {
+    let mut args = args.enumerate();
+    while let Some((i, a)) = args.next() {
         // Said, not converted: a name changed on the way in would be reported as missing.
-        let a = a.into_string().map_err(|a| format!("not valid UTF-8: {}", a.display()))?;
+        let nth = i + 1;
+        let a = a.into_string().map_err(|a| format!("argument {nth} is not valid UTF-8: {}", a.display()))?;
         match a.as_str() {
             "-a" | "--all" if flags => all = true,
             "--agents" if flags => agents = true,
@@ -85,12 +86,12 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
             "--state" if flags => state = true,
             "--since" if flags && since.is_some() => return Err("--since takes one id (see --help)".into()),
             "--since" if flags => {
-                let id = args.next().and_then(|a| a.into_string().ok()).filter(|a| state::is_id(a));
+                let id = args.next().and_then(|(_, a)| a.into_string().ok()).filter(|a| state::is_id(a));
                 since = Some(id.ok_or("--since needs the 16 digits that --state gave (see --help)")?);
             }
             "--root" if flags && root.is_some() => return Err("--root takes one directory (see --help)".into()),
             "--root" if flags => {
-                let dir = args.next().and_then(|a| a.into_string().ok()).filter(|a| !a.is_empty());
+                let dir = args.next().and_then(|(_, a)| a.into_string().ok()).filter(|a| !a.is_empty());
                 root = Some(dir.ok_or("--root needs a directory (see --help)")?);
             }
             "--" if flags => flags = false,
@@ -103,7 +104,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
                 return Ok(0);
             }
             f if flags && f.starts_with('-') => return Err(format!("unknown option {f} (there are {OPTIONS})").into()),
-            "" => return Err("empty name (see --help)".into()),
+            "" => return Err(format!("argument {nth} is an empty name (see --help)").into()),
             _ => words.push(a),
         }
     }
@@ -120,7 +121,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<i32, Box<dyn Error>> 
         (false, true, false) if !agents => Some("--all takes no names; use --search --all WORDS"),
         _ if state && all => Some("--state prints one line; --all lists everything"),
         _ if machine > 0 => None,
-        _ if need && (search || all) => Some("--need goes with names only"),
+        _ if need && (search || all) => Some("--need goes with names, --audit, --since and --agents"),
         (false, false, true) => Some("no names given: lsinstalled NAME..., or lsinstalled --search WORDS..."),
         _ => None,
     });

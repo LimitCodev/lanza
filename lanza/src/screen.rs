@@ -13,6 +13,8 @@ pub enum In {
     /// The whole frame has to be drawn.
     Expose,
     Key(Key),
+    /// What `Key::Paste` asked for. Only X11 gives it.
+    Paste(String),
     /// A button of the pointer, numbered as X11 does (4 and 5 are the wheel), and where in the frame, in pixels.
     Click(u8, i32, i32),
     /// The screen took the window away.

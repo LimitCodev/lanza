@@ -31,6 +31,7 @@ last two download images. `command`, `audit` and `arches` run on an x86_64 and o
 | `tests/nix.sh` | in Nix's image, without network: every package of `nix-env -q` by its name and version, one of `nix profile`, a system without a list as NixOS's, and one that is only in the store |
 | `tests/distro.sh` | in a container of Arch, Debian 12 and 13, Ubuntu, Alpine, Fedora, openSUSE, Oracle Linux 9, Rocky Linux 8, Amazon Linux 2, Void and Gentoo: name and version of every package, and the owner of every program, as its own package manager gives them. In a distroless image, that packages are found |
 | `tests/powers.sh` | in five containers that allow different capabilities, 40 ways each to mark a program: `noexec` when the kernel refuses to start it, and only then |
+| `tests/noise.py` | the databases of six package managers, programs, settings of agents, caches and states, damaged at random: every answer comes in time and with an exit code of its own, never by a panic. The seed repeats a run |
 
 ## A change that must not change an answer
 
