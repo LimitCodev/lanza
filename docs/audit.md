@@ -21,7 +21,7 @@ total	-	-	-	13368 files of 172 packages: 4780 compared, 7923 not changed since t
 
 | kind | meaning |
 |---|---|
-| `altered` | the content, size, permissions, owner or type is not the recorded one, or a link leads elsewhere |
+| `altered` | the content, size, permissions, owner or type is not the recorded one, it has capabilities that rpm did not record, or a link leads elsewhere |
 | `gone` | recorded and not there, and not left out on purpose |
 | `unread` | it may have changed and this user cannot tell; also a directory of `PATH` that this user cannot list or go into |
 | `unowned` | a program in a directory of `PATH` that no package brought, also when another of its name hides it: yours, or someone's. The note says if it runs as another user, or with powers of root (file capabilities: `runs with cap_setuid whoever starts it`); `marked to`, where the kernel does not do it: a script, or a mount with `nosuid`; if anyone can write to it, and what it hides |
@@ -71,7 +71,7 @@ every file finds them: neither change moves a time of the directory.
 - **What this user cannot look at** is counted in the last line; as root there is next to nothing. Where `/proc` does not say what is mounted
   nothing is searched, the last line says so, and `--need` fails.
 - **Programs of a package** are named in the last line where the package does not record the mark: all of them with dpkg, Portage and xbps, and capabilities
-  anywhere. `su` and `passwd` are to be expected there, and `perl` is not.
+  with any, as only rpm records them and not of every file. `su` and `passwd` are to be expected there, and `perl` is not.
 - **Containers and snapshots** are whole systems with a `su` of their own. Each store is one line with a count, and `--all` tells
   every program in it. A file that lies in a store and not inside a container is told as any other.
 - Seen where the audit runs: in a container, the container.
@@ -92,8 +92,8 @@ with less than 64 MB of memory.
   machine it runs on. Then the disk has to be looked at from another.
 - **Portage and xbps record** neither permissions nor owners; Portage, no sizes, and an MD5. The last line says so.
 - **dpkg records little:** an MD5, no permissions, no owner, not where a link leads. The last line counts the files with nothing recorded.
-- **Not covered:** files that no package brought, outside `PATH`, unless `--deep` finds that they give more rights; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`),
-  extended attributes and ACLs; rpm's owners other than `root`, as it records names.
+- **Not covered:** files that no package brought, outside `PATH`, unless `--deep` finds that they give more rights; Flatpak, snap, Nix and Homebrew; capabilities of the files of a package (`getcap -r /usr`), but for rpm, which records them: those that a file has besides are
+  told, and not those that lack, as many official images (Fedora, Rocky Linux) are packed without any; other extended attributes and ACLs; rpm's owners other than `root`, as it records names.
 - Of a directory only a door left open is told: others may write to it and did not before, it has another owner, or it is no
   directory any more. An administrator who moves one to another disk and leaves a link sees it told: it is so.
 - **A distroless image** has the digests of its packages in `var/lib/dpkg/status.d`, and leaves out many of their files on purpose. Those

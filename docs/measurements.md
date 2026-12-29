@@ -656,6 +656,9 @@ One attribute more is read of each program that runs. `bench/cost.c`, medians of
 microseconds, on an idle Ryzen 7 5825U, December 2026: `sh` 365 before and 371 after, eight programs 557 and 566. Without it the answer was
 wrong: in a container as podman makes it, the kernel refused 16 of the 40 programs marked in different ways, and all were `cmd`.
 
+The audit compares them with what rpm recorded: one `getxattr` for each file that can have them, 4 747 of the 34 003 recorded in Fedora's image. There
+`--audit` takes 54.2 ms instead of 52.7, and 53.3 instead of 51.3 when asked again (medians of 30 alternating rounds, a laptop with other work).
+
 ## Without std on `aarch64` too
 
 On GitHub's ARM runner (Ubuntu 24.04), the command against the same source on std and a static C library. Medians of 500 alternating

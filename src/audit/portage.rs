@@ -38,7 +38,15 @@ pub fn audit(a: &mut Audit) {
                 Entry::Other => Is::There,
             };
             let config = config(path);
-            files.push(File { path: path.into(), is, mode: None, owner: (None, None), size: None, config });
+            files.push(File {
+                path: path.into(),
+                is,
+                mode: None,
+                owner: (None, None),
+                size: None,
+                powers: None,
+                config,
+            });
         }
         // It gets its name after the last file is in its place. When the first was is not told.
         let installed = m.as_ref().ok().and_then(written).map(|t| Installed::just_before(t, 10));

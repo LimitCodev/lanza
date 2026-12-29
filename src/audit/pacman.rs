@@ -165,7 +165,15 @@ fn files(t: &[u8]) -> Vec<File<'_>> {
             (b"file", Some(d)) => Is::File(d),
             _ => Is::There,
         };
-        out.push(File { path: unescape(p), is, mode: f.mode, owner: (f.uid, f.gid), size: f.size, config: false });
+        out.push(File {
+            path: unescape(p),
+            is,
+            mode: f.mode,
+            owner: (f.uid, f.gid),
+            size: f.size,
+            powers: None,
+            config: false,
+        });
     }
     out
 }

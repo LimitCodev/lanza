@@ -1,11 +1,34 @@
 //! Who is let into a directory, and whose a file is.
 
-use super::check::{File, leads, text};
+use super::check::File;
 use crate::sys::prelude::*;
-use crate::sys::{fs::Metadata, os::unix::fs::MetadataExt as _, path::Path};
+use crate::sys::{
+    borrow::Cow,
+    call,
+    fs::{self, Metadata},
+    os::unix::fs::MetadataExt as _,
+    path::Path,
+    root,
+};
 
 /// The user and group that the kernel shows for those a container does not know.
-const NOBODY: u32 = 65534;
+pub const NOBODY: u32 = 65534;
+
+pub fn text(b: &[u8]) -> Cow<'_, str> {
+    String::from_utf8_lossy(b)
+}
+
+/// Where a link leads.
+pub fn leads(p: &Path) -> Vec<u8> {
+    fs::read_link(p).map(|t| call::as_bytes(&t).to_vec()).unwrap_or_default()
+}
+
+/// `nobody`, of the system at `top`.
+pub fn strangers(top: &Path) -> Option<u32> {
+    let here = |p| root::outside(|| fs::read_to_string(p).unwrap_or_default());
+    let usr = fs::metadata(top.join("usr")).map(|m| m.uid());
+    nobody(&here("/proc/self/uid_map"), &here("/proc/sys/kernel/osrelease"), usr.ok())
+}
 
 /// Whom a file is shown to be of when its owner is not known here, by the map of `users`. A gVisor without root says that it
 /// knows them all, and shows root's files as nobody's: `/usr` too. On another `kernel` such a `/usr` was given away.

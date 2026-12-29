@@ -42,6 +42,19 @@ for allowed in "" "--cap-drop=all --cap-add=setuid,setgid,setfcap" "--cap-add=ne
     said=$("$engine" run --rm --init $allowed -v "$bin:/b/lsinstalled:ro" -v "$tmp:/t:ro" docker.io/library/python:3.12-slim python3 /t/ask.py) || failed=1
     echo "${allowed:-as the engine has it}: $said"; all+=$said
 done
+# What rpm recorded of each program, against what it has: nothing to say of an image as it is, and what was added told.
+cat > "$tmp/rpm.sh" <<'A'
+told() { /b/lsinstalled --audit | grep -E '^altered.*(cap_|every capability)' | cut -f 1,2,5 | sed 's/; last changed.*//' | sort; }
+echo "as it is: $(told)"
+setcap cap_net_raw,cap_net_admin=ep /usr/bin/tty; setcap cap_setuid=ep /usr/bin/newuidmap; setcap cap_setgid,cap_kill=ep /usr/bin/newgidmap
+told
+A
+want=$(printf '%s\n' 'as it is: ' \
+    $'altered\t/usr/bin/newgidmap\thas cap_kill, which its package did not record' \
+    $'altered\t/usr/bin/tty\thas cap_net_admin,cap_net_raw, which its package did not record')
+"$engine" pull -q docker.io/library/fedora:latest > /dev/null
+got=$("$engine" run --rm --init --network none -v "$bin:/b/lsinstalled:ro" -v "$tmp:/t:ro" docker.io/library/fedora:latest sh /t/rpm.sh 2>&1) || true
+if [ "$got" = "$want" ]; then echo "what rpm recorded: ok"; else printf 'powers: rpm: got\n%s\n' "$got" >&2; failed=1; fi
 # Where the kernel refuses nothing, nothing was compared.
 grep -qE '[1-9][0-9]* refused' <<< "$all" || { echo "powers: the kernel refused nothing" >&2; failed=1; }
 exit $failed
