@@ -107,7 +107,7 @@ is shown_missing "$("$bin" zz-no-such-program | tail -1 | cut -f6)" "-"
 is hidden_owner "$(hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	$none"
 ln -s /usr/lib/os-release "$tmp/zzlink"
 is hidden_link "$(hidden "$tmp/zzlink" | tail -1 | cut -f2,6)" "noexec	there, but not executable: mode 0644; $none"
-is unread_owner "$(error=EIO XDG_CACHE_HOME="$tmp/eio" hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	the package database could not be read whole"
+is unread_owner "$(error=EIO XDG_CACHE_HOME="$tmp/eio-cache" hidden /usr/bin/env | tail -1 | cut -f2-)" "cmd	/usr/bin/env	-	-	the package database could not be read whole"
 is hidden_owners "$(hidden /usr/bin/env /usr/bin/ls /usr/bin/cat | grep -c "$none")" 3
 is hidden_and_no_package_could "$(cp "$bin" "$tmp/zzown"; hidden "$tmp/zzown" | tail -1 | cut -f6)" "-"
 is hidden_search "$(hidden --search env | grep -m1 "^#") $(hidden --all | tail -1) $(hidden --all --json | grep -c "$none")" "# $none # $none 0"
