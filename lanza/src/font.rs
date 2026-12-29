@@ -6,6 +6,7 @@ use crate::{
 };
 use ab_glyph::{Font as _, ScaleFont as _};
 use std::{
+    borrow::Cow,
     collections::HashMap,
     io,
     path::{Path, PathBuf},
@@ -143,6 +144,30 @@ impl Fonts {
         text.chars().map(|c| self.glyph(c, em).adv).sum::<f32>().round() as i32
     }
 
+    /// Whether `text` takes at most `room` pixels. Of a line longer than that only what fits is looked at: one from a clipboard
+    /// may have a million characters.
+    fn fits(&mut self, em: f32, text: &str, room: i32) -> bool {
+        let mut w = 0.0;
+        text.chars().all(|c| {
+            w += self.glyph(c, em).adv;
+            w.round() as i32 <= room
+        })
+    }
+
+    /// `text`, or when it takes more than `room` pixels, an ellipsis and as much of its end as fits.
+    pub fn end<'a>(&mut self, em: f32, text: &'a str, room: i32) -> Cow<'a, str> {
+        if self.fits(em, text, room) {
+            return text.into();
+        }
+        let mut w = self.glyph('…', em).adv;
+        let whole = |c: &char| {
+            w += self.glyph(*c, em).adv;
+            w.round() as i32 <= room
+        };
+        let end: usize = text.chars().rev().take_while(whole).map(char::len_utf8).sum();
+        format!("…{}", &text[text.len() - end..]).into()
+    }
+
     /// Draws `text` from `x` on `base`, never past `max_x`: a line too long ends in `…`. Chars whose `lit` flag is set
     /// are drawn in `lit_rgb`. Returns where the pen stopped.
     #[allow(clippy::too_many_arguments)]
@@ -158,8 +183,7 @@ impl Fonts {
         lit_rgb: u32,
         max_x: i32,
     ) -> i32 {
-        let fits = x + self.width(em, text) <= max_x;
-        let room = if fits { max_x } else { max_x - self.width(em, "…") };
+        let room = if self.fits(em, text, max_x - x) { max_x } else { max_x - self.width(em, "…") };
         let mut pen = x as f32;
         for (i, c) in text.chars().enumerate() {
             let color = if lit.get(i) == Some(&true) { lit_rgb } else { rgb };
@@ -186,6 +210,7 @@ impl Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::Canvas;
 
     fn tmp(name: &str) -> String {
         let p = std::env::temp_dir().join(format!("lanza-test-{}-{name}", std::process::id()));
@@ -248,5 +273,15 @@ mod tests {
         assert_eq!(f.width(16.0, "a\u{200d}\u{fe0f}\u{202e}\u{e0061}b"), f.width(16.0, "ab"));
         assert_eq!(f.width(16.0, "a\tb"), f.width(16.0, "a b"));
         assert_eq!(f.lacking.len(), 0);
+    }
+
+    #[test]
+    fn a_long_line_is_not_looked_at_past_the_width() {
+        let mut f = Fonts::load(Path::new(MONO)).unwrap();
+        let w = f.width(16.0, "aaaa");
+        assert!(f.fits(16.0, "aaaa", w) && !f.fits(16.0, "aaaa", w - 1) && f.fits(16.0, "", 0));
+        assert!(!f.fits(16.0, "aaaaaz", w));
+        f.draw(&mut Canvas::new(w, 20), 0, 16, 16.0, "aaaaaz", 0, &[], 0, w);
+        assert_eq!(f.cache.len(), 2, "a and the ellipsis: z is never drawn");
     }
 }

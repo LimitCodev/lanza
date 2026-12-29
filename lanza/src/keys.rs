@@ -118,6 +118,7 @@ pub fn key(sym: u32, state: u16) -> Option<Key> {
         0xff56 | 0xff9b => Key::PageDown,
         0xff50 | 0xff95 => Key::Home,
         0xff57 | 0xff9c => Key::End,
+        0xff63 | 0xff9e if shift => Key::Paste { primary: true },
         _ if ctrl => match char_of(sym)?.to_ascii_lowercase() {
             'c' | 'g' | '[' => Key::Quit,
             'u' => Key::Clear,
@@ -125,6 +126,9 @@ pub fn key(sym: u32, state: u16) -> Option<Key> {
             'h' => Key::Back,
             'p' | 'k' => Key::Up,
             'n' | 'j' => Key::Down,
+            'v' => Key::Paste { primary: false },
+            // As in dmenu.
+            'y' => Key::Paste { primary: !shift },
             'm' => Key::Enter { ctrl: false, shift },
             _ => return None,
         },
@@ -216,5 +220,8 @@ mod tests {
         assert_eq!(key('w' as u32, CTRL), Some(Key::DelWord));
         assert_eq!(key(0xff0d, CTRL), Some(Key::Enter { ctrl: true, shift: false }));
         assert_eq!(key(0xffe1, 0), None);
+        let paste = [('v' as u32, CTRL), ('Y' as u32, CTRL | SHIFT), ('y' as u32, CTRL), (0xff63, SHIFT)];
+        let primary = paste.map(|(sym, state)| key(sym, state) == Some(Key::Paste { primary: true }));
+        assert_eq!((primary, key(0xff63, 0)), ([false, false, true, true], None));
     }
 }

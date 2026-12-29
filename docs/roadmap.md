@@ -26,7 +26,7 @@ command they still ran.
 8. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the
    real screen for about 5 minutes: nobody may use the keyboard meanwhile.
 9. **Wayland in GNOME and KDE.** Tested in Sway, and without `layer-shell` in Cage. KDE has it and GNOME does not: to be tried in both. A
-   click outside closes lanza on X11 only.
+   click outside closes lanza on X11 only, and paste works there only.
 10. **Other launchers.** rlaunch and gmenu are not reviewed yet ([research.md](research.md)).
 
 ## Decisions for the maintainer

@@ -720,6 +720,24 @@ fuzzel 16.6. At rest lanza takes 3.0 MB and no processor time. The binary is 79 
 What each key types is read from the keymap text without libxkbcommon. Over 603 layouts and variants of xkeyboard-config, 212 answers of
 1,504,230 differ, 198 of them in two Tamil layouts and two for Braille.
 
+## Long lines, passwords and paste in lanza
+
+Before and after long lines were measured only as far as the window is wide, `-P`, paste and the rest of that day, on Xvfb at 1280x800 in one
+container on 4 processors. The long lines are as those of a clipboard's history: 300, a third of them of 20 KB, and one of 1 MB. Two rounds,
+medians of 150 starts of each binary in alternation (60 with the long lines), to the first frame handed over; a key is processor time of lanza,
+the mean of 40, three times:
+
+| | before | after |
+|---|---|---|
+| start, `lanza commands` | 1.97, 2.04 ms | 1.97, 2.02 ms |
+| start, 300 short lines | 1.96, 1.92 ms | 1.98, 1.92 ms |
+| start, long lines | 9.1, 9.0 ms | 7.7, 8.0 ms |
+| a key, short lines | 124, 105, 117 us | 119, 111, 120 us |
+| a key, long lines | 708, 717, 694 us | 174, 177, 193 us |
+| memory, `lanza commands` | 2272 KB | 2180, 2188 KB |
+
+The laptop was at 80 to 88 °C with other work, the same for both. The binary is 9 KB bigger, 2039 KB.
+
 ## Where programs of no package come from
 
 `bench/cost.c`, medians of 300 alternating rounds, repeated three times; the middle one, in microseconds. Ryzen 7 5825U, December 2026.

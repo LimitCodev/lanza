@@ -21,6 +21,9 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 - `--audit` computes SHA-256 with the processor's own instructions on `aarch64` too, where it has them.
 - A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
   permitted" to whoever starts it. It was `cmd`.
+- The launcher, which no version has yet: `lanza dmenu -P` asks for a password; a link called `dmenu` is dmenu; options that ask for something
+  else than the text of a line are refused; Ctrl+V and Shift+Insert paste on X11; a long query shows its end. It opens on servers without RANDR,
+  shows the titles of older programs, and sees its arguments when built for musl.
 
 ## 0.1.0, 2026-12-28
 
