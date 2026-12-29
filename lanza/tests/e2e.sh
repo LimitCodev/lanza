@@ -86,6 +86,17 @@ for scale in 1 2; do
     else fail "parity xrender x$scale" "$out"; fi
 done
 
+# client ARGS...: starts press.py as another program on the screen, $other, and waits until it is ready.
+client() {
+    rm -f "$tmp/client"
+    "$here/press.py" "$@" > "$tmp/client" & other=$!
+    for _ in $(seq 50); do [ -s "$tmp/client" ] && break; sleep 0.05; done
+}
+# Not picked, it would stay open, and `run` would end it: 124.
+client window $'caf\xe9 without its new name'
+run windows_older_title '' '' 0 windows -- type:cafe Return
+kill $other; wait $other 2> /dev/null
+
 # Fake terminals that write down what they are given, on a PATH with nothing else, and picks that do not start: the window
 # stays and says why.
 mkdir -p "$tmp"/{term,none,data/applications}
