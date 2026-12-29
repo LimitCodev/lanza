@@ -1,0 +1,70 @@
+//! What the command line asks for.
+
+use crate::{msg::Msg, state::Mode};
+
+#[derive(Debug, PartialEq)]
+pub enum Asked {
+    Help,
+    Version,
+    Open { mode: Mode, prompt: Option<String>, font: Option<String> },
+}
+
+/// Reads the arguments that follow the program's name.
+pub fn parse(mut args: impl Iterator<Item = String>, m: &Msg) -> Result<Asked, String> {
+    let (mut mode, mut prompt, mut font) = (Mode::Apps, None, None);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "dmenu" | "-dmenu" => mode = Mode::Dmenu,
+            "-p" => prompt = args.next(),
+            "--font" | "--fuente" => font = Some(args.next().ok_or(m.font_needs_path)?),
+            "-h" | "--help" => return Ok(Asked::Help),
+            "-V" | "--version" => return Ok(Asked::Version),
+            // Ignored as the rest are, it would show the password on the screen.
+            "-P" | "-password" | "--password" if mode == Mode::Dmenu => return Err(m.no_password.into()),
+            // rofi's `-format s` is the text of the line, as always. Any other, and what follows, would give the script that waits
+            // for a number or for several lines something else.
+            "-format" if mode == Mode::Dmenu && args.next().as_deref() == Some("s") => {}
+            "-format" | "-multi-select" | "-dump" | "-ix" if mode == Mode::Dmenu => {
+                return Err(format!("{}: {a}", m.only_text));
+            }
+            // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
+            _ if mode == Mode::Dmenu => {}
+            "apps" | "drun" => mode = Mode::Apps,
+            "commands" | "comandos" | "run" => mode = Mode::Cmds,
+            "windows" | "ventanas" | "window" => mode = Mode::Wins,
+            _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help)),
+        }
+    }
+    Ok(Asked::Open { mode, prompt, font })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::msg::EN;
+
+    fn asked(line: &str) -> Result<Asked, String> {
+        parse(line.split_whitespace().map(str::to_owned), &EN)
+    }
+
+    fn open(mode: Mode, prompt: Option<&str>) -> Result<Asked, String> {
+        Ok(Asked::Open { mode, prompt: prompt.map(str::to_owned), font: None })
+    }
+
+    #[test]
+    fn what_would_not_be_the_text_is_refused() {
+        for o in ["-format i", "-format", "-i -format d -p x", "-multi-select", "-dump", "-ix"] {
+            let e = asked(&format!("dmenu {o}")).unwrap_err();
+            assert!(e.starts_with(EN.only_text), "{o}: {e}");
+        }
+        assert_eq!(asked("-dmenu -format s -p pick"), open(Mode::Dmenu, Some("pick")));
+    }
+
+    #[test]
+    fn what_dmenu_has_and_lanza_does_not_is_ignored() {
+        assert_eq!(asked("dmenu -i -l 10 -fn mono -p run"), open(Mode::Dmenu, Some("run")));
+        assert_eq!(asked("dmenu -mesg windows"), open(Mode::Dmenu, None), "a value is no mode");
+        assert_eq!(asked("commands"), open(Mode::Cmds, None));
+        assert!(asked("-l 10").is_err() && asked("apps -format i").is_err());
+    }
+}

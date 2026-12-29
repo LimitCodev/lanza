@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 use lanza::{
+    args::{self, Asked},
     font, history, layout, msg,
     screen::{In, Screen},
     state, term, view, wayland, x11, xwin,
@@ -36,32 +37,19 @@ extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
 
 fn run() -> Result<i32, Box<dyn Error>> {
     let m = msg::get();
-    let (mut mode, mut prompt, mut font_arg) = (Mode::Apps, None, None);
     // `args()` would panic on an argument that is not UTF-8.
-    let mut args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "apps" | "drun" => mode = Mode::Apps,
-            "commands" | "comandos" | "run" => mode = Mode::Cmds,
-            "windows" | "ventanas" | "window" => mode = Mode::Wins,
-            "dmenu" | "-dmenu" => mode = Mode::Dmenu,
-            "-p" => prompt = args.next(),
-            "--font" | "--fuente" => font_arg = Some(args.next().ok_or(m.font_needs_path)?),
-            "-h" | "--help" => {
-                println!("{}", m.help);
-                return Ok(0);
-            }
-            "-V" | "--version" => {
-                println!("lanza {}", env!("CARGO_PKG_VERSION"));
-                return Ok(0);
-            }
-            // Ignored as the rest are, it would show the password on the screen.
-            "-P" | "-password" | "--password" if mode == Mode::Dmenu => return Err(m.no_password.into()),
-            // dmenu's other flags (-i, -l 10, -fn …) are accepted and ignored, so scripts written for it run.
-            _ if mode == Mode::Dmenu => {}
-            _ => return Err(format!("{}: {a} ({})", m.unknown_arg, m.see_help).into()),
+    let args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
+    let (mode, prompt, font_arg) = match args::parse(args, m)? {
+        Asked::Open { mode, prompt, font } => (mode, prompt, font),
+        Asked::Help => {
+            println!("{}", m.help);
+            return Ok(0);
         }
-    }
+        Asked::Version => {
+            println!("lanza {}", env!("CARGO_PKG_VERSION"));
+            return Ok(0);
+        }
+    };
 
     // All of stdin before the window: lanza takes the keyboard with the window, and a slow producer would leave the
     // whole desktop without one until it ended.

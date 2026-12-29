@@ -81,6 +81,8 @@ out=$(timeout 5 script -qec "'$bin' dmenu" /dev/null < /dev/null; echo "rc $?")
 if grep -q 'stdin is a terminal' <<< "$out" && grep -q 'rc 2' <<< "$out"; then ok dmenu_terminal; else fail dmenu_terminal "$out"; fi
 out=$(echo | timeout 5 "$bin" dmenu -P 2>&1; echo "rc $?")
 if grep -q 'cannot hide' <<< "$out" && grep -q 'rc 2' <<< "$out"; then ok dmenu_password; else fail dmenu_password "$out"; fi
+out=$(echo uno | timeout 5 "$bin" dmenu -format i 2>&1; echo "rc $?")
+if grep -q 'text of the one line.*: -format' <<< "$out" && grep -q 'rc 2' <<< "$out"; then ok dmenu_only_text; else fail dmenu_only_text "$out"; fi
 for scale in 1 2; do
     if out=$(LANZA_SCALE=$scale bash "$here/parity.sh" "$bin" xrender $scale 2>&1); then ok "parity xrender x$scale"
     else fail "parity xrender x$scale" "$out"; fi
