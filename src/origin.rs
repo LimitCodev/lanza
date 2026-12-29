@@ -3,7 +3,12 @@
 //! anyone can write such files in a directory of their own, and what they say is not what a system's package database says.
 
 use crate::sys::prelude::*;
-use crate::sys::{fs, path::Path};
+use crate::sys::{
+    fs,
+    io::{self, ErrorKind},
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use crate::{agents::json, cache::try_bytes, cmds::told, out};
 
 /// The most read of a file that names a package. conda lists in it each file of the package.
@@ -11,11 +16,29 @@ const MAX: u64 = 1 << 24;
 /// The most read of a program to see whether it is a script of pnpm's; the real ones hold 1 to 6 KB.
 const SCRIPT: u64 = 1 << 15;
 
+/// In the place of an answer when a file that could have it is closed to this user.
+pub const SHUT: &str = "what brought it is in files that this user cannot read";
+/// Whether one was met since the last time it was asked.
+static MET: AtomicBool = AtomicBool::new(false);
+
+fn seen<T>(r: io::Result<T>) -> Option<T> {
+    if r.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+        MET.store(true, Ordering::Relaxed);
+    }
+    told(r)
+}
+
+fn shut() -> Option<String> {
+    MET.swap(false, Ordering::Relaxed).then(|| SHUT.into())
+}
+
 /// For each of `paths`, programs of no system package, what brought it.
 pub fn of(paths: &[&str]) -> Vec<Option<String>> {
     let real: Vec<String> = paths.iter().map(|p| resolved(p).unwrap_or_default()).collect();
     let one = |(p, r): (&&str, &String)| {
-        shim(p, r).or_else(|| npm(r)).or_else(|| npm(&started(r)?)).or_else(|| venv(r)).or_else(|| mise(r))
+        MET.store(false, Ordering::Relaxed);
+        let found = shim(p, r).or_else(|| npm(r)).or_else(|| npm(&started(r)?)).or_else(|| venv(r)).or_else(|| mise(r));
+        found.or_else(shut)
     };
     let mut out: Vec<Option<String>> = paths.iter().zip(&real).map(one).collect();
     conda(&real, &mut out);
@@ -27,7 +50,7 @@ fn resolved(p: &str) -> Option<String> {
 }
 
 fn text(p: &str, max: u64) -> Option<String> {
-    String::from_utf8(told(try_bytes(Path::new(p), max))?).ok()
+    String::from_utf8(seen(try_bytes(Path::new(p), max))?).ok()
 }
 
 fn said(what: &str, name: &str, version: &str) -> String {
@@ -77,7 +100,7 @@ fn venv(real: &str) -> Option<String> {
     if let Some([name, version]) = values(&format!("{dir}/pipx_metadata.json"), told) {
         return (!name.is_empty()).then(|| said("pipx package", &name, &version));
     }
-    fs::metadata(format!("{dir}/uv-receipt.toml")).ok().filter(fs::Metadata::is_file)?;
+    seen(fs::metadata(format!("{dir}/uv-receipt.toml"))).filter(fs::Metadata::is_file)?;
     let name = dir.rsplit('/').next()?;
     // `lib/python3.12/site-packages/ruff-0.17.8.dist-info`, with `_` for each `-` of the name.
     let start = format!("{}-", name.replace('-', "_"));
@@ -98,6 +121,7 @@ fn mise(real: &str) -> Option<String> {
 /// `<environment>/bin/x`, listed in `<environment>/conda-meta/<name>-<version>-<build>.json` with the other files of its
 /// package. Which one can only be told by reading them: once for each environment, for all of the programs asked.
 fn conda(real: &[String], out: &mut [Option<String>]) {
+    MET.store(false, Ordering::Relaxed);
     let mut open: Vec<(&str, String, usize)> = Vec::new();
     for (i, r) in real.iter().enumerate().filter(|(i, _)| out[*i].is_none()) {
         open.extend(r.rsplit_once("/bin/").map(|(dir, file)| (dir, format!("\"bin/{file}\""), i)));
@@ -117,6 +141,10 @@ fn conda(real: &[String], out: &mut [Option<String>]) {
                 !has
             });
         }
+        let unread = shut();
+        for o in open.iter().filter(|o| o.0 == dir) {
+            out[o.2].clone_from(&unread);
+        }
         open.retain(|o| o.0 != dir);
     }
 }
@@ -128,7 +156,7 @@ fn of_conda(file: &str) -> Option<(&str, &str)> {
 
 /// In order: a copy of the directory may give them in another, and the first that fits is the answer.
 fn list(dir: &str) -> Vec<String> {
-    let names = told(fs::read_dir(dir)).into_iter().flatten().filter_map(told);
+    let names = seen(fs::read_dir(dir)).into_iter().flatten().filter_map(told);
     let mut names: Vec<String> = names.filter_map(|e| e.file_name().into_string().ok()).collect();
     names.sort_unstable();
     names

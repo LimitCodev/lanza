@@ -74,6 +74,7 @@ pub fn note(path: &str, value: &str, was: &str) -> String {
         // Such as what a unit reads its settings from.
         "unit" => "beside the units of systemd, and not one".into(),
         "units" => "units of systemd".into(),
+        "accounts" => "who can log in, or is in which group".into(),
         "unit.d" => format!("changes how {unit} runs"),
         _ => place.map_or("", |p| p.says).to_owned(),
     };

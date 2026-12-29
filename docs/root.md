@@ -31,6 +31,7 @@ podman run --rm --network none -v "$(command -v lsinstalled):/l:ro" --mount type
 started, and the states are kept in the cache of whoever asks:
 
 ```sh
+mkdir -p ~/.cache/lsinstalled
 ask() {
     podman run --rm --network none -v "$(command -v lsinstalled):/l:ro" -v "$HOME/.cache/lsinstalled:/root/.cache/lsinstalled" \
         --mount "type=image,source=$1,destination=/img" alpine /l --root /img "${@:2}"
@@ -68,11 +69,14 @@ What is not compared, besides [what no state has](state.md#what-it-does-not-tell
 
 - **Whose a file is, and its [capabilities](https://man7.org/linux/man-pages/man7/capabilities.7.html)**: an unpacked copy has neither as they
   were. The note of a program that came or changed says what rights it gives; `--audit` says it of all of no package.
-- **What this user cannot read.** The last line says of how many files, and `--since` then never says `same`, nor does `--need` exit
+- **What this user cannot read**, or whose name is not text. The last line says of how many files, and `--since` then never says `same`, nor does `--need` exit
   with 0: ask as root of a server or of a disk of another machine.
 - **An upgrade by pip into the system's Python**, when the script that it leaves in `PATH` is the same as before.
-- **Files outside `PATH`** such as `/app` and `/opt`: `podman diff` lists them.
-- An empty `/etc/hosts` counts as none: it is where the engine mounts its own.
+- **A program whose name is in the file list of a package**, also when somebody added it to that list. `--audit` compares those with
+  what their package recorded.
+- **Files outside `PATH`** such as `/app` and `/opt`: `podman diff` lists them. Nor the mode of the directories of `PATH`.
+- **The configuration of an image**, which is in none of its files: what it starts, as which user and with which variables. `podman inspect` tells it.
+- An empty `/etc/hosts` counts as none, as it is where the engine mounts its own: one that was emptied is told as `removed`.
 
 These states are of another kind than those of the running machine, which go by stamps and cost no reading of the programs: an id of
 the one asked of the other is an error, exit status 2, that says which command to use. So is an id of which the state is not kept here,

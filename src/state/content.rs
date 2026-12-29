@@ -3,13 +3,15 @@
 
 use super::record::Program;
 use crate::audit::digest::{Algo, of_file};
+use crate::cache::stamp_of;
 use crate::cmds::told;
 use crate::origin;
 use crate::sys::fmt::Write as _;
 use crate::sys::prelude::*;
 use crate::sys::{
+    call,
     collections::HashMap,
-    fs::Metadata,
+    fs::{self, Metadata},
     io::{self, ErrorKind},
     os::unix::fs::{MetadataExt as _, PermissionsExt as _},
     path::Path,
@@ -17,11 +19,32 @@ use crate::sys::{
 };
 
 /// In the place of the digest of a program that this user can see and not read.
-const UNREAD: &str = "unread";
+pub const UNREAD: &str = "unread";
 
 /// Whether a state taken now is by content.
 pub fn by_content() -> bool {
     root::dir().is_some()
+}
+
+/// The path `p` as text. By content, with a zero and two digits for each byte that is not text: no other path has that, and
+/// none can be opened by it.
+pub fn named(p: &Path) -> String {
+    if !by_content() {
+        return p.display().to_string();
+    }
+    call::as_bytes(p).utf8_chunks().fold(String::new(), |mut s, c| {
+        s += c.valid();
+        c.invalid().iter().for_each(|b| {
+            let _ = write!(s, "\0{b:02x}");
+        });
+        s
+    })
+}
+
+/// `t` as a state has it, where a zero ends each field: one is told as U+FFFD, and that one, by content, as itself and `=`. So no two
+/// names are told alike, and a stranger's cannot hide behind another.
+pub fn kept(t: &str, by_content: bool) -> String {
+    if by_content { t.replace('\u{fffd}', "\u{fffd}=") } else { t.to_owned() }.replace('\0', "\u{fffd}")
 }
 
 pub fn hex(b: &[u8]) -> String {
@@ -39,18 +62,27 @@ pub struct Sums {
 }
 
 impl Sums {
-    /// What stands for the program at `p`, which is no link, in the place of its stamp: its SHA-256, size and mode.
-    pub fn of(&mut self, p: &Path, m: &Metadata) -> io::Result<String> {
-        let id = (m.dev(), m.ino());
-        if !self.known.contains_key(&id) {
+    /// What stands for the program at `p`, which is no link, in the place of its stamp: its SHA-256, size and mode. `Interrupted`
+    /// when it is written to all the while: its digest would be of one moment and its size of another.
+    pub fn of(&mut self, p: &Path) -> io::Result<String> {
+        for _ in 0..4 {
+            let m = fs::metadata(p)?;
+            let id = (m.dev(), m.ino());
+            if let Some(s) = self.known.get(&id) {
+                return Ok(s.clone());
+            }
             let sum = match of_file(Algo::Sha256, p, &mut self.buffer) {
                 Ok(s) => hex(&s),
                 Err(e) if e.kind() == ErrorKind::PermissionDenied => UNREAD.into(),
                 Err(e) => return Err(e),
             };
-            self.known.insert(id, sum);
+            if stamp_of(&fs::metadata(p)?) == stamp_of(&m) {
+                let s = format!("{sum} {} {:04o}", m.len(), m.permissions().mode() & 0o7777);
+                self.known.insert(id, s.clone());
+                return Ok(s);
+            }
         }
-        Ok(format!("{} {} {:04o}", self.known[&id], m.len(), m.permissions().mode() & 0o7777))
+        Err(ErrorKind::Interrupted.into())
     }
 }
 
@@ -73,7 +105,7 @@ pub fn large(p: &Path, m: &Metadata) -> Option<String> {
 
 /// Whether the value of a program says that this user could not read it.
 pub fn unread(value: &str) -> bool {
-    value.starts_with(UNREAD)
+    value.starts_with(UNREAD) || value.lines().next().is_some_and(|stamp| stamp.ends_with(origin::SHUT))
 }
 
 /// What to say of a program that has `is` in the place of its stamp, and had `was`, which is empty for a new one.

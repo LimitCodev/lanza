@@ -1,12 +1,12 @@
 //! What is installed now: all packages from one reading of their databases, and what is in the directories of `PATH` beside them.
 
 use super::{
-    content::{self, Sums, by_content},
+    content::{self, Sums, by_content, named},
     record::{Program, Record, State, What},
     starts,
 };
 use crate::sys::prelude::*;
-use crate::sys::{fs, mem, path::Path, thread::sleep, time::Duration};
+use crate::sys::{fs, io::ErrorKind, mem, path::Path, thread::sleep, time::Duration};
 use crate::{
     cache,
     cmds::{self, told},
@@ -99,7 +99,7 @@ fn programs(dirs: &[String], packages: &Taken) -> Result<Vec<Record>, String> {
     let moved: Vec<_> = dirs.iter().filter_map(moved).collect();
     let (mut own, mut sums) = (Vec::new(), Sums::default());
     for p in &found.paths {
-        let key = p.display().to_string();
+        let key = named(p);
         let real = moved.iter().find_map(|(d, r)| Some(format!("{}/{}", r.display(), key.strip_prefix(&d[..])?)));
         // Nine in ten need no more.
         if packages.owner(real.as_ref().unwrap_or(&key)).is_none()
@@ -122,21 +122,27 @@ fn program(p: &Path, path: &str, packages: &Taken, sums: &mut Sums) -> Result<Op
     let m = match fs::metadata(p) {
         Ok(m) if !cmds::runnable_as(p, &m) => return Ok(None),
         Ok(m) => m,
-        // A link into a directory closed to this user leads to nothing it can run.
+        // What a link into a directory closed to this user leads to: said to be there, and not compared.
+        Err(e) if by_content() && e.kind() == ErrorKind::PermissionDenied => {
+            let target = told(fs::read_link(p)).map(|t| named(&t)).unwrap_or_default();
+            return Ok(Some(Program { stamp: content::UNREAD.into(), package: None, target }));
+        }
+        // It leads to nothing that this user can run.
         Err(e) if cmds::closed(&e) => return Ok(None),
         Err(e) => return Err(failed(e)),
     };
     let link = fs::symlink_metadata(p).map_err(failed)?.is_symlink();
     let end = if link { Some(fs::canonicalize(p).map_err(failed)?) } else { None };
-    let target = end.as_ref().map(|e| e.display().to_string()).unwrap_or_default();
+    let target = end.as_ref().map(|e| named(e)).unwrap_or_default();
     // Of a snap, a keg or a store: its file may be the same in every version.
     let package = pkg::bypath::owner(path);
     // What a package has at the other end is told with the package.
     let stamp = match packages.owner(&target) {
         Some(_) => "-".into(),
-        None if by_content() => {
-            sums.of(end.as_deref().unwrap_or(p), &m).map_err(|_| format!("{} could not be read", out::name(path)))?
-        }
+        None if by_content() => sums.of(end.as_deref().unwrap_or(p)).map_err(|e| {
+            let why = if e.kind() == ErrorKind::Interrupted { "goes on changing" } else { "could not be read" };
+            format!("{} {why}", out::name(path))
+        })?,
         None => cache::stamp_of(&m),
     };
     Ok(Some(Program { stamp, package, target }))

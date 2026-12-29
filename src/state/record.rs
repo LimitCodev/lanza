@@ -1,6 +1,6 @@
 //! A state as a sorted list of records, its text and its name, and what is different in another.
 
-use super::content::{by_content, hex};
+use super::content::{by_content, hex, kept};
 use crate::audit::digest::{Algo, of};
 use crate::sys::prelude::*;
 
@@ -74,10 +74,20 @@ pub type Difference<'a> = (What, &'a str, Vec<&'a str>, Vec<&'a str>);
 impl State {
     /// Of the kind that is taken now.
     pub fn new(mut records: Vec<Record>) -> Self {
+        let by_content = by_content();
+        for r in &mut records {
+            let strange = by_content && matches!(r.what, What::Program | What::Start);
+            for t in [&mut r.key, &mut r.value] {
+                // Here, and not in its text: what is read back from there has to be the same state.
+                if t.contains(['\0', '\u{fffd}']) {
+                    *t = kept(t, strange);
+                }
+            }
+        }
         // One package for two architectures is one, of one version.
         records.sort();
         records.dedup();
-        State { by_content: by_content(), records }
+        State { by_content, records }
     }
 
     /// Three fields a record, each ended by a zero: the only byte that no path has.
@@ -86,8 +96,7 @@ impl State {
         for r in &self.records {
             let (_, w) = What::ALL[r.what as usize];
             for f in [w, &r.key, &r.value] {
-                // Nor can a version have one: two states would be told by one text.
-                t.extend(f.chars().map(|c| if c == '\0' { '\u{fffd}' } else { c }));
+                t.push_str(f);
                 t.push('\0');
             }
         }

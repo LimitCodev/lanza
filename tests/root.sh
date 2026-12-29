@@ -162,7 +162,25 @@ if [ "$(id -u)" != 0 ]; then
     again; chmod 111 "$new/$f"; id=$(state "$new"); check unread_state "$("$bin" --root "$new" --state --need > /dev/null; echo $?)" 0; chmod 755 "$new/$f"; printf 'hunter2 two' > "$new/$f"; chmod 111 "$new/$f"
     check unread_is_not_the_same "$(last "$new" | grep -o '^no change seen;\|; 1 files.*') $(need "$new")" "no change seen;
 ; 1 files or directories this user cannot read: what they hold is not compared 1"
+    # What is behind a door closed to this user, and what changes there: never the same.
+    blind() { # NAME CHANGE CLOSED: the state before and after CHANGE, with CLOSED closed in both
+        chmod 000 "$new/$3"; id=$(state "$new"); chmod 755 "$new/$3"; (cd "$new" && eval "$2"); chmod 000 "$new/$3"
+        check "blind_$1" "$(last "$new" | grep -oE '^(same|no change seen);|; [1-9] files or dir' | tr '\n' ' ')$(need "$new")" "no change seen; ; 1 files or dir 1"; chmod 755 "$new/$3"
+    }
+    again; mkdir -p "$new/opt/x"; tool "$new/opt/x/evil"; ln -s /opt/x/evil "$new/usr/local/bin/evil"; blind link "echo two >> opt/x/evil" opt/x
+    again; mkdir -p "$new/opt/x"; mv "$new/root/.bashrc" "$new/opt/x/rc"; ln -s /opt/x/rc "$new/root/.bashrc"; blind start "echo two >> opt/x/rc" opt/x
+    again; echo 'a:x:1:1::/:/bin/sh' > "$new/etc/passwd"; blind account "echo b::0:0::/:/bin/sh >> etc/passwd" etc/passwd
+    again; blind origin "sed -i 's/10.9.7/11.21.3/' $npm/package.json" "$npm/package.json"
 fi
+# Names that are not text: neither one like another, nor one that hides what is in it.
+again; mkdir -p "$new/etc/profile.d"; odd=$'\xff' mark=$'\xef\xbf\xbd'; echo one > "$new/etc/profile.d/$odd.sh"; id=$(state "$new"); echo two > "$new/etc/profile.d/$odd.sh"
+check odd_name "$(last "$new" | grep -o '^[a-z ]*;') $(need "$new")" "no change seen; 1"
+again; tool "$new/usr/local/bin/$mark"; id=$(state "$new"); cp -p "$new/usr/local/bin/$mark" "$new/usr/local/bin/$odd"
+check odd_twin "$(since "$new" | cut -d' ' -f1) $(need "$new")" "added 1"
+again; mkdir -p "$new/etc/profile.d"; echo one > "$new/etc/profile.d/$mark.sh"; id=$(state "$new"); check named_as_the_mark "$(last "$new" | grep -o '^same;')" "same;"
+cp "$new/etc/profile.d/$mark.sh" "$new/etc/profile.d/$odd.sh"; check odd_twin_that_starts "$(since "$new" | cut -d' ' -f1) $(need "$new")" "added 1"
+# A version with a zero in it is told as one without, and is the same the second time.
+again; printf '{"name":"npm","version":"1\\u0000y"}' > "$new/$npm/package.json"; id=$(state "$new"); check zero "$(state "$new" 5 | grep -c 'not kept') $(last "$new" | grep -o '^same;')" "0 same;"
 
 # This system as another one, against itself with the same environment.
 P=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

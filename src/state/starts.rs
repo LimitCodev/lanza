@@ -6,13 +6,14 @@
 //! stamp: that it changed is told, and not what.
 
 mod accounts;
+mod files;
 mod json;
 mod notes;
 mod parts;
 pub mod places;
 
 use super::{
-    content::{by_content, hex, large},
+    content::{by_content, hex, large, named},
     record::{Record, What},
 };
 use crate::audit::digest::{Algo, of};
@@ -20,7 +21,9 @@ use crate::cache;
 use crate::cmds::{nowhere, told};
 use crate::sys::os::unix::fs::PermissionsExt as _;
 use crate::sys::prelude::*;
-use crate::sys::{call, fs, io::ErrorKind, path::Path};
+use crate::sys::{fs, io::ErrorKind, path::Path};
+use files::list;
+pub use files::paths;
 pub use notes::{leads, note};
 use places::{LINKS, PLACES, UNITS};
 
@@ -134,7 +137,7 @@ impl Found<'_> {
             let m = || told(fs::metadata(&e));
             text.or_else(|| if by_content() { large(&e, &m()?) } else { Some(cache::stamp_of(&m()?)) })
         });
-        self.add(path, tag, &end.flatten().unwrap_or_else(|| there.into()), "", "", &to.to_string_lossy());
+        self.add(path, tag, &end.flatten().unwrap_or_else(|| there.into()), "", "", &named(&to));
     }
 
     /// Whether the unit at `end` is looked at by itself, or is where packages put theirs.
@@ -148,7 +151,7 @@ impl Found<'_> {
 
     /// One whose name is not text cannot be asked about by the name it has here: that it is there is known, and no more.
     fn odd(&mut self, tag: &str, path: &str) {
-        if path.contains('\u{fffd}') {
+        if path.contains(['\u{fffd}', '\0']) {
             self.add(path, tag, "odd", "", "", "");
         }
     }
@@ -163,8 +166,15 @@ impl Found<'_> {
             }
         };
         let link = m.is_symlink().then(|| told(fs::read_link(path))).flatten();
-        let to = link.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-        let m = if m.is_symlink() { told(fs::metadata(path)) } else { Some(m) };
+        let to = link.map(|p| named(&p)).unwrap_or_default();
+        let m = match m.is_symlink().then(|| fs::metadata(path)) {
+            // Into a directory closed to this user. By stamps it is `none`, as in the states kept so far.
+            Some(Err(e)) if by_content() && e.kind() == ErrorKind::PermissionDenied => {
+                return self.add(path, tag, "shut", "", "", &to);
+            }
+            Some(r) => told(r),
+            None => Some(m),
+        };
         let Some(m) = m.filter(|m| !m.is_dir() || list(path).is_none()).filter(|m| m.is_file() || m.is_dir()) else {
             // Nothing to read, as `/dev/null`; without a link, nothing at all.
             if !to.is_empty() {
@@ -225,52 +235,6 @@ impl Found<'_> {
     }
 }
 
-/// The paths under `root` that `patterns` are of, for whoever has `home`. A directory that cannot be listed is one.
-pub fn paths(root: &str, home: Option<&str>, patterns: &str) -> Vec<String> {
-    let mut all = Vec::new();
-    for p in patterns.split_whitespace() {
-        let (start, rest) = match (p.strip_prefix('~'), p.strip_prefix("$RUN")) {
-            (Some(rest), _) => match home {
-                Some(h) => (h.to_owned(), rest),
-                None => continue,
-            },
-            (_, Some(rest)) => (format!("{root}/run/user/{}", if by_content() { 0 } else { call::geteuid() }), rest),
-            _ => (root.to_owned(), p),
-        };
-        let mut found = vec![start];
-        for part in rest.split('/').skip(1) {
-            found = match part.split_once('*') {
-                None => found.iter().map(|d| format!("{d}/{part}")).collect(),
-                Some((a, z)) => {
-                    // A shell and cron pass over hidden names; what reads a directory by the end of each name does not.
-                    let seen = |n: &String| a.starts_with('.') || !z.is_empty() || !n.starts_with('.');
-                    let fits =
-                        |n: &String| seen(n) && n.len() >= a.len() + z.len() && n.starts_with(a) && n.ends_with(z);
-                    let names = |d: &String| match list(d) {
-                        Some(names) => names.into_iter().filter(fits).map(|n| format!("{d}/{n}")).collect(),
-                        None => vec![d.clone()],
-                    };
-                    found.iter().flat_map(names).collect()
-                }
-            };
-        }
-        all.extend(found);
-    }
-    all.sort();
-    all.dedup();
-    all
-}
-
-/// The names in `dir`, one that is not text with a mark in place of what is not; nothing when there is no such directory. `None` when this user cannot list it.
-fn list(dir: &str) -> Option<Vec<String>> {
-    let entries = match fs::read_dir(dir) {
-        Err(e) if e.kind() == ErrorKind::PermissionDenied => return None,
-        r => told(r),
-    };
-    let names = entries.into_iter().flatten().filter_map(told);
-    Some(names.map(|e| e.file_name().to_string_lossy().into_owned()).collect())
-}
-
 /// Whether a line says something: neither empty nor a comment, nor in a table of cron a variable.
 fn counts(line: &str, tag: &str) -> bool {
     let l = line.trim_start();
@@ -287,9 +251,10 @@ fn print(b: &[u8]) -> String {
     hex(&of(Algo::Sha256, b)[..if by_content() { 32 } else { 8 }])
 }
 
-/// Whether the value of a record says that this user could not read what is there.
+/// Whether the value of a record says that what is there was not read: this user cannot, or its name is not text.
 pub fn shut(value: &str) -> bool {
-    Start::parse(value).print.starts_with("shut")
+    let print = Start::parse(value).print;
+    print.starts_with("shut") || print == "odd"
 }
 
 #[cfg(test)]

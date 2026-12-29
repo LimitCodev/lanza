@@ -2,7 +2,8 @@
 
 use super::{
     changes::Kind,
-    content, is_id,
+    content::{self, kept},
+    is_id,
     record::{Program, Record, State, What},
     rows,
     take::Taken,
@@ -161,4 +162,23 @@ fn says_how_the_content_of_a_program_changed() {
     ] {
         assert_eq!(note(is, was), said, "{was} -> {is}");
     }
+}
+
+#[test]
+fn no_two_names_are_told_alike() {
+    // A path with a byte that is not text comes with a zero and that byte's digits.
+    let names = ["\0ff", "\u{fffd}ff", "\u{fffd}", "\u{fffd}=ff", "\0ff\u{fffd}", "ff"];
+    let told: Vec<String> = names.iter().map(|n| kept(n, true)).collect();
+    let mut once = told.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), names.len(), "{told:?}");
+    assert!(told.iter().all(|t| !t.contains('\0')));
+    assert_eq!(
+        (kept("\u{fffd}", false), kept("1\0", false)),
+        ("\u{fffd}".into(), "1\u{fffd}".into()),
+        "by stamps, as before"
+    );
+    let s = state(&[(P, "a", "1\0y"), (F, "/x/\0ff", "")]);
+    assert_eq!(State::parse(&s.text()), Some(s), "what is kept is what was taken");
 }
