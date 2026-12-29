@@ -40,6 +40,12 @@ jobs:
           tests/cli.sh "$BIN"
           tests/state.sh "$BIN"
           cp "$BIN" "$FILE"
+      - name: Built again in another directory, it is the same file
+        run: |
+          git clone -q . ../again
+          cd ../again
+          cargo build --locked --release -p lsinstalled --target ${{ matrix.target }}
+          cmp "$BIN" "$GITHUB_WORKSPACE/$FILE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.cpu }}

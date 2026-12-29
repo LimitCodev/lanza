@@ -50,7 +50,8 @@ grep "$file" SHA256SUMS | sha256sum -c &&
 ```
 
 `gh attestation verify "$file" --owner LimitCodev` tells that this project's workflow built it (0.1.0 did so when the repository
-was still called `lanza`). To build it, Rust 1.88 or newer:
+was still called `lanza`). With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), the same file:
+`cargo binstall --git https://github.com/LimitCodev/lsinstalled lsinstalled`. To build it, Rust 1.88 or newer:
 
 ```sh
 cargo build --release -p lsinstalled
