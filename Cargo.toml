@@ -17,6 +17,11 @@ categories = ["command-line-utilities"]
 # What it is built from, and nothing of the launcher, the benchmarks or the lab.
 include = ["/src", "/build.rs", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
+# `cargo binstall` takes the files of the release in place of building.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/lsinstalled-{ target-arch }-linux"
+pkg-fmt = "bin"
+
 [lints]
 workspace = true
 
