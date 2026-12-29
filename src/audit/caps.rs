@@ -50,6 +50,7 @@ const NAMES: [&str; 41] = [
 
 /// The error of an attribute that means nothing in this container.
 const OVERFLOW: i32 = 75;
+const EVERY: u64 = (1 << NAMES.len()) - 1;
 
 /// The powers that `file` gives to whoever starts it, and where, when that is not here.
 pub fn of(file: &Path) -> Option<(String, String)> {
@@ -62,21 +63,79 @@ pub fn of(file: &Path) -> Option<(String, String)> {
     }
 }
 
+/// What the attribute gives, what of it may be inherited, and the user that is root where it counts, unless it has a form not known.
+fn parts(b: &[u8]) -> Option<(u64, u64, u32)> {
+    let w: Vec<u32> = b.as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+    let two = |low: u32, high: u32| u64::from(high) << 32 | u64::from(low);
+    match (w.first()? >> 24, &w[1..]) {
+        (1, &[low, may]) => Some((two(low, 0), two(may, 0), 0)),
+        (2, &[low, may, high, may_high]) => Some((two(low, high), two(may, may_high), 0)),
+        (3, &[low, may, high, may_high, root]) => Some((two(low, high), two(may, may_high), root)),
+        _ => None,
+    }
+}
+
 /// The attribute: its form, then what is given and what may be inherited, in one word each (form 1) or two, and the user that is
 /// root where it counts (form 3).
 pub fn read(b: &[u8]) -> Option<(String, String)> {
-    let w: Vec<u32> = b.as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
-    let (given, root) = match (w.first()? >> 24, &w[1..]) {
-        (1, &[low, _]) => (u64::from(low), 0),
-        (2, &[low, _, high, _]) => (u64::from(high) << 32 | u64::from(low), 0),
-        (3, &[low, _, high, _, root]) => (u64::from(high) << 32 | u64::from(low), root),
-        _ => return Some(("capabilities of a form not known here".into(), String::new())),
+    if b.len() < 4 {
+        return None;
+    }
+    let Some((given, _, root)) = parts(b) else {
+        return Some(("capabilities of a form not known here".into(), String::new()));
     };
     // What may be inherited is for who has it already.
     let whose = if root == 0 { String::new() } else { format!(" in containers of user {root}") };
-    let every = (1 << NAMES.len()) - 1;
-    let powers = if given & every == every { "every capability".into() } else { names(given) };
-    (given != 0).then_some((powers, whose))
+    (given != 0).then(|| (all(given), whose))
+}
+
+fn all(set: u64) -> String {
+    if set & EVERY == EVERY { "every capability".into() } else { names(set) }
+}
+
+/// The powers that a text of `cap_to_text` gives, as rpm records them: `cap_net_raw=ep`, or `= cap_net_raw+ep` before libcap 2.27.
+/// `None` when it has a word that is not known here.
+pub fn written(t: &str) -> Option<u64> {
+    let mut given = 0;
+    for clause in t.split_whitespace() {
+        let (names, mut rest) = clause.split_at(clause.find(['=', '+', '-'])?);
+        let mut which = 0;
+        for n in names.split(',').filter(|n| !n.is_empty()) {
+            // One newer than libcap knows is a number.
+            let n = n.strip_prefix("cap_").unwrap_or(n);
+            which |= 1 << NAMES.iter().position(|k| *k == n).or_else(|| n.parse().ok().filter(|n| *n < 64))?;
+        }
+        // Without names, all of them.
+        if which == 0 {
+            which = EVERY;
+        }
+        while let Some(how) = rest.chars().next() {
+            let end = rest[1..].find(['=', '+', '-']).map_or(rest.len(), |i| i + 1);
+            let given_too = rest[1..end].contains('p');
+            match how {
+                '=' if !given_too => given &= !which,
+                '-' if given_too => given &= !which,
+                _ if given_too => given |= which,
+                _ => {}
+            }
+            rest = &rest[end..];
+        }
+    }
+    Some(given)
+}
+
+/// The powers in the attribute of `file` that its package did not record. Not those that lack: many images are packed without
+/// any, and nobody took them away.
+pub fn added(file: &Path, was: u64) -> Option<String> {
+    let mut b = [0; 28];
+    let n = call::capabilities(file, &mut b).ok()?;
+    more(&b[..n], was)
+}
+
+pub fn more(b: &[u8], was: u64) -> Option<String> {
+    // One that records them all may know of fewer than this kernel.
+    let more = parts(b)?.0 & !was;
+    (more != 0 && was & EVERY != EVERY).then(|| format!("has {}, which its package did not record", all(more)))
 }
 
 fn names(set: u64) -> String {
@@ -103,14 +162,7 @@ pub fn withheld(file: &Path) -> Option<String> {
 /// the kernel's `security/commoncap.c` counts it. `None` when nothing lacks, when the program is not marked to have it from the start
 /// (it then has to do with less), or when it counts in other containers only.
 pub fn lacking(b: &[u8], most: u64, handed: u64) -> Option<u64> {
-    let w: Vec<u32> = b.as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
-    let (given, inherited) = match (w.first()? >> 24, &w[1..]) {
-        (1, &[low, may]) => (u64::from(low), u64::from(may)),
-        (2, &[low, may, high, may_high]) | (3, &[low, may, high, may_high, 0]) => {
-            (u64::from(high) << 32 | u64::from(low), u64::from(may_high) << 32 | u64::from(may))
-        }
-        _ => return None,
-    };
+    let (given, inherited, _) = parts(b).filter(|p| p.2 == 0)?;
     let lacks = given & !(given & most | inherited & handed);
-    (w[0] & 1 != 0 && lacks != 0).then_some(lacks)
+    (b[0] & 1 != 0 && lacks != 0).then_some(lacks)
 }

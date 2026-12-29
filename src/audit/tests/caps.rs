@@ -1,6 +1,6 @@
 //! File capabilities, as the kernel keeps them.
 
-use crate::audit::caps::{lacking, read};
+use crate::audit::caps::{lacking, more, read, written};
 
 #[test]
 fn each_form_of_the_attribute_is_told() {
@@ -19,6 +19,38 @@ fn each_form_of_the_attribute_is_told() {
         assert_eq!(of(odd).unwrap(), "capabilities of a form not known here");
     }
     assert_eq!(of(&[]), None);
+}
+
+#[test]
+fn powers_as_rpm_writes_them() {
+    let every = (1 << 41) - 1;
+    for (t, want) in [
+        ("", Some(0)),
+        ("cap_setuid=ep", Some(1 << 7)),
+        ("cap_net_raw=p", Some(1 << 13)),
+        ("= cap_net_admin,cap_net_raw+ep", Some(3 << 12)),
+        ("cap_net_raw+ei", Some(0)),
+        ("cap_net_raw=i", Some(0)),
+        ("=ep", Some(every)),
+        ("=ep cap_net_raw-ep", Some(every & !(1 << 13))),
+        ("cap_chown=ep-p+e cap_kill=p", Some(1 << 5)),
+        ("41,cap_chown=ep", Some(1 << 41 | 1)),
+        ("cap_not_known=ep", None),
+        ("64=ep", None),
+        ("words", None),
+    ] {
+        assert_eq!(written(t), want, "{t}");
+    }
+}
+
+#[test]
+fn powers_that_no_package_recorded() {
+    let of = |low: u32, was| more(&[0x0200_0001, low, 0, 0, 0].map(u32::to_le_bytes).concat(), was);
+    assert_eq!(of(1 << 13, 0).unwrap(), "has cap_net_raw, which its package did not record");
+    assert_eq!(of(3 << 12, 1 << 13).unwrap(), "has cap_net_admin, which its package did not record");
+    assert_eq!((of(1 << 13, 1 << 13), of(0, 1 << 13)), (None, None), "as recorded, and an image packed without them");
+    assert_eq!(more(&[0x0200_0001, u32::MAX, 0, u32::MAX, 0].map(u32::to_le_bytes).concat(), (1 << 41) - 1), None);
+    assert_eq!(more(&[], 0), None);
 }
 
 #[test]

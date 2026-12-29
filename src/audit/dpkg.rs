@@ -74,7 +74,7 @@ pub fn audit(a: &mut Audit) {
                 let path = aside.map_or(p, |(to, _)| to.trim_start_matches('/').as_bytes());
                 // Asked by the name it was brought with.
                 let config = config.iter().any(|c| c.0 == p);
-                File { path: path.into(), is, mode: None, owner: (None, None), size: None, config }
+                File { path: path.into(), is, mode: None, owner: (None, None), size: None, powers: None, config }
             })
             .collect();
         // Every file gets its name, and with it its ctime, in the moment before the list is written.
@@ -111,7 +111,7 @@ pub fn distroless(a: &mut Audit) -> bool {
 
 fn digested((p, d): Sum) -> File {
     let is = Is::File(Digest::Hex(Algo::Md5, d));
-    File { path: p.into(), is, mode: None, owner: (None, None), size: None, config: false }
+    File { path: p.into(), is, mode: None, owner: (None, None), size: None, powers: None, config: false }
 }
 
 /// `digest  path`, the path from the root.

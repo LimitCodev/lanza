@@ -50,7 +50,7 @@ fn package(a: &mut Audit, lines: &[&[u8]]) {
     let mut files: Vec<File> = Vec::new();
     let file = |path: Vec<u8>, is, (u, g, mode)| {
         let config = config(&path);
-        File { path: path.into(), is, mode: Some(mode), owner: (Some(u), Some(g)), size: None, config }
+        File { path: path.into(), is, mode: Some(mode), owner: (Some(u), Some(g)), size: None, powers: None, config }
     };
     for l in lines {
         let Some((k, v)) = l.split_at_checked(2) else { continue };

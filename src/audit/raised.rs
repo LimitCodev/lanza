@@ -76,7 +76,7 @@ pub fn audit(a: &mut Audit, all: bool) -> (String, bool) {
             }
             a.rows.push(Row { kind: Kind::Unowned, path, package: None, note });
         } else if a.dpkg > 0 || !a.unmoded.is_empty() || caps::of(&file).is_some() {
-            // Where the mode is recorded, a change of it is told as `altered`.
+            // Where the mode is recorded, a change of it is told as `altered`. Capabilities only rpm records, and not of every file.
             unsure.push(path);
         }
     }
@@ -94,7 +94,7 @@ pub fn audit(a: &mut Audit, all: bool) -> (String, bool) {
     if !unsure.is_empty() {
         unsure.sort();
         t = t
-            + "; of a package, which does not record whether they should: "
+            + "; of a package, which may not record whether they should: "
             + &unsure.iter().map(|p| out::name(p)).collect::<Vec<_>>().join(" ");
     }
     (t, true)

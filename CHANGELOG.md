@@ -4,6 +4,8 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 
 ## Next
 
+- `--audit` tells the capabilities that a file of rpm has and its package did not record: a `setcap` on a packaged `python3`. `--need` then fails.
+  A program marked with setuid whose owner this container does not know is no longer said to run as user 65534: the kernel does not do it.
 - `--root DIR`: names, `--search`, `--all` and `--audit` of a system that is not running, such as a container image or a mounted disk
   ([docs/root.md](docs/root.md)).
 - The note of a program that no system package has says what brought it, with its version: npm (also through pnpm, yarn and bun), pipx, uv,
