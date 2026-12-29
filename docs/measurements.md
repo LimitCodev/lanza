@@ -559,8 +559,11 @@ By how many processes share it, on 16 processors, medians of 9 alternating round
 Hence eight at most. What sharing costs the other answers: `git` 348 -> 350 us, a missing name 909 -> 916 us, `--state` 9.09 -> 9.14 ms. The
 binary is 1009 -> 1044 KB. Beside debsums, paccheck and paketkoll: [audit.md](audit.md#against-the-other-tools).
 
-`--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the one `unsafe` call outside
+`--deep` took 97 s, with `pacman -Qkk` beside it, before SHA-256 was the processor's own: that is the reason for the `unsafe` calls outside
 `src/sys/`. Where the processor has none it is done in Rust, and a test compares the two.
+
+The same on `aarch64`, on GitHub's `ubuntu-24.04-arm` runner, the least of 20 rounds: 1 MB takes 0.63 ms with the processor's instructions and
+3.66 ms without them. `scripts/check.sh std` prints both times wherever it runs.
 
 What it costs the other answers, medians of 1500 alternating rounds against the binary before it: the binary is 617 KB -> 771 KB.
 

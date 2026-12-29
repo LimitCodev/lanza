@@ -83,6 +83,7 @@ audit() {
 std() {
     export LSINSTALLED_STD=1 CARGO_TARGET_DIR=target/std
     step "tests on std"; $nice cargo test --locked --release -p lsinstalled
+    $nice cargo test --locked --release -p lsinstalled --lib how_fast -- --ignored
     build -p lsinstalled
     bin=target/std/release/lsinstalled
     step "cli";      tests/cli.sh $bin; tests/state.sh $bin

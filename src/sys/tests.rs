@@ -171,13 +171,15 @@ fn environment_and_clocks() {
     stack.extend(texts[..2].iter().map(|t| t.as_ptr() as usize));
     stack.push(0);
     stack.extend(texts[2..].iter().map(|t| t.as_ptr() as usize));
-    // Then the kind of processor, the size of a page and the end.
-    stack.extend([0, 16, 6, 6, 65536, 0, 0]);
+    // Then what the processor has (on `aarch64`, SHA-256), the size of a page and the end.
+    stack.extend([0, 16, 1 << 6, 6, 65536, 0, 0]);
     // SAFETY: laid out as the kernel does; this test alone reads it, and it is there until the end.
     unsafe { env::init(stack.as_mut_ptr()) };
     let args: Vec<_> = env::args_os().map(|a| a.as_bytes().to_vec()).collect();
     assert_eq!(args, [b"prog".to_vec(), b"\xff".to_vec()]);
-    assert_eq!((env::told(6), env::told(16), env::told(7)), (Some(65536), Some(6), None));
+    assert_eq!((env::told(6), env::told(16), env::told(7)), (Some(65536), Some(1 << 6), None));
+    #[cfg(target_arch = "aarch64")]
+    assert!(super::processor::sha256());
     let get = |k| env::var_os(k).map(|v| v.as_bytes().to_vec());
     assert_eq!((get("PATH"), get("EMPTY")), (Some(b"/bin:/x".to_vec()), Some(Vec::new())));
     assert_eq!((get("PAT"), get("NO"), get("BAD")), (None, None, Some(b"\xff".to_vec())));
