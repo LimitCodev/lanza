@@ -9,12 +9,7 @@ use crate::sys::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
-use crate::{
-    agents::json,
-    cache::try_bytes,
-    cmds::{nowhere, told},
-    out,
-};
+use crate::{agents::json, cache::try_bytes, cmds::told, out};
 
 /// The most read of a file that names a package. conda lists in it each file of the package.
 const MAX: u64 = 1 << 24;
