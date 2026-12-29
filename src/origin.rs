@@ -140,15 +140,24 @@ fn python(real: &[String], out: &mut [Option<String>]) {
             for d in list(&site).into_iter().filter(|d| d.ends_with(".dist-info")) {
                 let Some(t) = text(&format!("{site}/{d}/RECORD"), MAX) else { continue };
                 // `../../../bin/httpx,sha256=...,232`: few lines of the thousands that there can be.
+                let mut own: Vec<usize> = Vec::new();
                 for l in t.lines().filter_map(|l| l.strip_prefix("../../../bin/")) {
                     let mut fields = l.split(',');
                     let (name, size) = (fields.next(), fields.nth(1).and_then(|n| n.trim().parse().ok()));
                     let same = |i: usize| size.is_some() && fs::metadata(&real[i]).ok().map(|m| m.len()) == size;
-                    // conda leaves a `RECORD` too, and has the version in its own list.
-                    let conda = || text(&format!("{site}/{d}/INSTALLER"), MAX).is_some_and(|t| t.trim() == "conda");
-                    for &(.., i) in open.iter().filter(|o| o.0 == dir && Some(o.1) == name && same(o.2) && !conda()) {
-                        found.extend(described(&format!("{site}/{d}/METADATA")).map(|s| (i, s)));
-                    }
+                    // Each once: a list may have one line a million times.
+                    let new = |i: usize| !own.contains(&i) && same(i);
+                    let more: Vec<usize> =
+                        open.iter().filter(|o| o.0 == dir && Some(o.1) == name && new(o.2)).map(|o| o.2).collect();
+                    own.extend(more);
+                }
+                // conda leaves a `RECORD` too, and has the version in its own list.
+                let conda = || text(&format!("{site}/{d}/INSTALLER"), 64).is_some_and(|t| t.trim() == "conda");
+                if !own.is_empty()
+                    && !conda()
+                    && let Some(s) = described(&format!("{site}/{d}/METADATA"))
+                {
+                    found.extend(own.into_iter().map(|i| (i, s.clone())));
                 }
             }
         }
