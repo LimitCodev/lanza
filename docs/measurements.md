@@ -790,3 +790,20 @@ there the store is gone through once, however many names are asked. Resolving ea
 of each profile. In Nix's image the 16 packages of `nix-env -q` are found, each with its version; before, 6 were, whose program has the package's name.
 On a machine without Nix `sh` takes 288 µs before and 287 after, and a missing
 name 826 and 829. The command grows by 40 KB, to 1481.
+
+## Whether the libraries of a program are there
+
+`bench/cost.c`, medians of alternating rounds with the caches made, in µs. Arch, Ryzen 7 5825U, December 2026. Before, a program without one of its
+libraries was `cmd`, and `--need` passed.
+
+| `lsinstalled` | before | after | libraries it needs |
+|---|---|---|---|
+| `sh` | 366 | 472 | 3 |
+| `git` | 377 | 467 | 3 |
+| `curl` | 369 | 755 | 25 |
+| `ffmpeg` | 390 | 2833 | 179 |
+| `sh git curl grep sed awk tar find` | 655 | 1154 | |
+
+It is the dearest check of an answer: the loader's own search, done over the headers of each library, once for each however many need it. `ffmpeg -version`
+itself takes 59 ms. Against the loader, on 192 programs made to need a library in every way there is (102 of 64 bits and 90 of 32), no answer
+differs. On that desktop six packaged programs were found that do not start, `gxditview` without `libXaw.so.7` for one: their packages name it as optional.

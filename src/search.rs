@@ -26,6 +26,12 @@ pub fn app_program(it: &Item) -> Option<String> {
     exec::program(&exec::argv(e, &it.name, file)).map(str::to_owned)
 }
 
+/// Whether an app is started with variables of the loader that whoever asks does not have.
+pub fn sets_loader(it: &Item) -> bool {
+    let Action::App { exec: e, file, .. } = &it.action else { return false };
+    exec::argv(e, &it.name, file).iter().any(|a| a.starts_with("LD_"))
+}
+
 /// The program an app starts, when it is there.
 pub fn app_path(it: &Item) -> Option<String> {
     cmds::which(&app_program(it)?)

@@ -77,4 +77,37 @@ printf '%s\n' "$hidden/group" "$hidden/user" > "$tmp/want"
 "$bin" --audit --deep > "$tmp/said"
 awk -F'\t' '$1 == "unowned" && / whoever starts it/ { print $2 }' "$tmp/said" > "$tmp/got"
 same "programs with more rights in no package"
+# What the loader of this system cannot start for a library that is not there: as things are, and with one taken away at a time.
+for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1 /lib/ld-musl-*.so.1; do [ ! -e "$loader" ] || break; done
+lists() { "$loader" --list "$1" 2>&1 || true; }
+for f in /usr/bin/* /usr/sbin/*; do
+    # One that starts with more rights goes by other rules. Those with capabilities, which nothing here can tell, by name.
+    case $f in */new[ug]idmap | */arping | */clockdiff | */ping) continue ;; esac
+    [ ! -f "$f" ] || [ -u "$f" ] || [ -g "$f" ] || readlink -f "$f"
+done | sort -u > "$tmp/programs"
+while read -r f; do lists "$f"; done < "$tmp/programs" | sed -n 's/.* => \(\/[^ ]*\) (0x.*/\1/p' | sort | uniq -c | sort -rn |
+    awk '{ print $2 }' > "$tmp/libraries"
+# On RHEL, `cat` is a script for `coreutils`.
+own=$(for f in awk cat coreutils env mv sh sort; do ! p=$(command -v $f) || lists "$(readlink -f "$p")"; done)
+: > "$tmp/want"; : > "$tmp/got"
+broken() {
+    while read -r p; do
+        case $(lists "$p") in
+            *"=> not found"* | *"cannot open shared object"* | *"Error loading shared"* | *"version "*" not found"*) echo "$1 $p" ;;
+        esac
+    done < "$tmp/programs" >> "$tmp/want"
+    # shellcheck disable=SC2046
+    "$bin" $(cat "$tmp/programs") |
+        awk -F'\t' -v without="$1" '$6 ~ /^there, but (a library it needs|it needs|its library)/ { print without, $1 }' >> "$tmp/got"
+}
+broken nothing
+away=0
+while read -r f; do
+    # What this script itself needs stays.
+    case $own in *" $f "*) continue ;; esac
+    mv "$f" "$f.away"; broken "$f"; mv "$f.away" "$f"
+    away=$((away + 1)); [ $away -lt 4 ] || break
+done < "$tmp/libraries"
+[ $away -gt 0 ] || { echo "no library was taken away"; fails=1; }
+same "programs that lack a library, $away of them taken away"
 exit $fails

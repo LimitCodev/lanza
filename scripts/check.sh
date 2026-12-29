@@ -123,6 +123,7 @@ distros() {
     echo "$said"
     grep -qP '^libc6\tpkg\t-\tlibc6\t2\.' <<< "$said" || bad=1
     step "powers"; tests/powers.sh "$engine" || bad=1
+    step "libraries"; tests/libraries.sh "$engine" || bad=1
     [ $bad = 0 ] || exit 1
 }
 case "${1:-all}" in

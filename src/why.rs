@@ -3,6 +3,9 @@
 //! What cannot be known (a file this user may run but not read) is not guessed.
 
 mod binfmt;
+mod elf;
+mod ldcache;
+mod libs;
 
 use crate::sys::prelude::*;
 use crate::sys::{
@@ -12,6 +15,8 @@ use crate::sys::{
     root,
 };
 use crate::{audit::caps, cmds, out};
+use elf::Elf;
+pub use libs::Libs;
 
 /// How much of a script the kernel reads for its `#!` line (`BINPRM_BUF_SIZE`), and how many scripts deep it goes.
 const HEAD: usize = 256;
@@ -45,12 +50,12 @@ fn name(file: &str, id: u32) -> String {
 }
 
 /// Why starting `p` fails although this user may run it; `None` when nothing speaks against it.
-pub fn broken(p: &str) -> Option<String> {
-    inside(p, &mut false)
+pub fn broken(p: &str, libs: &mut Libs) -> Option<String> {
+    inside(p, &mut false, libs)
 }
 
 /// The same, and whether `p` is a `script`: its first bytes are read here anyway.
-pub fn inside(p: &str, script: &mut bool) -> Option<String> {
+pub fn inside(p: &str, script: &mut bool, libs: &mut Libs) -> Option<String> {
     const LOOP: &str = "its #! lines lead from script to script without end";
     let (mut at, mut depth) = (p.to_owned(), 0);
     // More hops than any script needs: `env` starts anew for the kernel, which would count for ever.
@@ -65,7 +70,7 @@ pub fn inside(p: &str, script: &mut bool) -> Option<String> {
             if at == p { why } else { format!("its interpreter does not start: {}: {why}", out::name(&at)) }
         };
         if head.starts_with(ELF) {
-            return elf(&f, &at, head).or_else(|| withheld(&at)).map(of);
+            return elf(&f, &at, head, libs).or_else(|| withheld(&at)).map(of);
         }
         let Some((interp, arg)) = shebang(head) else {
             // A shell runs it as its own script, unless it looks like no text; bash and zsh tell by the first line.
@@ -135,45 +140,25 @@ fn env_program<'a>(interp: &str, arg: &'a str) -> Option<&'a str> {
 }
 
 /// Why the program at `p`, open as `f`, which starts with `h`, does not start here.
-fn elf(f: &fs::File, p: &str, h: &[u8]) -> Option<String> {
+fn elf(f: &fs::File, p: &str, h: &[u8], libs: &mut Libs) -> Option<String> {
     const CUT: &str = "its file is cut short or damaged";
-    let wide = h.get(4) == Some(&2);
-    if h.len() < if wide { 64 } else { 52 } {
-        return Some(CUT.into());
-    }
-    let big = h[5] == 2;
-    let num = |b: &[u8], at: usize, n: usize| {
-        let b = &b[at..at + n];
-        let add = |a: u64, x: &u8| a << 8 | u64::from(*x);
-        if big { b.iter().fold(0, add) } else { b.iter().rev().fold(0, add) }
-    };
-    let machine = num(h, 18, 2);
+    let Some(mut e) = Elf::new(f) else { return Some(CUT.into()) };
     // A system in `--root` may be another machine's, whole.
-    if let Some(own) = foreign(machine, big).filter(|_| root::dir().is_none()) {
-        return (!binfmt::takes(p, h)).then(|| format!("built for {}, not for {own}", arch(machine)));
+    if let Some(own) = foreign(e.machine, e.big).filter(|_| root::dir().is_none()) {
+        return (!binfmt::takes(p, h)).then(|| format!("built for {}, not for {own}", arch(e.machine)));
     }
-    let (off, size, count) = if wide {
-        (num(h, 32, 8), num(h, 54, 2), num(h, 56, 2))
-    } else {
-        (num(h, 28, 4), num(h, 42, 2), num(h, 44, 2))
-    };
-    let entry = if wide { 56 } else { 32 };
-    if size != entry || count == 0 {
+    if e.segments().is_none() {
         return Some(CUT.into());
     }
-    let mut table = vec![0; (size * count) as usize];
-    if f.read_exact_at(&mut table, off).is_err() {
-        return Some(CUT.into());
+    let Ok(loader) = e.loader() else { return Some(CUT.into()) };
+    if loader.is_none() && e.library() {
+        return Some("it is a library, and not a program".into());
     }
-    let p = table.chunks_exact(entry as usize).find(|p| num(p, 0, 4) == 3)?;
-    let (at, len) = if wide { (num(p, 8, 8), num(p, 32, 8)) } else { (num(p, 4, 4), num(p, 16, 4)) };
-    // The kernel's own limit is PATH_MAX.
-    let mut loader = vec![0; usize::try_from(len).ok().filter(|l| (2..=4096).contains(l))?];
-    if f.read_exact_at(&mut loader, at).is_err() {
-        return Some(CUT.into());
+    let loader = loader.filter(|l| l.starts_with('/'))?;
+    if gone(&loader) {
+        return Some(format!("its loader is not there: {}", out::name(&loader)));
     }
-    let loader = str::from_utf8(loader.split(|&c| c == 0).next()?).ok()?;
-    (loader.starts_with('/') && gone(loader)).then(|| format!("its loader is not there: {}", out::name(loader)))
+    libs.lacking(&mut e, p, &loader)
 }
 
 /// What the kernel wants to give the program at `p` and may not. What a system in `--root` would allow is not known.
@@ -233,7 +218,7 @@ mod tests {
         let own = fs::read(std::env::current_exe().unwrap()).unwrap();
         let why = |b: &[u8]| {
             fs::write(&p, b).unwrap();
-            broken(p.to_str().unwrap())
+            broken(p.to_str().unwrap(), &mut Libs::default())
         };
         assert_eq!(why(&own), None);
         assert_eq!(why(b""), None, "a shell runs it");
