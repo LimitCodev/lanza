@@ -732,6 +732,10 @@ What each key types is read from the keymap text without libxkbcommon. Over 603 
 conda does not say which package a program is of without reading the 5 MB of its lists: once, however many names are asked. The command
 grows by 28 KB, to 1432.
 
+pip's lists are read in the same way, of the packages beside the program's `bin`: a script of one's own in a `~/.local/bin` with Python packages
+takes 971 us instead of 456, and `sh` 392 instead of 390 (medians of 800 alternating rounds). In an environment of 300 packages, whose
+lists hold 23 MB, such a script took 17 ms.
+
 ## What a script hands over to
 
 `bench/cost.c`, medians of 300 alternating rounds, repeated three times; the middle one, in microseconds. Ryzen 7 5825U, December 2026.

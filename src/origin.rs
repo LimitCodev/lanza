@@ -1,4 +1,5 @@
-//! Where a program comes from that no system package has: npm (also through pnpm, yarn and bun), pipx, uv, conda or mise.
+//! Where a program comes from that no system package has: npm (also through pnpm, yarn and bun), pipx, uv, conda, mise,
+//! cargo or, of a Python package, pip and its like.
 //! Told by where its file is and what its manager wrote beside it, so nothing is run or cached. For a reader, in the note:
 //! anyone can write such files in a directory of their own, and what they say is not what a system's package database says.
 
@@ -15,10 +16,15 @@ const SCRIPT: u64 = 1 << 15;
 pub fn of(paths: &[&str]) -> Vec<Option<String>> {
     let real: Vec<String> = paths.iter().map(|p| resolved(p).unwrap_or_default()).collect();
     let one = |(p, r): (&&str, &String)| {
-        shim(p, r).or_else(|| npm(r)).or_else(|| npm(&started(r)?)).or_else(|| venv(r)).or_else(|| mise(r))
+        shim(p, r).or_else(|| npm(r)).or_else(|| npm(&started(r)?)).or_else(|| venv(r)).or_else(|| cargo(r))
     };
     let mut out: Vec<Option<String>> = paths.iter().zip(&real).map(one).collect();
+    // Before those whose Python it may be: what pip puts in it is of neither.
+    python(&real, &mut out);
     conda(&real, &mut out);
+    for (o, r) in out.iter_mut().zip(&real).filter(|(o, _)| o.is_none()) {
+        *o = mise(r);
+    }
     out
 }
 
@@ -93,6 +99,80 @@ fn mise(real: &str) -> Option<String> {
     let (tool, version) = (parts.next()?, parts.next()?);
     parts.next()?;
     Some(said("mise tool", tool, version))
+}
+
+/// `~/.cargo/bin/rg`, of a line of `~/.cargo/.crates.toml`: `"ripgrep 15.1.0 (registry+https://...)" = ["rg"]`.
+fn cargo(real: &str) -> Option<String> {
+    let (dir, file) = real.rsplit_once("/bin/")?;
+    let t = text(&format!("{dir}/.crates.toml"), MAX)?;
+    let file = format!("\"{file}\"");
+    // Of several programs, each has a line of its own after the one with the package.
+    let mut of = "";
+    t.lines().find(|l| {
+        let files = l.strip_prefix('"').and_then(|l| l.split_once("\" = [")).map_or(*l, |(package, files)| {
+            of = package;
+            files
+        });
+        files.split([',', ']']).any(|f| f.trim() == file)
+    })?;
+    let mut words = of.split(' ');
+    Some(said("cargo package", words.next()?, words.next()?))
+}
+
+/// `<prefix>/bin/httpx`, which the `RECORD` of a package in `<prefix>/lib/python3.14/site-packages` lists with its size. Of a program that
+/// was written again since, or that two versions of Python have in different versions, nothing is said.
+fn python(real: &[String], out: &mut [Option<String>]) {
+    let mut open: Vec<(&str, &str, usize)> = Vec::new();
+    for (i, r) in real.iter().enumerate().filter(|(i, _)| out[*i].is_none()) {
+        open.extend(r.rsplit_once("/bin/").map(|(dir, file)| (dir, file, i)));
+    }
+    let mut dirs: Vec<&str> = open.iter().map(|o| o.0).collect();
+    dirs.sort_unstable();
+    dirs.dedup();
+    for dir in dirs {
+        // One is a link to the other in a venv.
+        let mut libs: Vec<String> = ["lib", "lib64"].iter().filter_map(|l| resolved(&format!("{dir}/{l}"))).collect();
+        libs.dedup();
+        let pythons = libs.into_iter().flat_map(|l| list(&l).into_iter().map(move |p| format!("{l}/{p}")));
+        let sites = pythons.filter(|p| p.rsplit('/').next().is_some_and(|p| p.starts_with("python")));
+        let mut found: Vec<(usize, String)> = Vec::new();
+        for site in sites.flat_map(|p| ["site-packages", "dist-packages"].map(|s| format!("{p}/{s}"))) {
+            for d in list(&site).into_iter().filter(|d| d.ends_with(".dist-info")) {
+                let Some(t) = text(&format!("{site}/{d}/RECORD"), MAX) else { continue };
+                // `../../../bin/httpx,sha256=...,232`: few lines of the thousands that there can be.
+                let mut own: Vec<usize> = Vec::new();
+                for l in t.lines().filter_map(|l| l.strip_prefix("../../../bin/")) {
+                    let mut fields = l.split(',');
+                    let (name, size) = (fields.next(), fields.nth(1).and_then(|n| n.trim().parse().ok()));
+                    let same = |i: usize| size.is_some() && fs::metadata(&real[i]).ok().map(|m| m.len()) == size;
+                    // Each once: a list may have one line a million times.
+                    let new = |i: usize| !own.contains(&i) && same(i);
+                    let more: Vec<usize> =
+                        open.iter().filter(|o| o.0 == dir && Some(o.1) == name && new(o.2)).map(|o| o.2).collect();
+                    own.extend(more);
+                }
+                // conda leaves a `RECORD` too, and has the version in its own list.
+                let conda = || text(&format!("{site}/{d}/INSTALLER"), 64).is_some_and(|t| t.trim() == "conda");
+                if !own.is_empty()
+                    && !conda()
+                    && let Some(s) = described(&format!("{site}/{d}/METADATA"))
+                {
+                    found.extend(own.into_iter().map(|i| (i, s.clone())));
+                }
+            }
+        }
+        for &(.., i) in open.iter().filter(|o| o.0 == dir) {
+            let mut of = found.iter().filter(|f| f.0 == i).map(|f| &f.1);
+            out[i] = of.next().filter(|first| of.all(|o| o == *first)).cloned();
+        }
+    }
+}
+
+/// The name and version that a Python package gives itself, in lines as those of a mail.
+fn described(p: &str) -> Option<String> {
+    let t = text(p, MAX)?;
+    let field = |k: &str| t.lines().take_while(|l| !l.is_empty()).find_map(|l| l.strip_prefix(k)).map(str::trim);
+    Some(said("Python package", field("Name:")?, field("Version:")?))
 }
 
 /// `<environment>/bin/x`, listed in `<environment>/conda-meta/<name>-<version>-<build>.json` with the other files of its

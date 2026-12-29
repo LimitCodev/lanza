@@ -147,3 +147,73 @@ fn conda_environments_each_with_its_own_packages() {
     let want = ["conda package python 3.14.10", "conda package python 3.9", "-", "conda package python-dateutil 2.9.0"];
     assert_eq!(got, want);
 }
+
+#[test]
+fn programs_of_cargo() {
+    let list = "[v1]\n\"fd-find 10.4.0 (registry+https://github.com/rust-lang/crates.io-index)\" = [\"fd\"]\n\
+                \"tools 0.1.0 (path+file:///home/me/tools)\" = [\n    \"one\",\n    \"two\",\n]\n\"broken";
+    let files = [("c/.crates.toml", list), ("c/bin/fd", ""), ("c/bin/two", ""), ("c/bin/cargo", ""), ("d/bin/fd", "")];
+    let t = Tree::new("cargo", &files, &[]);
+    let got = t.of(["c/bin/fd", "c/bin/two", "c/bin/cargo", "d/bin/fd"]);
+    assert_eq!(got, ["cargo package fd-find 10.4.0", "cargo package tools 0.1.0", "-", "-"]);
+}
+
+#[test]
+fn programs_of_python_packages() {
+    let meta = |n: &str, v: &str| format!("Metadata-Version: 2.4\nName: {n}\nVersion: {v}\n\nName: text\n");
+    let (new, old, other) = (meta("pre-commit", "4.1"), meta("pre-commit", "3.0"), meta("httpx", "0.28.1"));
+    let site = |v: &str, d: &str, f: &str| format!("p/lib/python{v}/site-packages/{d}.dist-info/{f}");
+    let files = [
+        (site("3.14", "pre_commit-4.1", "METADATA"), &new[..]),
+        (
+            site("3.14", "pre_commit-4.1", "RECORD"),
+            "x.py,,\n../../../bin/pre-commit,sha256=a,5\n../../../bin/both,sha256=a,5\n",
+        ),
+        (site("3.9", "pre_commit-3.0", "METADATA"), &old),
+        (site("3.9", "pre_commit-3.0", "RECORD"), "../../../bin/both,sha256=b,5\n../../../bin/pre-commit,sha256=b,7\n"),
+        (site("3.14", "httpx-0.28.1", "METADATA"), &other),
+        (
+            site("3.14", "httpx-0.28.1", "RECORD"),
+            "../../../bin/httpx,sha256=a,5\r\n../../../bin/edited,sha256=a,5\n../../../bin/unsized,,\n",
+        ),
+        (site("3.14", "none-1", "RECORD"), "../../../bin/bare,sha256=a,5\n"),
+        ("p/bin/pre-commit".into(), "12345"),
+        ("p/bin/both".into(), "12345"),
+        ("p/bin/httpx".into(), "12345"),
+        ("p/bin/edited".into(), "123456"),
+        ("p/bin/unsized".into(), ""),
+        ("p/bin/bare".into(), "12345"),
+        ("q/bin/httpx".into(), "12345"),
+    ];
+    let t = Tree::new(
+        "python",
+        &files.each_ref().map(|(p, t)| (&p[..], *t)),
+        &[("p/lib64", "lib"), ("q/bin/h", "../../p/bin/httpx")],
+    );
+    let got = t.of(["p/bin/pre-commit", "p/bin/httpx", "q/bin/h"]);
+    assert_eq!(got, ["Python package pre-commit 4.1", "Python package httpx 0.28.1", "Python package httpx 0.28.1"]);
+    let in_others = [
+        ("mise/installs/python/3.12/lib/python3.12/site-packages/x-1.dist-info/RECORD", "../../../bin/x,sha256=a,1\n"),
+        ("mise/installs/python/3.12/lib/python3.12/site-packages/x-1.dist-info/METADATA", "Name: x\nVersion: 1\n"),
+        ("mise/installs/python/3.12/bin/x", "1"),
+        ("mise/installs/python/3.12/bin/python", "1"),
+        ("c/lib/python3.12/site-packages/tqdm-4.60.dist-info/RECORD", "../../../bin/tqdm,sha256=a,1\n"),
+        ("c/lib/python3.12/site-packages/tqdm-4.60.dist-info/METADATA", "Name: tqdm\nVersion: 4.60\n"),
+        ("c/lib/python3.12/site-packages/tqdm-4.60.dist-info/INSTALLER", "pip\n"),
+        ("c/lib/python3.12/site-packages/wheel-1.dist-info/RECORD", "../../../bin/wheel,sha256=a,1\n"),
+        ("c/lib/python3.12/site-packages/wheel-1.dist-info/METADATA", "Name: wheel\nVersion: 1\n"),
+        ("c/lib/python3.12/site-packages/wheel-1.dist-info/INSTALLER", "conda\n"),
+        ("c/conda-meta/tqdm-4.70-py_0.json", r#"{"files": ["bin/tqdm"]}"#),
+        ("c/conda-meta/wheel-1-py_0.json", r#"{"files": ["bin/wheel"]}"#),
+        ("c/bin/tqdm", "1"),
+        ("c/bin/wheel", "1"),
+    ];
+    let o = Tree::new("python-in", &in_others, &[]);
+    let mise = "mise/installs/python/3.12/bin";
+    assert_eq!(
+        o.of([&format!("{mise}/x")[..], &format!("{mise}/python")]),
+        ["Python package x 1", "mise tool python 3.12"]
+    );
+    assert_eq!(o.of(["c/bin/tqdm", "c/bin/wheel"]), ["Python package tqdm 4.60", "conda package wheel 1"]);
+    assert_eq!(t.of(["p/bin/both", "p/bin/edited", "p/bin/unsized", "p/bin/bare", "q/bin/httpx"]), ["-"; 5]);
+}
