@@ -59,6 +59,7 @@ run() {
 }
 
 
+busy=''
 [ "$1" -gt 2 ] && { for _ in 1 2 3; do (while :; do :; done) & busy="$busy $!"; done; trap 'kill $busy $sway $keys; rm -rf "$tmp"' EXIT; }
 start 1
 n=0 bad=0 end=$((SECONDS + 600))
@@ -71,4 +72,5 @@ while [ $SECONDS -lt $end ] && [ $bad -lt 4 ]; do
         echo "-- sway"; tail -60 "$tmp/sway"
     fi
 done
+kill $busy 2> /dev/null
 echo "RESULT rounds $n bad $bad"
