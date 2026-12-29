@@ -41,6 +41,7 @@ start() {
 # open STDIN ARGS...: starts lanza and waits for its first frame. `ends` waits for its end: its code and its answer are $got.
 open() {
     printf '%b' "$1" > "$tmp/in"; shift
+    : > "$tmp/err"
     timeout 2 "$bin" "$@" < "$tmp/in" > "$tmp/out" 2> "$tmp/err" & pid=$!
     until_ grep -q '^T ' "$tmp/err"
     # Sway answers this after it has put the window up and given it the keyboard.
