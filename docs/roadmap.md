@@ -18,9 +18,6 @@ command they still ran.
 6. **The first audit of a machine made from an image** waits for its disk: 207 s on GitHub's runner against 9 s with the files in
    memory. Files are read one after another; asking the kernel for the next ones ahead is to be measured there.
 
-7. **A sum of the package index.** Its length and zero bytes are checked, which is what a power cut leaves; bytes changed by a failing
-   disk are not, and `--state` would name a list with fewer packages.
-
 ## Launcher
 
 8. **Per-key costs again.** `bench/keys.sh` with the incremental filter and the startup changes. It types on the

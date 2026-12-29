@@ -22,6 +22,7 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 - An empty name, or one that is not UTF-8, says which argument it was.
 - A Nix package is found by its own name, `pkg` with its programs; one that is only in the store is `missing`, and the note says that it is there.
   Before, every missing name on a machine with Nix said `Nix packages are not read: it may be one`.
+- The index of the packages has a sum of each block: a byte that a disk changed makes it again, where it could give another answer.
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
 - `--audit` computes SHA-256 with the processor's own instructions on `aarch64` too, where it has them.
 - A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not

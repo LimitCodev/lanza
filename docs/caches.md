@@ -77,10 +77,10 @@ its programs, if any (`zlib` has none).
 
 The file is not loaded. It has 260 KB, and each 4 KB of them brought into a new process costs a page fault, more than
 finding the line does. So the lines are in order, in blocks of 4 KB, and the fourth line of the file is a guide: the size
-of each block and the first key in it. A name takes two small reads: the head with the guide, and its block. More than 32
-programs are found in one pass over every block with programs. A block that cannot be read, or that holds zeros after a
-power cut, makes the cache count as none: a line not seen would say that no package owns the program. See
-`src/pkg/index.rs`.
+of each block, its sum and the first key in it. A name takes two small reads: the head with the guide, and its block. More than 32
+programs are found in one pass over every block with programs. A block that cannot be read, or whose sum is another
+(zeros after a power cut, a bit that a disk changed), makes the cache count as none, and so does the head: a line not seen would say that no package owns the program. The call that
+finds it so makes the file again; several at once do so each for itself, as the stamps say that nothing changed. See `src/pkg/index.rs`.
 
 After an upgrade, agents may ask many things at once. The first call takes a lock (`pkgs.lock`, an empty file that stays)
 and makes the cache; the others wait and use it. The kernel frees the lock when its holder dies, and nobody waits more
