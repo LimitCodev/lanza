@@ -108,5 +108,6 @@ while read -r f; do
     mv "$f" "$f.away"; broken "$f"; mv "$f.away" "$f"
     away=$((away + 1)); [ $away -lt 4 ] || break
 done < "$tmp/libraries"
+[ $away -gt 0 ] || { echo "no library was taken away"; fails=1; }
 same "programs that lack a library, $away of them taken away"
 exit $fails

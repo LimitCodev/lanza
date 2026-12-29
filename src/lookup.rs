@@ -26,6 +26,8 @@ pub struct Answer {
     files: Vec<String>,
     /// Whether starting `path` is known to fail.
     broken: bool,
+    /// Whether it is started with loader's variables of its own: `Exec=env LD_LIBRARY_PATH=...`.
+    elsewhere: bool,
     /// For a reader: other copies, the program that runs, why it does not.
     pub note: Option<String>,
 }
@@ -33,7 +35,7 @@ pub struct Answer {
 impl Answer {
     fn new(query: &str, kind: &'static str, path: Option<String>, note: Option<String>) -> Self {
         let files = path.iter().cloned().collect();
-        Answer { query: query.into(), kind, path, package: None, files, broken: false, note }
+        Answer { query: query.into(), kind, path, package: None, files, broken: false, elsewhere: false, note }
     }
 
     /// Installed and usable: not missing, not a program that does not run, not an app whose program is gone or
@@ -127,6 +129,7 @@ pub fn find(names: &[String]) -> Vec<Answer> {
 fn does_it_start(a: &mut Answer, libs: &mut why::Libs) {
     let Some(path) = a.path.as_deref() else { return };
     let mut script = false;
+    libs.elsewhere = a.elsewhere;
     let Some(why) = why::inside(path, &mut script, libs) else {
         if let Some(to) = (script && a.kind == "cmd").then(|| wrapper::note(path)).flatten() {
             a.note = Some(a.note.take().map_or_else(|| to.clone(), |n| format!("{to}; {n}")));
@@ -223,7 +226,8 @@ fn app(query: &str, apps: &[Item]) -> Option<Answer> {
         });
     }
     let files = search::owned_as(it, path.as_deref()).into();
-    Some(Answer { files, ..Answer::new(query, "app", path, Some(notes.join("; "))) })
+    let new = Answer::new(query, "app", path, Some(notes.join("; ")));
+    Some(Answer { files, elsewhere: search::sets_loader(it), ..new })
 }
 
 /// Answers the names still open that are installed packages, with the programs each one brings. Whether every package

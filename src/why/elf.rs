@@ -127,8 +127,8 @@ impl<'a> Elf<'a> {
                 0x6fff_fffc => one[4] = Some(value),
                 0x6fff_fffe => one[5] = Some(value),
                 0x6fff_fffb => n.odd |= value & NODEFLIB != 0,
-                // Another library before it, or in its place.
-                0x7fff_fffd | 0x7fff_ffff => n.odd = true,
+                // Another library before it, in its place or asked where they are.
+                0x7fff_fffd | 0x7fff_ffff | 0x6fff_fefb | 0x6fff_fefc => n.odd = true,
                 _ => {}
             }
         }

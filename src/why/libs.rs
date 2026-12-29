@@ -11,15 +11,8 @@ use super::{
     ldcache::Cache,
 };
 use crate::sys::prelude::*;
-use crate::sys::{
-    call,
-    collections::HashMap,
-    env, fs,
-    os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _},
-    path::Path,
-};
+use crate::sys::{collections::HashMap, env, fs, os::unix::fs::PermissionsExt as _, path::Path};
 use crate::{audit::caps, cache, cmds, out};
-use search::VARIANTS;
 
 /// The loaders known here: the machine of their programs, whether of 64 bits, and the directory of Debian's libraries.
 const LOADERS: [(&str, u64, bool, &str); 3] = [
@@ -27,6 +20,8 @@ const LOADERS: [(&str, u64, bool, &str); 3] = [
     ("ld-linux-aarch64.so.1", 183, true, "aarch64-linux-gnu"),
     ("ld-linux.so.2", 3, false, "i386-linux-gnu"),
 ];
+/// What the kernel puts in every program, by name.
+const KERNEL: [&str; 2] = ["linux-vdso.so.1", "linux-gate.so.1"];
 /// What musl takes for itself, after `lib`.
 const MUSL: [&str; 7] = ["c.", "pthread.", "rt.", "m.", "dl.", "util.", "xnet."];
 /// The most files looked for, and the most libraries loaded, for one program: 280 is the most known.
@@ -41,6 +36,8 @@ pub struct Libs {
     files: Vec<File>,
     /// The system's list, once it was asked for; the error, when it cannot be read.
     list: Option<Result<Cache, ()>>,
+    /// Whether the program is started in an environment that is not the one here: then nothing is told.
+    pub elsewhere: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +66,10 @@ struct Walk<'a> {
     loaded: Vec<(usize, usize)>,
     /// The places in `files` by the names they were asked for, and by those they say they have.
     names: HashMap<String, usize>,
+    /// The names looked for, each with who asked, by its place in `loaded`.
+    found: Vec<(String, usize)>,
+    /// Where each of those in `loaded` has libraries looked for: a file can name ten thousand directories.
+    dirs: HashMap<usize, Vec<String>>,
     /// `LD_LIBRARY_PATH`: whoever asks here is who would start the program.
     asked: Vec<String>,
     /// Where the loader looks last.
@@ -81,7 +82,7 @@ struct Walk<'a> {
 impl Libs {
     /// What keeps `e`, the program at `p` that has this `loader`, from starting.
     pub fn lacking(&mut self, e: &mut Elf, p: &str, loader: &str) -> Option<String> {
-        let (dir, name) = loader.rsplit_once('/')?;
+        let (dir, name) = loader.rsplit_once('/').filter(|_| !self.elsewhere)?;
         let musl = dir == "/lib" && name.starts_with("ld-musl-");
         let built = (e.machine, e.wide, e.big);
         let known = LOADERS.iter().find(|l| l.0 == name && ["/lib", "/lib64", "/usr/lib", "/usr/lib64"].contains(&dir));
@@ -91,14 +92,19 @@ impl Libs {
             _ => return None,
         };
         let needs = e.needs()?;
+        let own = needs.name.clone().filter(|_| !musl);
         self.files.push(File { path: p.into(), built, needs });
+        let self_at = self.files.len() - 1;
         let mut w = Walk {
-            loaded: vec![(self.files.len() - 1, 0)],
+            loaded: vec![(self_at, 0)],
             libs: self,
             loader,
             musl,
             built,
-            names: HashMap::new(),
+            // glibc takes a program for a library that has its name.
+            names: own.map(|n| (n, self_at)).into_iter().collect(),
+            found: Vec::new(),
+            dirs: HashMap::new(),
             asked: Vec::new(),
             last: Vec::new(),
             tries: TRIES,
@@ -106,7 +112,7 @@ impl Libs {
         };
         w.places(debian);
         let why = w.library().or_else(|| w.version())?;
-        (!w.unsure && w.usual(p)).then_some(why)
+        (!w.unsure && !w.varies() && w.usual(p)).then_some(why)
     }
 }
 
@@ -129,7 +135,11 @@ impl Walk<'_> {
                 if self.names.contains_key(&name) || self.itself(&name) {
                     continue;
                 }
+                self.found.push((name.clone(), by));
                 let Some(found) = self.find(&name, by) else {
+                    if self.unsure {
+                        return None;
+                    }
                     let whose = if by == 0 {
                         String::new()
                     } else {
@@ -156,7 +166,7 @@ impl Walk<'_> {
         if self.musl {
             return name.strip_prefix("lib").is_some_and(|n| MUSL.iter().any(|m| n.starts_with(m)));
         }
-        self.loader.rsplit('/').next() == Some(name)
+        self.loader.rsplit('/').next() == Some(name) || KERNEL.contains(&name)
     }
 
     /// The first version that one of those loaded asks of another in vain. musl does not look.
@@ -168,6 +178,9 @@ impl Walk<'_> {
             let by = self.loaded[i].0;
             for k in 0..self.libs.files[by].needs.wants.len() {
                 let name = &self.libs.files[by].needs.wants[k].0;
+                if KERNEL.contains(&&name[..]) {
+                    continue;
+                }
                 // libc comes with its loader: they are made for each other, and one file less is read for nearly every program.
                 if self.itself(name) && self.libs.files[by].needs.name.as_deref() == Some("libc.so.6") {
                     continue;
@@ -175,18 +188,10 @@ impl Walk<'_> {
                 let of = if self.itself(name) { self.file(self.loader.to_owned())? } else { *self.names.get(name)? };
                 let (by, of) = (&self.libs.files[by], &self.libs.files[of]);
                 let Some(has) = &of.needs.has else { continue };
-                let (name, wants) = &by.needs.wants[k];
+                let wants = &by.needs.wants[k].1;
                 let Some(lacks) = wants.iter().find(|w| !has.contains(&w.sum)) else { continue };
                 let f = cache::open(Path::new(&by.path), u64::MAX).ok()?.0;
                 let version = Elf::new(&f)?.text(lacks.name)?;
-                // One for some processors only may have it.
-                let varies = |list: &Cache| list.find(name).iter().any(|l| l.1);
-                let beside = |v| Some(format!("{}/{v}/{name}", of.path.rsplit_once('/')?.0));
-                if self.libs.list.iter().flatten().any(varies)
-                    || VARIANTS.iter().filter_map(beside).any(|p| !fs::metadata(p).is_err_and(|e| cmds::nowhere(&e)))
-                {
-                    return None;
-                }
                 let whose = if i == 0 { "it".into() } else { format!("its library {}", out::name(&by.path)) };
                 let (version, of) = (out::name(&version), out::name(&of.path));
                 return Some(format!("{whose} needs {version}, which {of} does not have"));
@@ -219,8 +224,9 @@ impl Walk<'_> {
     fn usual(&self, p: &str) -> bool {
         let raised =
             fs::metadata(p).map_or(true, |m| m.permissions().mode() & 0o6000 != 0) || caps::of(Path::new(p)).is_some();
-        // Another one in its place, as those that run glibc's programs on musl or on NixOS, has places of its own.
-        let place: &[u8] = if self.musl { b"/etc/ld-musl-" } else { b"/etc/ld.so.cache" };
+        // Another one in its place, as those that run glibc's programs on musl or on NixOS, has places of its own: Nix's loader has a list
+        // too, whose path ends like this one's.
+        let place: &[u8] = if self.musl { b"/etc/ld-musl-" } else { b"\0/etc/ld.so.cache\0" };
         let own = |b: Vec<u8>| b.windows(place.len()).any(|w| w == place);
         let more = || fs::metadata("/etc/ld.so.preload").map_or_else(|e| !cmds::nowhere(&e), |m| m.len() > 0);
         !raised
@@ -233,12 +239,18 @@ impl Walk<'_> {
 impl Libs {
     /// Reads what is at `path`, and remembers it.
     fn look(&mut self, path: String) -> Found {
-        // It may be a pipe, which nobody has to write to.
-        let found = match fs::File::options().read(true).custom_flags(call::NONBLOCK).open(&path) {
-            Ok(f) => self.read(&f, &path).map_or(Found::Unknown, Found::File),
-            Err(e) if cmds::nowhere(&e) => Found::Nothing,
-            Err(_) => Found::Unknown,
+        // Asked first: opening a device can do something.
+        let found = match fs::metadata(&path) {
+            Ok(m) if m.is_file() => {
+                cache::open(Path::new(&path), u64::MAX).ok().and_then(|(f, _)| self.read(&f, &path))
+            }
+            Err(e) if cmds::nowhere(&e) => {
+                self.paths.insert(path, Found::Nothing);
+                return Found::Nothing;
+            }
+            _ => None,
         };
+        let found = found.map_or(Found::Unknown, Found::File);
         self.paths.insert(path, found);
         found
     }

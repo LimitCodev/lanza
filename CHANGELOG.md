@@ -13,10 +13,10 @@ What breaks the contract of the command ([docs/lsinstalled.md](docs/lsinstalled.
 - A Nix package is found by its own name, `pkg` with its programs; one that is only in the store is `missing`, and the note says that it is there.
   Before, every missing name on a machine with Nix said `Nix packages are not read: it may be one`.
 - On `aarch64` it needs neither std nor a C library either, as on `x86_64` since the first version ([docs/no-libc.md](docs/no-libc.md)).
-- A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
-  permitted" to whoever starts it. It was `cmd`.
 - A program is `noexec` when a shared library that it needs, itself or through another, is not there, or has not the version of a symbol that it
   asks for (`GLIBC_2.38`), and the note says which. It was `cmd`, and `--need` passed ([docs/lsinstalled.md](docs/lsinstalled.md#why-it-does-not-run)).
+- A program marked to start with a capability that this container withholds is `noexec`, with which one: the kernel answers "Operation not
+  permitted" to whoever starts it. It was `cmd`.
 
 ## 0.1.0, 2026-12-28
 

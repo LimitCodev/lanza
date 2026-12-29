@@ -122,7 +122,7 @@ Rust library are not part of it. [CHANGELOG.md](../CHANGELOG.md) says when an id
 ## Why it does not run
 
 A file can be there, with its permissions, and still fail with "No such file or directory" or "Exec format error". The
-file's first bytes tell, read as the kernel reads them; the program is not started. The note of a `noexec` says which:
+file tells, read as the kernel and the loader read it; the program is not started. The note of a `noexec` says which:
 
 | note, after `there, but` | what to look at |
 |---|---|
@@ -143,9 +143,9 @@ file's first bytes tell, read as the kernel reads them; the program is not start
 
 An app or a package keeps its kind and says `its program does not run:` with the same reason; `--need` fails for both.
 
-Shared libraries are looked for as the loader would, those that a library needs too, with the `LD_LIBRARY_PATH` of who asks. It is told of programs that glibc's or musl's own
+Shared libraries are looked for as the loader would, those that a library needs too, with the `LD_LIBRARY_PATH` of who asks. Of an app whose `Exec` sets an `LD_` variable nothing is said of them. It is told of programs that glibc's or musl's own
 loader starts, for `x86_64`, `aarch64` and 32-bit `x86` (musl: any). Nothing is said, and the program is a `cmd`, where the answer may be another: a
-program that starts as another user or with capabilities, `LD_PRELOAD`, a loader of another path (Nix, Homebrew), a search that starts at the current directory, a file or directory on the
+program that starts as another user or with capabilities, `LD_PRELOAD`, a loader that is not in the usual place or not of this system (Nix, Homebrew), a library that has another variant for some processors, a search that starts at the current directory, a file or directory on the
 way that cannot be read. Nor of what a program loads later by itself, as plugins: a `cmd` is one that nothing found speaks against.
 
 Not looked at: security policies (AppArmor, SELinux, Landlock). Not guessed: a file this user may run but not read, and another

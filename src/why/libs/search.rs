@@ -7,7 +7,7 @@ use crate::sys::{fs, path::Path};
 use crate::{cache, cmds};
 
 /// Where a library for some processors only lies, under the directory where the one for all of them does.
-pub const VARIANTS: [&str; 7] = [
+const VARIANTS: [&str; 11] = [
     "glibc-hwcaps/x86-64-v4",
     "glibc-hwcaps/x86-64-v3",
     "glibc-hwcaps/x86-64-v2",
@@ -15,6 +15,10 @@ pub const VARIANTS: [&str; 7] = [
     "haswell",
     "x86_64",
     "atomics",
+    "tls/haswell",
+    "tls/x86_64",
+    "haswell/x86_64",
+    "tls/haswell/x86_64",
 ];
 
 impl Walk<'_> {
@@ -54,23 +58,7 @@ impl Walk<'_> {
             let path = self.expand(name, by)?;
             return self.file(path);
         }
-        let mut dirs = if self.musl { self.asked.clone() } else { Vec::new() };
-        // Those of all who led to it, unless it has some for itself alone, which are looked at later.
-        let handed_on = |w: &Self, l: usize| w.musl || w.libs.files[w.loaded[l].0].needs.handed_on;
-        let alone = !handed_on(self, by);
-        let mut next = (!alone).then_some(by);
-        while let Some(l) = next {
-            if handed_on(self, l) {
-                dirs.extend(self.dirs(l));
-            }
-            next = (l > 0).then(|| self.loaded[l].1);
-        }
-        if !self.musl {
-            dirs.extend(self.asked.iter().cloned());
-        }
-        if alone {
-            dirs.extend(self.dirs(by));
-        }
+        let mut dirs = self.before(by);
         let mut found = self.among(&dirs, name);
         if found.is_none() && !self.musl {
             let list = self.libs.list.get_or_insert_with(|| Cache::read().ok_or(()));
@@ -90,6 +78,51 @@ impl Walk<'_> {
         found
     }
 
+    /// Whether for one of the libraries looked for there is another, for some processors only: it may lack nothing, or have what lacks.
+    pub fn varies(&mut self) -> bool {
+        if self.musl {
+            return false;
+        }
+        let there = |p: String| !fs::metadata(p).is_err_and(|e| cmds::nowhere(&e));
+        for (name, by) in crate::sys::mem::take(&mut self.found) {
+            if name.contains('/') {
+                continue;
+            }
+            let dirs = self.before(by);
+            let count = VARIANTS.len() * (dirs.len() + self.last.len());
+            let Some(tries) = self.tries.checked_sub(count) else { return true };
+            self.tries = tries;
+            if self.libs.list.iter().flatten().any(|l| l.find(&name).iter().any(|l| l.1))
+                || dirs.iter().chain(&self.last).any(|d| VARIANTS.iter().any(|v| there(format!("{d}/{v}/{name}"))))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Where a library is looked for before the list of the system, for the one that is `by` in the list of those loaded.
+    fn before(&mut self, by: usize) -> Vec<String> {
+        let mut dirs = if self.musl { self.asked.clone() } else { Vec::new() };
+        // Those of all who led to it, unless it has some for itself alone, which are looked at later.
+        let handed_on = |w: &Self, l: usize| w.musl || w.libs.files[w.loaded[l].0].needs.handed_on;
+        let alone = !handed_on(self, by);
+        let mut next = (!alone).then_some(by);
+        while let Some(l) = next {
+            if handed_on(self, l) {
+                dirs.extend(self.dirs(l));
+            }
+            next = (l > 0).then(|| self.loaded[l].1);
+        }
+        if !self.musl {
+            dirs.extend(self.asked.iter().cloned());
+        }
+        if alone {
+            dirs.extend(self.dirs(by));
+        }
+        dirs
+    }
+
     fn among(&mut self, dirs: &[String], name: &str) -> Option<usize> {
         dirs.iter().find_map(|d| self.file(format!("{d}/{name}")))
     }
@@ -97,7 +130,15 @@ impl Walk<'_> {
     /// Where the one that is `by` in the list of those loaded has its libraries looked for.
     fn dirs(&mut self, by: usize) -> Vec<String> {
         let Some(dirs) = self.libs.files[self.loaded[by].0].needs.dirs.clone() else { return Vec::new() };
-        dirs.split(':').filter_map(|d| self.expand(d, by)).collect()
+        let dirs = match self.dirs.get(&by) {
+            Some(d) => d.clone(),
+            None => dirs.split(':').take(self.tries).filter_map(|d| self.expand(d, by)).collect(),
+        };
+        // Each is a file to look for.
+        self.unsure |= self.tries < dirs.len();
+        self.tries = self.tries.saturating_sub(dirs.len());
+        self.dirs.insert(by, dirs.clone());
+        dirs
     }
 
     /// The path `p` that is written in the one that is `by` in the list. `$ORIGIN` is its directory: that of the file itself for the
